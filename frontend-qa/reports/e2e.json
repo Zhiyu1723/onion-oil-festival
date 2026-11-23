@@ -1,0 +1,61 @@
+{
+  "schema": "guixun.browser_e2e.v1",
+  "status": "PASS",
+  "startedAt": "2026-11-23T14:57:25+08:00",
+  "runId": "1795417045",
+  "errors": [],
+  "steps": [
+    {
+      "step": "首页关键词检索",
+      "status": "PASS"
+    },
+    {
+      "step": "近似词模糊召回",
+      "status": "PASS"
+    },
+    {
+      "step": "非连续线索模糊召回",
+      "status": "PASS"
+    },
+    {
+      "step": "未配置 AI 时自动降级",
+      "status": "PASS"
+    },
+    {
+      "step": "招领类型筛选",
+      "status": "PASS"
+    },
+    {
+      "step": "图片压缩与预览",
+      "status": "PASS"
+    },
+    {
+      "step": "发布寻物信息且公开页隐藏联系方式",
+      "status": "PASS"
+    },
+    {
+      "step": "详情页自动匹配相反类型信息",
+      "status": "PASS"
+    },
+    {
+      "step": "另一临时身份提交认领申请",
+      "status": "PASS"
+    },
+    {
+      "step": "发布者查看申请并标记已联系",
+      "status": "PASS"
+    },
+    {
+      "step": "发布者关闭信息",
+      "status": "PASS"
+    },
+    {
+      "step": "关闭信息退出默认检索结果",
+      "status": "PASS"
+    }
+  ],
+  "itemId": "6716668d-2a9b-4f98-8d50-e46349087233",
+  "itemUrl": "http://127.0.0.1:5173/items/6716668d-2a9b-4f98-8d50-e46349087233",
+  "finishedAt": "2026-11-23T14:57:34+08:00",
+  "screenshotCount": 4
+}

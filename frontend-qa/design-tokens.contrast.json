@@ -1,0 +1,130 @@
+{
+  "pairs": [
+    {
+      "fg": "#18352e",
+      "bg": "#f5efe3",
+      "role": "body",
+      "label": "正文 / 页面底色"
+    },
+    {
+      "fg": "#4c5f56",
+      "bg": "#f5efe3",
+      "role": "body",
+      "label": "次级正文 / 页面底色"
+    },
+    {
+      "fg": "#18352e",
+      "bg": "#fffaf0",
+      "role": "body",
+      "label": "正文 / 抬升纸面"
+    },
+    {
+      "fg": "#4c5f56",
+      "bg": "#fffaf0",
+      "role": "body",
+      "label": "次级正文 / 抬升纸面"
+    },
+    {
+      "fg": "#4c5f56",
+      "bg": "#e8deca",
+      "role": "body",
+      "label": "次级正文 / 深纸面"
+    },
+    {
+      "fg": "#fffaf0",
+      "bg": "#18352e",
+      "role": "body",
+      "label": "反白文字 / 深墨"
+    },
+    {
+      "fg": "#fffaf0",
+      "bg": "#1f4c3f",
+      "role": "body",
+      "label": "主按钮文字 / 深绿"
+    },
+    {
+      "fg": "#1f4c3f",
+      "bg": "#f5efe3",
+      "role": "body",
+      "label": "链接 / 页面底色"
+    },
+    {
+      "fg": "#18352e",
+      "bg": "#f2d59e",
+      "role": "body",
+      "label": "寻物票签正文 / 琥珀纸"
+    },
+    {
+      "fg": "#18352e",
+      "bg": "#d8e5dc",
+      "role": "body",
+      "label": "招领票签正文 / 浅绿纸"
+    },
+    {
+      "fg": "#1e5a42",
+      "bg": "#edf5ee",
+      "role": "body",
+      "label": "开放状态 / 状态底"
+    },
+    {
+      "fg": "#5b3306",
+      "bg": "#fff1d7",
+      "role": "body",
+      "label": "已联系状态 / 状态底"
+    },
+    {
+      "fg": "#625b51",
+      "bg": "#ede8df",
+      "role": "body",
+      "label": "已关闭状态 / 状态底"
+    },
+    {
+      "fg": "#702b20",
+      "bg": "#f0d8d1",
+      "role": "body",
+      "label": "错误说明 / 浅锈红"
+    },
+    {
+      "fg": "#6e281c",
+      "bg": "#fae8e2",
+      "role": "body",
+      "label": "表单错误 / 错误提示底"
+    },
+    {
+      "fg": "#18452f",
+      "bg": "#e7f2e8",
+      "role": "body",
+      "label": "表单成功 / 成功提示底"
+    },
+    {
+      "fg": "#613905",
+      "bg": "#fff0d4",
+      "role": "body",
+      "label": "表单提醒 / 提醒底"
+    },
+    {
+      "fg": "#746f64",
+      "bg": "#fffdf7",
+      "role": "body",
+      "label": "输入占位符 / 输入框底色"
+    },
+    {
+      "fg": "#e5ded1",
+      "bg": "#18352e",
+      "role": "body",
+      "label": "页脚正文 / 深墨"
+    },
+    {
+      "fg": "#8a7c66",
+      "bg": "#fffaf0",
+      "role": "ui",
+      "label": "输入框边框 / 抬升纸面"
+    },
+    {
+      "fg": "#087264",
+      "bg": "#f5efe3",
+      "role": "ui",
+      "label": "键盘焦点环 / 页面底色"
+    }
+  ]
+}

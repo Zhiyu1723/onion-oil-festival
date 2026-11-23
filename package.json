@@ -1,0 +1,21 @@
+{
+  "name": "guixun-lost-and-found",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,blue \"npm run dev -w @guixun/api\" \"npm run dev -w @guixun/web\"",
+    "build": "npm run build -w @guixun/web && npm run build -w @guixun/api",
+    "start": "npm run start -w @guixun/api",
+    "test": "npm run test -w @guixun/api",
+    "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

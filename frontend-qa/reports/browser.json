@@ -1,0 +1,178 @@
+{
+  "schema": "light.frontend.browser_qa.v1",
+  "status": "PASS",
+  "target": "http://127.0.0.1:5173",
+  "viewports": [
+    {
+      "viewport": "mobile",
+      "size": {
+        "width": 375,
+        "height": 812
+      },
+      "status": "PASS",
+      "dom": {
+        "interactiveCount": 22,
+        "missingNames": [],
+        "missingAlt": [],
+        "horizontalOverflow": false,
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowElements": [],
+        "smallTargets": []
+      },
+      "keyboard": {
+        "reached_unique": [
+          "div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(2)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(1) > input:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(4)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(5)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(6)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(7)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(8)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(9)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(10)"
+        ],
+        "reached_count": 22,
+        "focus_indicator_heuristic_missing": []
+      },
+      "failures": [],
+      "warnings": [],
+      "screenshot": "frontend-qa\\browser\\mobile.png",
+      "screenshot_sha256": "sha256:65b3af13ceee6a5e45f03c8d5285657ba29776910916718dd189540bbaa7cf3c"
+    },
+    {
+      "viewport": "tablet",
+      "size": {
+        "width": 768,
+        "height": 1024
+      },
+      "status": "PASS",
+      "dom": {
+        "interactiveCount": 22,
+        "missingNames": [],
+        "missingAlt": [],
+        "horizontalOverflow": false,
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowElements": [],
+        "smallTargets": []
+      },
+      "keyboard": {
+        "reached_unique": [
+          "div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(2)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(1) > input:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(4)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(5)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(6)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(7)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(8)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(9)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(10)"
+        ],
+        "reached_count": 22,
+        "focus_indicator_heuristic_missing": []
+      },
+      "failures": [],
+      "warnings": [],
+      "screenshot": "frontend-qa\\browser\\tablet.png",
+      "screenshot_sha256": "sha256:cf8982cdc1c32eabfd53b1320dd2855039f6ca36e1cf507f1096e882fbf12f0b"
+    },
+    {
+      "viewport": "desktop",
+      "size": {
+        "width": 1440,
+        "height": 900
+      },
+      "status": "PASS",
+      "dom": {
+        "interactiveCount": 22,
+        "missingNames": [],
+        "missingAlt": [],
+        "horizontalOverflow": false,
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "overflowElements": [],
+        "smallTargets": []
+      },
+      "keyboard": {
+        "reached_unique": [
+          "div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(1)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(2)",
+          "div:nth-child(1) > header:nth-child(2) > div:nth-child(1) > nav:nth-child(2) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(1) > div:nth-child(1) > div:nth-child(1) > div:nth-child(4) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > label:nth-child(1) > input:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(1) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(2) > div:nth-child(2) > button:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(1)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(2)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(3)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(4)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(5)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(6)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(7)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(8)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(9)",
+          "div:nth-child(1) > main:nth-child(3) > section:nth-child(2) > div:nth-child(1) > div:nth-child(3) > a:nth-child(10)"
+        ],
+        "reached_count": 22,
+        "focus_indicator_heuristic_missing": []
+      },
+      "failures": [],
+      "warnings": [],
+      "screenshot": "frontend-qa\\browser\\desktop.png",
+      "screenshot_sha256": "sha256:335f9b045cb57b2b5375b61276270d44da6ce2716cec1d3922df2453d2fb14df"
+    }
+  ],
+  "runtime_errors": [],
+  "coverage": {
+    "real_chromium": true,
+    "checks": [
+      "console/page errors",
+      "horizontal overflow",
+      "interactive accessible names",
+      "image alt presence",
+      "keyboard reachability",
+      "focus-indicator heuristic",
+      "mobile 24 CSS px target advisory",
+      "screenshots"
+    ],
+    "not_checked": [
+      "full WCAG 2.2",
+      "axe rules",
+      "Lighthouse performance",
+      "screen-reader behavior",
+      "visual aesthetics"
+    ]
+  }
+}

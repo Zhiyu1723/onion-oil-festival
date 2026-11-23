@@ -1,0 +1,9 @@
+node_modules/
+dist/
+apps/api/data/
+apps/api/uploads/
+.env
+*.log
+evidence/browser-qa/
+evidence/render-review/
+.DS_Store

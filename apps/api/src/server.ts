@@ -1,0 +1,972 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import fastifyStatic from "@fastify/static";
+import Fastify, {
+  type FastifyInstance,
+  type FastifyReply,
+  type FastifyRequest
+} from "fastify";
+import {
+  createAiService,
+  type AiRecommendation,
+  type AiService
+} from "./ai.js";
+import { openDatabase, seedDemoData, type AppDatabase } from "./db.js";
+import {
+  rankFuzzySearch,
+  rankPossibleMatches,
+  type MatchableItem
+} from "./matching.js";
+
+const CATEGORIES = new Set([
+  "证件卡包",
+  "电子设备",
+  "钥匙",
+  "书籍资料",
+  "衣物",
+  "运动用品",
+  "其他"
+]);
+
+const USER_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
+
+interface BuildServerOptions {
+  databasePath?: string;
+  uploadsDir?: string;
+  webDistDir?: string;
+  seed?: boolean;
+  logger?: boolean;
+  ai?: AiService;
+}
+
+interface ItemInput {
+  type?: unknown;
+  title?: unknown;
+  category?: unknown;
+  location?: unknown;
+  occurredAt?: unknown;
+  description?: unknown;
+  contactOwner?: unknown;
+  imageUrls?: unknown;
+}
+
+interface ClaimInput {
+  description?: unknown;
+  contact?: unknown;
+}
+
+interface UploadInput {
+  dataUrl?: unknown;
+}
+
+interface PublicItemRow {
+  id: string;
+  type: "lost" | "found";
+  title: string;
+  category: string;
+  location: string;
+  occurredAt: string;
+  description: string;
+  status: "open" | "contacted" | "closed";
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+  coverImage: string | null;
+  claimCount: number;
+  isOwner: number;
+}
+
+interface AiResponseMetadata {
+  configured: boolean;
+  requested: boolean;
+  used: boolean;
+  model: string | null;
+  message: string | null;
+}
+
+class ApiError extends Error {
+  constructor(
+    readonly statusCode: number,
+    message: string,
+    readonly code = "BAD_REQUEST"
+  ) {
+    super(message);
+  }
+}
+
+function requireText(
+  value: unknown,
+  label: string,
+  minLength: number,
+  maxLength: number
+): string {
+  if (typeof value !== "string") {
+    throw new ApiError(400, `请填写${label}`);
+  }
+
+  const trimmed = value.trim();
+  if (trimmed.length < minLength || trimmed.length > maxLength) {
+    throw new ApiError(
+      400,
+      `${label}需为 ${minLength}–${maxLength} 个字符`
+    );
+  }
+  return trimmed;
+}
+
+function parseIsoDate(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ApiError(400, "请填写遗失或拾获时间");
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    throw new ApiError(400, "遗失或拾获时间格式不正确");
+  }
+  return date.toISOString();
+}
+
+function readUserId(
+  request: FastifyRequest,
+  required: true
+): string;
+function readUserId(
+  request: FastifyRequest,
+  required?: false
+): string | null;
+function readUserId(
+  request: FastifyRequest,
+  required = false
+): string | null {
+  const header = request.headers["x-user-id"];
+  const userId = Array.isArray(header) ? header[0] : header;
+
+  if (!userId) {
+    if (required) {
+      throw new ApiError(401, "请先建立临时身份", "UNAUTHORIZED");
+    }
+    return null;
+  }
+
+  if (!USER_ID_PATTERN.test(userId)) {
+    throw new ApiError(401, "临时身份格式无效", "UNAUTHORIZED");
+  }
+  return userId;
+}
+
+function asBoolean(value: unknown): boolean {
+  return value === true || value === 1 || value === "1";
+}
+
+function publicItem(row: PublicItemRow) {
+  return {
+    ...row,
+    claimCount: Number(row.claimCount),
+    isOwner: asBoolean(row.isOwner)
+  };
+}
+
+function aiCandidate(
+  item: Pick<PublicItemRow, keyof MatchableItem>
+): MatchableItem {
+  return {
+    id: item.id,
+    type: item.type,
+    title: item.title,
+    category: item.category,
+    location: item.location,
+    occurredAt: item.occurredAt,
+    description: item.description
+  };
+}
+
+function createRateLimiter() {
+  const buckets = new Map<string, number[]>();
+
+  return (key: string, limit: number, windowMs: number) => {
+    const now = Date.now();
+    const recent = (buckets.get(key) ?? []).filter(
+      (timestamp) => now - timestamp < windowMs
+    );
+    if (recent.length >= limit) {
+      throw new ApiError(
+        429,
+        "操作过于频繁，请稍后再试",
+        "RATE_LIMITED"
+      );
+    }
+    recent.push(now);
+    buckets.set(key, recent);
+  };
+}
+
+function attachStaticRoutes(
+  app: FastifyInstance,
+  uploadsDir: string,
+  webDistDir: string
+): void {
+  mkdirSync(uploadsDir, { recursive: true });
+
+  void app.register(fastifyStatic, {
+    root: uploadsDir,
+    prefix: "/uploads/"
+  });
+
+  const indexFile = path.join(webDistDir, "index.html");
+  const hasBuiltFrontend = existsSync(indexFile);
+
+  if (hasBuiltFrontend) {
+    void app.register(fastifyStatic, {
+      root: webDistDir,
+      prefix: "/",
+      decorateReply: false,
+      wildcard: false
+    });
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    const isClientRoute =
+      request.method === "GET" &&
+      !request.url.startsWith("/api") &&
+      !request.url.startsWith("/uploads") &&
+      (request.headers.accept ?? "").includes("text/html");
+
+    if (isClientRoute && hasBuiltFrontend) {
+      return reply
+        .type("text/html; charset=utf-8")
+        .send(readFileSync(indexFile));
+    }
+
+    return reply.code(404).send({
+      error: {
+        code: "NOT_FOUND",
+        message: "没有找到该资源"
+      }
+    });
+  });
+}
+
+function itemDetail(
+  database: AppDatabase,
+  itemId: string,
+  userId: string | null
+) {
+  const item = database
+    .prepare(
+      `
+      SELECT
+        i.id,
+        i.type,
+        i.title,
+        i.category,
+        i.location,
+        i.occurred_at AS occurredAt,
+        i.description,
+        i.status,
+        i.created_at AS createdAt,
+        i.updated_at AS updatedAt,
+        i.closed_at AS closedAt,
+        (
+          SELECT url FROM item_images
+          WHERE item_id = i.id
+          ORDER BY sort_position ASC, id ASC
+          LIMIT 1
+        ) AS coverImage,
+        (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount,
+        CASE WHEN i.owner_user_id = ? THEN 1 ELSE 0 END AS isOwner
+      FROM items i
+      WHERE i.id = ?
+      `
+    )
+    .get(userId ?? "", itemId) as unknown as PublicItemRow | undefined;
+
+  if (!item) {
+    throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
+  }
+
+  const images = database
+    .prepare(
+      "SELECT url FROM item_images WHERE item_id = ? ORDER BY sort_position, id"
+    )
+    .all(itemId) as Array<{ url: string }>;
+
+  return {
+    ...item,
+    claimCount: Number(item.claimCount),
+    isOwner: asBoolean(item.isOwner),
+    images: images.map((image) => image.url)
+  };
+}
+
+export async function buildServer(
+  options: BuildServerOptions = {}
+): Promise<FastifyInstance> {
+  const databasePath =
+    options.databasePath ??
+    path.resolve(process.cwd(), "data", "lost-and-found.sqlite");
+  const uploadsDir =
+    options.uploadsDir ?? path.resolve(process.cwd(), "uploads");
+  const webDistDir =
+    options.webDistDir ?? path.resolve(import.meta.dirname, "../../web/dist");
+  const database = openDatabase(databasePath);
+  const ai = options.ai ?? createAiService();
+
+  if (options.seed ?? true) {
+    seedDemoData(database);
+  }
+
+  const app = Fastify({
+    logger: options.logger ?? false,
+    bodyLimit: 2 * 1024 * 1024
+  });
+  const enforceRate = createRateLimiter();
+  const aiMatchCache = new Map<
+    string,
+    { expiresAt: number; recommendations: AiRecommendation[] }
+  >();
+
+  app.addHook("onClose", async () => {
+    database.close();
+  });
+
+  app.setErrorHandler((error, request, reply) => {
+    if (error instanceof ApiError) {
+      return reply.code(error.statusCode).send({
+        error: {
+          code: error.code,
+          message: error.message
+        }
+      });
+    }
+
+    request.log.error(error);
+    return reply.code(500).send({
+      error: {
+        code: "INTERNAL_ERROR",
+        message: "服务器暂时没有完成这个操作"
+      }
+    });
+  });
+
+  app.get("/api/health", async () => ({
+    ok: true,
+    now: new Date().toISOString()
+  }));
+
+  app.get("/api/ai/status", async () => ({
+    configured: ai.enabled,
+    model: ai.enabled ? ai.model : null,
+    provider: "openai-responses"
+  }));
+
+  app.get("/api/items", async (request) => {
+    const query = request.query as Record<string, string | undefined>;
+    const userId = readUserId(request);
+    const keyword = query.q?.trim() ?? "";
+    const conditions: string[] = [];
+    const params: Array<string | number> = [userId ?? ""];
+
+    if (query.includeClosed !== "1") {
+      conditions.push("i.status <> 'closed'");
+    }
+    if (query.type === "lost" || query.type === "found") {
+      conditions.push("i.type = ?");
+      params.push(query.type);
+    }
+    if (query.category) {
+      conditions.push("i.category = ?");
+      params.push(query.category);
+    }
+    if (query.location?.trim()) {
+      conditions.push("i.location LIKE ?");
+      params.push(`%${query.location.trim()}%`);
+    }
+    if (query.from) {
+      conditions.push("date(i.occurred_at) >= date(?)");
+      params.push(query.from);
+    }
+    if (query.to) {
+      conditions.push("date(i.occurred_at) <= date(?)");
+      params.push(query.to);
+    }
+
+    const where = conditions.length
+      ? `WHERE ${conditions.join(" AND ")}`
+      : "";
+    const rows = database
+      .prepare(
+        `
+        SELECT
+          i.id,
+          i.type,
+          i.title,
+          i.category,
+          i.location,
+          i.occurred_at AS occurredAt,
+          i.description,
+          i.status,
+          i.created_at AS createdAt,
+          i.updated_at AS updatedAt,
+          i.closed_at AS closedAt,
+          (
+            SELECT url FROM item_images
+            WHERE item_id = i.id
+            ORDER BY sort_position ASC, id ASC
+            LIMIT 1
+          ) AS coverImage,
+          (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount,
+          CASE WHEN i.owner_user_id = ? THEN 1 ELSE 0 END AS isOwner
+        FROM items i
+        ${where}
+        ORDER BY i.created_at DESC
+        LIMIT 200
+        `
+      )
+      .all(...params) as unknown as PublicItemRow[];
+
+    let resultItems = rows.map(publicItem);
+    let matchMode: "recent" | "fuzzy" | "ai" = "recent";
+    let aiMetadata: AiResponseMetadata = {
+      configured: ai.enabled,
+      requested: query.ai === "1",
+      used: false,
+      model: ai.enabled ? ai.model : null,
+      message: null
+    };
+
+    if (keyword) {
+      const fuzzyMatches = rankFuzzySearch(keyword, rows.map(aiCandidate));
+      matchMode = "fuzzy";
+      resultItems = fuzzyMatches.map((match) => ({
+        ...publicItem(
+          rows.find((row) => row.id === match.item.id) as PublicItemRow
+        ),
+        relevanceScore: match.score,
+        matchReason: match.reason
+      }));
+      aiMetadata.message = "已使用本地模糊匹配";
+
+      if (query.ai === "1" && ai.enabled) {
+        try {
+          enforceRate(`ai-search:${userId ?? request.ip}`, 12, 10 * 60_000);
+          const aiMatches = await ai.rank(
+            { mode: "search", query: keyword },
+            fuzzyMatches.slice(0, 12).map((match) => match.item)
+          );
+          const matchedById = new Map(
+            resultItems.map((item) => [item.id, item])
+          );
+          resultItems = aiMatches.flatMap((match) => {
+            const item = matchedById.get(match.id);
+            if (!item) {
+              return [];
+            }
+            return [
+              {
+                ...item,
+                relevanceScore: Math.round(match.score * 100),
+                matchReason: match.reason
+              }
+            ];
+          });
+          matchMode = "ai";
+          aiMetadata = {
+            ...aiMetadata,
+            used: true,
+            message: "已由 AI 按语义相关性重排"
+          };
+        } catch (error) {
+          const rateLimited = error instanceof ApiError;
+          request.log.warn(
+            { message: rateLimited ? error.message : "AI 搜索调用失败" },
+            "AI search fell back to local fuzzy matching"
+          );
+          aiMetadata.message = rateLimited
+            ? "AI 调用过于频繁，已切换到本地模糊匹配"
+            : "AI 暂不可用，已自动切换到本地模糊匹配";
+        }
+      } else if (query.ai === "1") {
+        aiMetadata.message =
+          "AI 尚未在服务端配置，已使用本地模糊匹配";
+      }
+    } else if (query.ai === "1") {
+      aiMetadata.message = "请输入关键词后再使用 AI 语义搜索";
+    }
+
+    return {
+      items: resultItems,
+      total: resultItems.length,
+      matchMode,
+      ai: aiMetadata
+    };
+  });
+
+  app.get("/api/items/:id/matches", async (request) => {
+    const { id } = request.params as { id: string };
+    const query = request.query as Record<string, string | undefined>;
+    const userId = readUserId(request);
+    const sourceDetail = itemDetail(database, id, userId);
+    const source = aiCandidate(sourceDetail);
+    const candidates = database
+      .prepare(
+        `
+        SELECT
+          i.id,
+          i.type,
+          i.title,
+          i.category,
+          i.location,
+          i.occurred_at AS occurredAt,
+          i.description,
+          i.status,
+          i.created_at AS createdAt,
+          i.updated_at AS updatedAt,
+          i.closed_at AS closedAt,
+          (
+            SELECT url FROM item_images
+            WHERE item_id = i.id
+            ORDER BY sort_position ASC, id ASC
+            LIMIT 1
+          ) AS coverImage,
+          (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount,
+          CASE WHEN i.owner_user_id = ? THEN 1 ELSE 0 END AS isOwner
+        FROM items i
+        WHERE i.type <> ?
+          AND i.status <> 'closed'
+        ORDER BY i.occurred_at DESC
+        LIMIT 200
+        `
+      )
+      .all(userId ?? "", source.type) as unknown as PublicItemRow[];
+    const localMatches = rankPossibleMatches(
+      source,
+      candidates.map(aiCandidate)
+    );
+    const localById = new Map(
+      localMatches.map((match) => [
+        match.item.id,
+        {
+          ...publicItem(
+            candidates.find(
+              (candidate) => candidate.id === match.item.id
+            ) as PublicItemRow
+          ),
+          relevanceScore: match.score,
+          matchReason: match.reason
+        }
+      ])
+    );
+    const aiRequested = query.ai !== "0";
+    let resultItems = [...localById.values()];
+    let matchMode: "fuzzy" | "ai" = "fuzzy";
+    let aiMetadata: AiResponseMetadata = {
+      configured: ai.enabled,
+      requested: aiRequested,
+      used: false,
+      model: ai.enabled ? ai.model : null,
+      message: "当前使用本地相似度匹配"
+    };
+
+    if (aiRequested && ai.enabled && localMatches.length > 0) {
+      const candidateVersion = candidates
+        .map((candidate) => `${candidate.id}:${candidate.updatedAt}`)
+        .sort()
+        .join(",");
+      const cacheKey = [
+        source.id,
+        sourceDetail.updatedAt,
+        ai.model,
+        candidateVersion
+      ].join("|");
+      const cached = aiMatchCache.get(cacheKey);
+
+      try {
+        const recommendations =
+          cached && cached.expiresAt > Date.now()
+            ? cached.recommendations
+            : await ai.rank(
+                { mode: "match", source },
+                localMatches.slice(0, 12).map((match) => match.item)
+              );
+
+        if (!cached || cached.expiresAt <= Date.now()) {
+          aiMatchCache.set(cacheKey, {
+            expiresAt: Date.now() + 10 * 60_000,
+            recommendations
+          });
+        }
+
+        resultItems = recommendations.flatMap((recommendation) => {
+          const item = localById.get(recommendation.id);
+          if (!item) {
+            return [];
+          }
+          return [
+            {
+              ...item,
+              relevanceScore: Math.round(recommendation.score * 100),
+              matchReason: recommendation.reason
+            }
+          ];
+        });
+        matchMode = "ai";
+        aiMetadata = {
+          ...aiMetadata,
+          used: true,
+          message: "已由 AI 按公开线索语义匹配"
+        };
+      } catch (error) {
+        request.log.warn(
+          { message: "AI 自动匹配调用失败" },
+          "AI match fell back to local similarity"
+        );
+        aiMetadata.message = "AI 暂不可用，已使用本地相似度匹配";
+      }
+    } else if (aiRequested && !ai.enabled) {
+      aiMetadata.message =
+        "AI 尚未在服务端配置，当前使用本地相似度匹配";
+    }
+
+    return {
+      items: resultItems,
+      total: resultItems.length,
+      matchMode,
+      ai: aiMetadata
+    };
+  });
+
+  app.get("/api/items/:id", async (request) => {
+    const { id } = request.params as { id: string };
+    const userId = readUserId(request);
+    return itemDetail(database, id, userId);
+  });
+
+  app.post("/api/uploads", async (request) => {
+    const userId = readUserId(request, true);
+    enforceRate(`upload:${userId}`, 12, 10 * 60_000);
+
+    const { dataUrl } = request.body as UploadInput;
+    if (typeof dataUrl !== "string") {
+      throw new ApiError(400, "请选择一张图片");
+    }
+
+    const match = dataUrl.match(
+      /^data:image\/(png|jpeg|webp);base64,([a-zA-Z0-9+/=\s]+)$/
+    );
+    if (!match?.[1] || !match[2]) {
+      throw new ApiError(400, "仅支持 PNG、JPEG 或 WebP 图片");
+    }
+
+    const mime = match[1];
+    const buffer = Buffer.from(match[2].replace(/\s/g, ""), "base64");
+    if (buffer.length > 1_500_000) {
+      throw new ApiError(413, "图片压缩后仍需小于 1.5 MB");
+    }
+
+    const extension = mime === "jpeg" ? "jpg" : mime;
+    const filename = `${randomUUID()}.${extension}`;
+    mkdirSync(uploadsDir, { recursive: true });
+    writeFileSync(path.join(uploadsDir, filename), buffer);
+
+    return {
+      url: `/uploads/${filename}`
+    };
+  });
+
+  app.post("/api/items", async (request, reply) => {
+    const userId = readUserId(request, true);
+    enforceRate(`create-item:${userId}`, 6, 10 * 60_000);
+    const body = (request.body ?? {}) as ItemInput;
+
+    const type =
+      body.type === "lost" || body.type === "found" ? body.type : null;
+    if (!type) {
+      throw new ApiError(400, "请选择寻物或招领");
+    }
+
+    const title = requireText(body.title, "物品名称", 2, 80);
+    const category = requireText(body.category, "物品类别", 2, 20);
+    if (!CATEGORIES.has(category)) {
+      throw new ApiError(400, "请选择支持的物品类别");
+    }
+    const location = requireText(body.location, "地点", 2, 100);
+    const description = requireText(body.description, "详细描述", 8, 1000);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const occurredAt = parseIsoDate(body.occurredAt);
+
+    const requestedImages = Array.isArray(body.imageUrls)
+      ? body.imageUrls
+      : [];
+    if (requestedImages.length > 3) {
+      throw new ApiError(400, "最多上传 3 张图片");
+    }
+    const imageUrls = requestedImages.map((rawUrl) => {
+      if (typeof rawUrl !== "string") {
+        throw new ApiError(400, "图片地址格式不正确");
+      }
+      const imageMatch = rawUrl.match(
+        /^\/uploads\/([a-f0-9-]+\.(?:jpg|png|webp))$/
+      );
+      if (
+        !imageMatch?.[1] ||
+        !existsSync(path.join(uploadsDir, imageMatch[1]))
+      ) {
+        throw new ApiError(400, "图片地址无效，请重新上传");
+      }
+      return rawUrl;
+    });
+
+    const id = randomUUID();
+    const now = new Date().toISOString();
+    database.exec("BEGIN");
+    try {
+      database
+        .prepare(
+          `
+          INSERT INTO items (
+            id, owner_user_id, type, title, category, location, occurred_at,
+            description, contact_owner, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+          `
+        )
+        .run(
+          id,
+          userId,
+          type,
+          title,
+          category,
+          location,
+          occurredAt,
+          description,
+          contactOwner,
+          now,
+          now
+        );
+
+      const insertImage = database.prepare(
+        "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
+      );
+      imageUrls.forEach((url, index) => insertImage.run(id, url, index));
+      database.exec("COMMIT");
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+
+    return reply.code(201).send(itemDetail(database, id, userId));
+  });
+
+  app.post("/api/items/:id/claims", async (request, reply) => {
+    const userId = readUserId(request, true);
+    enforceRate(`create-claim:${userId}`, 8, 10 * 60_000);
+    const { id: itemId } = request.params as { id: string };
+    const body = (request.body ?? {}) as ClaimInput;
+    const description = requireText(body.description, "物品特征说明", 8, 500);
+    const contact = requireText(body.contact, "联系方式", 3, 100);
+
+    const item = database
+      .prepare("SELECT owner_user_id AS ownerUserId, status FROM items WHERE id = ?")
+      .get(itemId) as
+      | { ownerUserId: string; status: "open" | "contacted" | "closed" }
+      | undefined;
+
+    if (!item) {
+      throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
+    }
+    if (item.ownerUserId === userId) {
+      throw new ApiError(400, "不能申请自己发布的信息");
+    }
+    if (item.status === "closed") {
+      throw new ApiError(409, "这条信息已经关闭");
+    }
+
+    const existing = database
+      .prepare(
+        "SELECT id FROM claims WHERE item_id = ? AND applicant_user_id = ?"
+      )
+      .get(itemId, userId);
+    if (existing) {
+      throw new ApiError(409, "你已经申请过这条信息");
+    }
+
+    const claimId = randomUUID();
+    const now = new Date().toISOString();
+    database.exec("BEGIN");
+    try {
+      database
+        .prepare(
+          `
+          INSERT INTO claims (
+            id, item_id, applicant_user_id, claim_description,
+            applicant_contact, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 'pending', ?, ?)
+          `
+        )
+        .run(claimId, itemId, userId, description, contact, now, now);
+      database
+        .prepare(
+          "UPDATE items SET status = 'contacted', updated_at = ? WHERE id = ? AND status = 'open'"
+        )
+        .run(now, itemId);
+      database.exec("COMMIT");
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+
+    return reply.code(201).send({
+      id: claimId,
+      itemId,
+      status: "pending",
+      createdAt: now
+    });
+  });
+
+  app.get("/api/me/items", async (request) => {
+    const userId = readUserId(request, true);
+    const rows = database
+      .prepare(
+        `
+        SELECT
+          i.id,
+          i.type,
+          i.title,
+          i.category,
+          i.location,
+          i.occurred_at AS occurredAt,
+          i.description,
+          i.status,
+          i.created_at AS createdAt,
+          i.updated_at AS updatedAt,
+          i.closed_at AS closedAt,
+          (
+            SELECT url FROM item_images
+            WHERE item_id = i.id
+            ORDER BY sort_position ASC, id ASC
+            LIMIT 1
+          ) AS coverImage,
+          (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount,
+          1 AS isOwner
+        FROM items i
+        WHERE i.owner_user_id = ?
+        ORDER BY i.created_at DESC
+        `
+      )
+      .all(userId) as unknown as PublicItemRow[];
+
+    const claimsStatement = database.prepare(
+      `
+      SELECT
+        id,
+        claim_description AS description,
+        applicant_contact AS contact,
+        status,
+        created_at AS createdAt,
+        updated_at AS updatedAt
+      FROM claims
+      WHERE item_id = ?
+      ORDER BY created_at DESC
+      `
+    );
+
+    return {
+      items: rows.map((row) => ({
+        ...row,
+        claimCount: Number(row.claimCount),
+        isOwner: true,
+        claims: claimsStatement.all(row.id)
+      }))
+    };
+  });
+
+  app.get("/api/me/claims", async (request) => {
+    const userId = readUserId(request, true);
+    const claims = database
+      .prepare(
+        `
+        SELECT
+          c.id,
+          c.item_id AS itemId,
+          c.claim_description AS description,
+          c.status,
+          c.created_at AS createdAt,
+          i.type AS itemType,
+          i.title AS itemTitle,
+          i.location AS itemLocation,
+          i.status AS itemStatus
+        FROM claims c
+        JOIN items i ON i.id = c.item_id
+        WHERE c.applicant_user_id = ?
+        ORDER BY c.created_at DESC
+        `
+      )
+      .all(userId);
+
+    return { claims };
+  });
+
+  app.post("/api/me/claims/:id/contacted", async (request) => {
+    const userId = readUserId(request, true);
+    const { id } = request.params as { id: string };
+    const claim = database
+      .prepare(
+        `
+        SELECT c.id, c.item_id AS itemId
+        FROM claims c
+        JOIN items i ON i.id = c.item_id
+        WHERE c.id = ? AND i.owner_user_id = ?
+        `
+      )
+      .get(id, userId) as { id: string; itemId: string } | undefined;
+
+    if (!claim) {
+      throw new ApiError(404, "没有找到这条申请", "NOT_FOUND");
+    }
+
+    const now = new Date().toISOString();
+    database
+      .prepare(
+        "UPDATE claims SET status = 'contacted', updated_at = ? WHERE id = ?"
+      )
+      .run(now, id);
+    database
+      .prepare(
+        "UPDATE items SET status = 'contacted', updated_at = ? WHERE id = ? AND status = 'open'"
+      )
+      .run(now, claim.itemId);
+
+    return { ok: true };
+  });
+
+  app.post("/api/items/:id/close", async (request) => {
+    const userId = readUserId(request, true);
+    const { id } = request.params as { id: string };
+    const item = database
+      .prepare("SELECT owner_user_id AS ownerUserId, status FROM items WHERE id = ?")
+      .get(id) as
+      | { ownerUserId: string; status: "open" | "contacted" | "closed" }
+      | undefined;
+
+    if (!item) {
+      throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
+    }
+    if (item.ownerUserId !== userId) {
+      throw new ApiError(403, "只有发布者可以关闭信息", "FORBIDDEN");
+    }
+
+    if (item.status !== "closed") {
+      const now = new Date().toISOString();
+      database
+        .prepare(
+          "UPDATE items SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ?"
+        )
+        .run(now, now, id);
+    }
+
+    return { ok: true };
+  });
+
+  attachStaticRoutes(app, uploadsDir, webDistDir);
+  return app;
+}
