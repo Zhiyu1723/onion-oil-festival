@@ -1,32 +1,31 @@
 import {
+  getPrivacyReferrer,
+  hasPendingResolver,
   openPrivacyContract,
-  setPendingResolver,
-  takePendingResolver,
-  type PrivacyResolveOptions
+  settlePendingResolvers,
+  subscribePrivacyVisibility
 } from "../../utils/privacy";
-
-/**
- * 已安装的 miniprogram-api-typings 把 onNeedPrivacyAuthorization 的回调
- * 标注为只接收一个参数（GeneralCallbackResult），但基础库实际会传入
- * (resolve, eventInfo)。这里按真实运行时签名声明，避免被过时的类型定义
- * 误导；如果将来官方类型更新，可直接删除这个别名。
- */
-interface PrivacyAuthorizationEventInfo {
-  referrer?: string;
-}
-
-type NeedPrivacyAuthorizationListener = (
-  resolve: (options: PrivacyResolveOptions) => void,
-  eventInfo?: PrivacyAuthorizationEventInfo
-) => void;
 
 /**
  * 隐私授权弹窗。
  *
  * 采集照片与联系方式属于个人信息，微信要求用户轻触
- * `<button open-type="agreePrivacyAuthorization">` 后才能继续调用隐私接口。
- * 因此这个弹窗必须包含该按钮，不能在 JS 里直接判定「用户已同意」。
+ * `<button open-type="agreePrivacyAuthorization">` 后相关接口才能继续。
+ * 所以这个弹窗必须包含该按钮，不能在 JS 里直接判定「用户已同意」。
+ *
+ * 注意：**监听不在这里注册**。`wx.onNeedPrivacyAuthorization` 是覆盖式注册，
+ * 由多个页面各自的组件注册会互相覆盖。注册在 `app.ts` 完成，本组件只负责
+ * 展示与把用户的选择交回给 `utils/privacy` 结算。
  */
+/**
+ * 每个组件实例的退订函数。
+ *
+ * 用模块级 WeakMap 保存，而不是挂在组件实例上：组件实例的额外属性在
+ * 类型定义里没有声明位置，挂在实例上需要额外的类型断言或声明合并。
+ * WeakMap 不会阻止组件被回收。
+ */
+const unsubscribers = new WeakMap<object, () => void>();
+
 Component({
   data: {
     visible: false,
@@ -35,32 +34,40 @@ Component({
 
   lifetimes: {
     attached() {
-      const register = wx.onNeedPrivacyAuthorization as unknown as (
-        listener: NeedPrivacyAuthorizationListener
-      ) => void;
+      unsubscribers.set(
+        this,
+        subscribePrivacyVisibility((visible) => {
+          this.setData({
+            visible,
+            referrer: visible ? getPrivacyReferrer() : ""
+          });
+        })
+      );
 
-      register((resolve, eventInfo) => {
-        setPendingResolver(resolve);
-        this.setData({
-          visible: true,
-          referrer: String(eventInfo?.referrer ?? "")
-        });
-      });
+      // 组件挂载时可能已有隐私接口在等待（例如页面切换过程中触发）。
+      if (hasPendingResolver()) {
+        this.setData({ visible: true, referrer: getPrivacyReferrer() });
+      }
+    },
+
+    detached() {
+      // 防御性判断：attached 里已经订阅，但 detached 未必总能拿到对应条目。
+      const unsubscribe = unsubscribers.get(this);
+      if (unsubscribe) {
+        unsubscribe();
+        unsubscribers.delete(this);
+      }
     }
   },
 
   methods: {
     /** 用户轻触同意按钮后由 bindagreeprivacyauthorization 触发。 */
     onAgree() {
-      const resolver = takePendingResolver();
-      this.setData({ visible: false });
-      resolver?.({ event: "agree", buttonId: "privacy-agree" });
+      settlePendingResolvers({ event: "agree", buttonId: "privacy-agree" });
     },
 
     onDisagree() {
-      const resolver = takePendingResolver();
-      this.setData({ visible: false });
-      resolver?.({ event: "disagree" });
+      settlePendingResolvers({ event: "disagree" });
     },
 
     openContract() {

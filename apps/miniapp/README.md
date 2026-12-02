@@ -139,10 +139,30 @@ WX_APPSECRET=你的小程序AppSecret
 小程序采集物品照片与联系方式，属于个人信息，因此：
 
 - `app.json` 中开启了 `__usePrivacyCheck__`；
-- `components/privacy-gate` 在当前全部五个页面都注册，监听
-  `wx.onNeedPrivacyAuthorization`，用户轻触
+- `components/privacy-gate` 在当前全部五个页面都注册，用户轻触
   `<button open-type="agreePrivacyAuthorization">` 后才继续调用隐私接口；
 - 弹窗内提供《用户隐私保护指引》入口。
+
+### 三条关键实现约束
+
+以下依据 `miniprogram-api-typings` 中的官方说明逐条核对过，不是凭印象写的：
+
+1. `resolve({ event: 'agree' })` **必须**带 `buttonId`，且该 id 必须属于一个
+   **真实被用户点过**的 `<button open-type="agreePrivacyAuthorization">`。
+   基础库会校验按钮是否被点击过，所以在 JS 里直接判定「用户已同意」是无效的。
+   （`resolve({ event: 'disagree' })` 不需要 `buttonId`。）
+2. 触发 `onNeedPrivacyAuthorization` 的隐私接口会进入 **pending** 状态，
+   开发者调用 `resolve` 之后才会继续。注册了监听却不 resolve，接口会一直挂住。
+3. `wx.onNeedPrivacyAuthorization` 是**覆盖式注册**（重复注册只有最后一次生效），
+   而**多个隐私接口可以同时处于 pending**。
+
+由此得出两个实现决定：
+
+- **监听只在 `app.ts` 里注册一次**。若改由各页面的组件在 `attached` 里注册，
+  每次进入新页面都会覆盖前一个，返回旧页面后监听就不再属于它。
+- **待处理回调保存在队列里**（`utils/privacy-queue.ts`），而不是单个变量。
+  用单槽位会让先触发的接口永远无法被结算——这个缺陷有 6 个单元测试守着，
+  并且验证过：改回单槽位行为时有 2 个用例会失败。
 
 ### 后台声明需要与代码一致
 
@@ -243,4 +263,21 @@ npm run wechat:runtime    # 真实执行：wx API、页面数据、截图
 
 真机验证仍然只能用工具右上角「预览」扫码完成——自动化接口运行的是模拟器，
 不能替代真机上的权限与隐私授权行为。
+
+**隐私授权无法在模拟器中验证。** 模拟器里 `wx.getPrivacySetting()` 返回
+`needAuthorization: false`（授权状态存在微信账号上，`clearStorageSync` 也清不掉），
+因此 `onNeedPrivacyAuthorization` 不会触发，授权弹窗根本不会出现。
+要验证弹窗与 `agreePrivacyAuthorization` 按钮，必须在真机上用一个从未授权过的账号。
+
+**模拟器卡住时**（页面已注册但 `Page.getData` 报 `page node not found`、
+截图取不到数据），是 WebView 处于失效状态，重新编译不一定能恢复。按顺序执行：
+
+```powershell
+# 关闭项目并退出 IDE，再重新启动自动化
+& "<工具目录>\cli.bat" close --project "<项目路径>"
+& "<工具目录>\cli.bat" quit
+npm run wechat:auto
+```
+
+这一步实测有效：同样的命令在重启前 6 项失败、重启后 11 项全部通过。
 
