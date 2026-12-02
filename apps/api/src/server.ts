@@ -21,8 +21,8 @@ import {
 import {
   createAuthService,
   isValidLegacyUserId,
-  probeWechatConfiguration,
-  type AuthService
+  type AuthService,
+  type LoginIdentity
 } from "./auth.js";
 import { openDatabase, seedDemoData, type AppDatabase } from "./db.js";
 import {
@@ -502,14 +502,15 @@ export async function buildServer(
    * 以及自己的地址是否还是占位域名。
    */
   app.get("/api/auth/status", async () => {
-    const wechat = probeWechatConfiguration();
+    // 以实际生效的 auth 服务为准，而不是重新读一遍 process.env：
+    // 两者不一致时（例如测试注入了自定义 auth），这里的回答必须反映真实行为。
     return {
-      wechatLogin: wechat.configured,
-      appIdSuffix: wechat.appIdSuffix,
-      mode: wechat.configured ? "wechat" : "development",
-      message: wechat.configured
+      wechatLogin: auth.wechatEnabled,
+      appIdSuffix: auth.appIdSuffix,
+      mode: auth.wechatEnabled ? "wechat" : "development",
+      message: auth.wechatEnabled
         ? "已配置微信登录，使用 code2Session 换取 openid"
-        : wechat.appIdSuffix
+        : auth.appIdSuffix
           ? "已读取 WX_APPID，但缺少 WX_APPSECRET，仍使用开发模式本地会话"
           : "未配置 WX_APPID / WX_APPSECRET，使用开发模式本地会话"
     };
@@ -535,7 +536,21 @@ export async function buildServer(
 
     enforceRate(`auth-login:${request.ip}`, 40, 10 * 60_000);
 
-    const identity = await auth.login(code, anonymousId || null);
+    let identity: LoginIdentity;
+    try {
+      identity = await auth.login(code, anonymousId || null);
+    } catch (error) {
+      // 微信 code2Session 调用失败（网络、超时、code 失效等）。
+      // 原始原因只写日志，不回传给客户端，避免泄漏 appid 等细节；
+      // 对用户而言这是「暂时登录不上」，因此用 502 而不是 500。
+      request.log.error({ err: error }, "微信登录失败");
+      throw new ApiError(
+        502,
+        "微信登录暂时没有完成，请稍后重试",
+        "WECHAT_LOGIN_FAILED"
+      );
+    }
+
     return {
       token: identity.token,
       userId: identity.userId,

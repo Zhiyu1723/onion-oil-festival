@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { describeLoginMode } from "./auth.js";
 import { buildServer } from "./server.js";
 
 const environmentPaths = [
@@ -20,6 +21,9 @@ const app = await buildServer({ logger: true });
 
 try {
   await app.listen({ port, host });
+  // 明确打印当前登录模式：配置 AppID/AppSecret 后需要重启才会切换，
+  // 启动日志能立刻确认有没有生效。
+  app.log.info(`登录模式：${describeLoginMode()}`);
 } catch (error) {
   app.log.error(error);
   process.exitCode = 1;

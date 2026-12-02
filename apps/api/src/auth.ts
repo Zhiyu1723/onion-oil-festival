@@ -24,6 +24,8 @@ export interface LoginIdentity {
 export interface AuthService {
   /** 是否已配置真实的微信 code2Session 凭据。 */
   readonly wechatEnabled: boolean;
+  /** 已配置的 AppID 后四位，便于确认配置是否生效；未配置时为 null。 */
+  readonly appIdSuffix: string | null;
   /**
    * 用 `wx.login` 返回的 code 换取服务端会话。
    * `anonymousId` 是设备上已有的临时身份，用于把历史数据迁移到新身份。
@@ -69,17 +71,33 @@ export interface AuthEnvironment {
   WX_APPSECRET?: string;
 }
 
+/**
+ * `code2Session` 的调用方式。
+ * 抽出来是为了让真实的微信登录分支可以被测试覆盖——
+ * 否则这条路径在拿到 AppSecret 之前完全是未执行过的代码。
+ */
+export type WechatFetch = (
+  input: string | URL,
+  init?: { signal?: AbortSignal }
+) => Promise<{
+  ok: boolean;
+  status: number;
+  json: () => Promise<unknown>;
+}>;
+
 /** 微信 code2Session 接口地址。 */
 const CODE2SESSION_URL =
   "https://api.weixin.qq.com/sns/jscode2session";
 
 export function createAuthService(
   database: AppDatabase,
-  environment: AuthEnvironment = process.env
+  environment: AuthEnvironment = process.env,
+  fetchImpl: WechatFetch = fetch as unknown as WechatFetch
 ): AuthService {
   const appId = environment.WX_APPID?.trim() ?? "";
   const appSecret = environment.WX_APPSECRET?.trim() ?? "";
   const wechatEnabled = Boolean(appId && appSecret);
+  const appIdSuffix = appId.length >= 4 ? appId.slice(-4) : null;
 
   function upsertUser(openid: string): string {
     const existing = database
@@ -149,7 +167,7 @@ export function createAuthService(
     url.searchParams.set("js_code", code);
     url.searchParams.set("grant_type", "authorization_code");
 
-    const response = await fetch(url, {
+    const response = await fetchImpl(url, {
       signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) {
@@ -170,6 +188,7 @@ export function createAuthService(
 
   return {
     wechatEnabled,
+    appIdSuffix,
 
     async login(code, anonymousId) {
       if (wechatEnabled) {
@@ -237,6 +256,23 @@ export function createAuthService(
 export interface WechatConfigurationProbe {
   configured: boolean;
   appIdSuffix: string | null;
+}
+
+/**
+ * 人类可读的登录模式说明，供启动日志使用。
+ * 与 `/api/auth/status` 的 message 保持一致，避免两处文案漂移。
+ */
+export function describeLoginMode(
+  environment: AuthEnvironment = process.env
+): string {
+  const probe = probeWechatConfiguration(environment);
+  if (probe.configured) {
+    return `微信 code2Session（AppID 尾号 ${probe.appIdSuffix ?? "????"}）`;
+  }
+  if (probe.appIdSuffix) {
+    return `开发模式（已读取 AppID 尾号 ${probe.appIdSuffix}，但缺少 WX_APPSECRET）`;
+  }
+  return "开发模式（未配置 WX_APPID / WX_APPSECRET）";
 }
 
 /**

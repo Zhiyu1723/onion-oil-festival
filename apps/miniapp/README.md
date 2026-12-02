@@ -117,6 +117,20 @@ WX_APPSECRET=你的小程序AppSecret
 `AppSecret` 是服务端密钥，绝不能写进小程序代码或提交到仓库。
 `GET /api/auth/status` 只返回是否已配置、AppID 后四位和当前模式，不返回密钥。
 
+启动日志会直接打印当前登录模式，方便确认配置有没有生效：
+
+```
+登录模式：开发模式（已读取 AppID 尾号 7921，但缺少 WX_APPSECRET）
+登录模式：微信 code2Session（AppID 尾号 7921）
+```
+
+只填了 `WX_APPID` 而漏填 `WX_APPSECRET` 时，状态接口与启动日志都会明确指出
+缺的是 `WX_APPSECRET`，不需要靠猜。**改动 `.env` 后必须重启 API** 才会切换。
+
+微信 `code2Session` 调用失败（网络不通、超时、code 已失效等）时，
+`POST /api/auth/login` 返回 `502` 与错误码 `WECHAT_LOGIN_FAILED`，
+原始原因只写入服务端日志，不会回传给客户端。
+
 首次登录时，若本地已存在旧的匿名设备身份，服务端会把该身份名下的发布与申请
 迁移到新身份下，用户不会因为接入登录而丢失“我的记录”。
 
