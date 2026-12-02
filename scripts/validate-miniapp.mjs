@@ -112,6 +112,58 @@ function checkWxss(filePath) {
   }
 }
 
+/**
+ * 检查 `var(--x)` 引用的自定义属性是否有定义。
+ *
+ * 定义了却不存在的变量名（拼写错误）不会被微信报错：声明会按「值无效」
+ * 处理，颜色或间距静默丢失，同样只有真机上才看得出来。
+ * `var(--x, fallback)` 自带兜底，因此仅提示不报错。
+ */
+function checkCssVariables() {
+  const wxssFiles = allFiles.filter((value) => value.endsWith(".wxss"));
+
+  const defined = new Set();
+  for (const filePath of wxssFiles) {
+    const source = readFileSync(filePath, "utf8");
+    for (const match of source.matchAll(/(--[\w-]+)\s*:/g)) {
+      defined.add(match[1]);
+    }
+  }
+
+  for (const filePath of wxssFiles) {
+    const source = readFileSync(filePath, "utf8").replace(
+      /\/\*[\s\S]*?\*\//g,
+      ""
+    );
+    const hardMissing = new Set();
+    const softMissing = new Set();
+
+    for (const match of source.matchAll(
+      /var\(\s*(--[\w-]+)\s*(,)?/g
+    )) {
+      const name = match[1];
+      if (defined.has(name)) {
+        continue;
+      }
+      // 有 fallback 时不会真的丢样式。
+      (match[2] ? softMissing : hardMissing).add(name);
+    }
+
+    if (hardMissing.size > 0) {
+      fail(
+        filePath,
+        `使用了未定义的 CSS 变量（样式会静默失效）：${[...hardMissing].join("、")}`
+      );
+    }
+    if (softMissing.size > 0) {
+      warn(
+        filePath,
+        `CSS 变量未定义但有兜底值：${[...softMissing].join("、")}`
+      );
+    }
+  }
+}
+
 function checkHandlers(wxmlPath, scriptPath) {
   if (!existsSync(scriptPath)) {
     return;
@@ -132,6 +184,164 @@ function checkHandlers(wxmlPath, scriptPath) {
     if (!definition.test(script)) {
       fail(wxmlPath, `事件处理函数未在 ${path.basename(scriptPath)} 中定义：${handler}`);
     }
+  }
+}
+
+/**
+ * 检查自定义组件的属性名是否存在。
+ *
+ * 给组件传了它不认识的属性时，微信不会报错，属性值只是永远拿不到，
+ * 表现同样是「真机上这里是空的」。因此把组件 `properties` 里声明的键
+ * 与模板中实际传入的属性名对一遍。
+ */
+function declaredComponentProperties(componentScriptPath) {
+  const source = readFileSync(componentScriptPath, "utf8");
+  const propertiesIndex = source.indexOf("properties:");
+  if (propertiesIndex < 0) {
+    return new Set();
+  }
+
+  // 取 properties: { ... } 这一段，按大括号配平截断。
+  const openIndex = source.indexOf("{", propertiesIndex);
+  if (openIndex < 0) {
+    return new Set();
+  }
+  let depth = 0;
+  let closeIndex = openIndex;
+  for (let index = openIndex; index < source.length; index += 1) {
+    if (source[index] === "{") depth += 1;
+    else if (source[index] === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        closeIndex = index;
+        break;
+      }
+    }
+  }
+
+  const body = source.slice(openIndex + 1, closeIndex);
+  // 顶层键：行首（或逗号后）紧跟标识符再跟冒号。
+  return new Set(
+    (body.match(/(?:^|[\n,{])\s*([A-Za-z_$][\w$]*)\s*:/g) ?? []).map((entry) =>
+      entry.replace(/^[\s,{]*/, "").replace(/\s*:$/, "")
+    )
+  );
+}
+
+/** 把 WXML 中的 kebab-case 属性名还原成组件里通常使用的 camelCase。 */
+function toCamelCase(value) {
+  return value.replace(/-([a-z0-9])/g, (_all, char) => char.toUpperCase());
+}
+
+function checkComponentProperties(wxmlPath, wxml, componentMap) {
+  const tagPattern = /<([a-z][\w-]*)\b([^>]*?)\/?>/g;
+  let tagMatch;
+
+  while ((tagMatch = tagPattern.exec(wxml))) {
+    const tag = tagMatch[1];
+    const componentScriptPath = componentMap.get(tag);
+    if (!componentScriptPath) {
+      continue;
+    }
+
+    const declared = declaredComponentProperties(componentScriptPath);
+    const attributeSource = tagMatch[2] ?? "";
+    const attributePattern = /(?:^|\s)([a-z][\w-]*)\s*=/g;
+    let attributeMatch;
+
+    while ((attributeMatch = attributePattern.exec(attributeSource))) {
+      const attribute = attributeMatch[1];
+      // 事件绑定、wx: 指令与通用属性不是组件 property。
+      if (
+        /^(?:bind|catch|capture-bind|capture-catch|mut-bind)/.test(attribute) ||
+        attribute.startsWith("wx:") ||
+        attribute.startsWith("data-") ||
+        ["class", "style", "id", "slot", "hidden", "animation"].includes(attribute)
+      ) {
+        continue;
+      }
+
+      if (
+        !declared.has(attribute) &&
+        !declared.has(toCamelCase(attribute))
+      ) {
+        fail(
+          wxmlPath,
+          `组件 <${tag}> 没有声明属性 "${attribute}"（会让该属性永远为空）`
+        );
+      }
+    }
+  }
+}
+
+
+/**
+ * 检查 WXML 里的数据绑定是否都有来源。
+ *
+ * 绑定了不存在的字段时微信不会报错，只是渲染成空白——这类拼写错误在
+ * 开发者工具的报错面板里看不到，只有真机上才发现「这里怎么是空的」。
+ *
+ * 做法偏保守：收集模板中出现的所有根标识符，再对照该页面脚本里出现的
+ * 标识符。两者都对不上才报错，因此 `wx:for` 的循环变量、模板里的字面量
+ * 等都不会误报。
+ */
+function checkBindings(wxmlPath, scriptPath) {
+  if (!existsSync(scriptPath)) {
+    return;
+  }
+
+  const wxml = readFileSync(wxmlPath, "utf8").replace(/<!--[\s\S]*?-->/g, "");
+  const script = readFileSync(scriptPath, "utf8");
+
+  // 脚本里出现过的标识符（data 键、解构变量、函数参数、导入等）。
+  const scriptIdentifiers = new Set(
+    (script.match(/[A-Za-z_$][\w$]*/g) ?? []).map((token) => token)
+  );
+
+  // 模板语法关键字与内置对象，不属于页面数据。
+  const reserved = new Set([
+    "true",
+    "false",
+    "null",
+    "undefined",
+    "item",
+    "index",
+    "true",
+    "length",
+    "Math",
+    "JSON",
+    "String",
+    "Number",
+    "Boolean",
+    "Array",
+    "Object",
+    "Date"
+  ]);
+
+  const bindingPattern = /\{\{([\s\S]*?)\}\}/g;
+  const unknown = new Set();
+  let match;
+
+  while ((match = bindingPattern.exec(wxml))) {
+    // 先去掉字符串字面量，否则 'is-selected' 里的 selected 会被当成标识符。
+    const expression = match[1].replace(/'[^']*'/g, "''").replace(/"[^"]*"/g, '""');
+    // 只取根标识符：前面不是 `.`（属性访问）。
+    const identifierPattern = /(^|[^.\w$])([A-Za-z_$][\w$]*)/g;
+    let token;
+    while ((token = identifierPattern.exec(expression))) {
+      const name = token[2];
+      if (reserved.has(name) || scriptIdentifiers.has(name)) {
+        continue;
+      }
+      unknown.add(name);
+    }
+  }
+
+  if (unknown.size > 0) {
+    fail(
+      wxmlPath,
+      `绑定了脚本中不存在的变量（可能拼写错误，真机上会渲染成空白）：${[...unknown].join("、")}`
+    );
   }
 }
 
@@ -157,9 +367,14 @@ if (appConfig?.pages) {
   }
 }
 
+/** 组件标签名 → 组件脚本路径，用于校验传入的属性名。 */
+const componentMap = new Map();
+
 for (const jsonPath of jsonFiles) {
   const config = readJson(jsonPath);
-  for (const componentPath of Object.values(config?.usingComponents ?? {})) {
+  for (const [tagName, componentPath] of Object.entries(
+    config?.usingComponents ?? {}
+  )) {
     if (typeof componentPath !== "string") {
       fail(jsonPath, "usingComponents 中存在非字符串路径");
       continue;
@@ -168,17 +383,26 @@ for (const jsonPath of jsonFiles) {
       ? path.join(sourceRoot, componentPath.slice(1))
       : path.resolve(path.dirname(jsonPath), componentPath);
     requireFiles(basePath, ["ts", "json", "wxml", "wxss"], "组件");
+    componentMap.set(tagName, `${basePath}.ts`);
   }
 }
 
 for (const filePath of allFiles.filter((value) => value.endsWith(".wxml"))) {
   checkWxml(filePath);
   checkHandlers(filePath, filePath.replace(/\.wxml$/, ".ts"));
+  checkBindings(filePath, filePath.replace(/\.wxml$/, ".ts"));
+  checkComponentProperties(
+    filePath,
+    readFileSync(filePath, "utf8").replace(/<!--[\s\S]*?-->/g, ""),
+    componentMap
+  );
 }
 
 for (const filePath of allFiles.filter((value) => value.endsWith(".wxss"))) {
   checkWxss(filePath);
 }
+
+checkCssVariables();
 
 /**
  * 发布前的安全网：把「本机局域网地址被写进小程序代码」这件事变成一条明确提示。
