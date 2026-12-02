@@ -1,6 +1,6 @@
-export type ImageSource = "album" | "camera";
+import { sniffImageMime, type ImageMime } from "./image-format";
 
-type ImageMime = "image/png" | "image/jpeg" | "image/webp";
+export type ImageSource = "album" | "camera";
 
 function chooseImages(count: number, source: ImageSource): Promise<string[]> {
   return new Promise((resolve, reject) => {
@@ -58,9 +58,13 @@ function readAsBase64(path: string): Promise<string> {
  *
  * `wx.chooseMedia` / `wx.compressImage` 返回的临时路径（如 `http://tmp/...`、
  * `wxfile://...`）通常没有扩展名，靠后缀判断会把所有图片都当成 JPEG。
- * `wx.getImageInfo` 的 `type` 字段才是可靠来源。
+ * `wx.getImageInfo` 的 `type` 字段是首选来源；它给不出结果时再按真实字节嗅探，
+ * 避免把 PNG 字节声明成 `image/jpeg` 而让服务端存成 `.jpg`。
  */
-function detectMimeType(path: string): Promise<ImageMime> {
+function detectMimeType(
+  path: string,
+  base64: string
+): Promise<ImageMime> {
   return new Promise((resolve) => {
     wx.getImageInfo({
       src: path,
@@ -73,13 +77,11 @@ function detectMimeType(path: string): Promise<ImageMime> {
         } else if (type === "jpg" || type === "jpeg") {
           resolve("image/jpeg");
         } else {
-          // 部分基础库对未知格式会给出空字符串或 "unknown"。
-          // 服务端只接受 png / jpeg / webp，此时按压缩后的默认格式处理。
-          resolve("image/jpeg");
+          resolve(sniffImageMime(base64) ?? "image/jpeg");
         }
       },
       fail() {
-        resolve("image/jpeg");
+        resolve(sniffImageMime(base64) ?? "image/jpeg");
       }
     });
   });
@@ -94,10 +96,8 @@ export function pickImages(
 
 export async function prepareImageDataUrl(path: string): Promise<string> {
   const compressedPath = await compressImage(path);
-  const [base64, mime] = await Promise.all([
-    readAsBase64(compressedPath),
-    detectMimeType(compressedPath)
-  ]);
+  const base64 = await readAsBase64(compressedPath);
+  const mime = await detectMimeType(compressedPath, base64);
 
   const estimatedBytes = Math.ceil((base64.length * 3) / 4);
   if (estimatedBytes > 1_500_000) {

@@ -139,12 +139,31 @@ WX_APPSECRET=你的小程序AppSecret
 小程序采集物品照片与联系方式，属于个人信息，因此：
 
 - `app.json` 中开启了 `__usePrivacyCheck__`；
-- `components/privacy-gate` 在四个页面都注册，监听 `wx.onNeedPrivacyAuthorization`，
-  用户轻触 `<button open-type="agreePrivacyAuthorization">` 后才继续调用隐私接口；
+- `components/privacy-gate` 在当前全部五个页面都注册，监听
+  `wx.onNeedPrivacyAuthorization`，用户轻触
+  `<button open-type="agreePrivacyAuthorization">` 后才继续调用隐私接口；
 - 弹窗内提供《用户隐私保护指引》入口。
 
-提交审核前，还需要在小程序后台“设置 → 服务内容声明 → 用户隐私保护指引”中
-填写实际采集的信息类型，后台声明与代码行为必须一致。
+### 后台声明需要与代码一致
+
+提交审核前，需要在小程序后台“设置 → 服务内容声明 → 用户隐私保护指引”中
+填写实际采集的信息类型。**后台声明与代码行为必须一致**，否则审核会卡。
+按当前代码，需要声明的是：
+
+| 采集项 | 触发时机 | 存在哪里 | 是否公开 |
+| --- | --- | --- | --- |
+| 相册 / 相机拍摄的物品照片 | 用户主动点“拍照”或“相册” | 服务端 `uploads/` 目录 | 公开（仅图片，不含联系方式） |
+| 用户填写的联系方式 | 发布信息或提交认领申请时 | 服务端数据库 | **不公开**，仅发布者可见 |
+| 微信 `openid` | 首次登录时由 `wx.login` 换取 | 服务端 `users` 表 | 不公开，且不下发给前端以外的主体 |
+
+其他说明：
+
+- `app.json` 只申请了 `scope.camera`（用于拍摄物品照片）。
+  `wx.chooseMedia` 由微信自行处理相册权限，无需在 `permission` 中声明；
+- 联系方式不会出现在任何公开接口的响应中。`GET /api/items/:id` 的
+  `ownerContact` 字段只对发布者本人返回，他人与匿名访问都会得到 `null`；
+- 会话令牌（`Bearer`）与 `openid` 都不会被发送给 AI 服务，AI 重排只接收
+  标题、类别、地点、时间、描述等公开字段。
 
 ## 当前边界
 
