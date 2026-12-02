@@ -255,7 +255,34 @@ npm run wechat:auto       # 启动自动化接口（端口 9420），需保持�
 npm run wechat:runtime    # 真实执行：wx API、页面数据、截图
 ```
 
-`wechat:runtime` 会在真实运行环境里验证这些事（共 18 项）：
+以上都在**电脑上**运行。要在**手机**上跑，用预览二维码：
+
+```powershell
+npm run wechat:preview    # 生成真机预览二维码（终端直接显示）
+```
+
+预览脚本会先把「当前将被打进包的 API 地址」打印出来，因为这里有**目前唯一
+无法在电脑上判定的风险点**：
+
+- `project.config.json` 里已设 `urlCheck: false`，所以**开发者工具里**
+  可以访问 `http://` 和局域网地址；
+- 但手机上的**预览包**是否同样放行，微信的策略随版本变化，**只能扫码后才知道**。
+
+若手机上报「不在以下 request 合法域名列表中」，说明预览包强制校验域名，
+当前用的局域网 HTTP 地址在真机上走不通。此时有三条路：
+
+1. **HTTPS 隧道**：用 `cloudflared` / `ngrok` 之类把本机 3001 端口暴露成
+   公网 HTTPS 地址，再把它填进 `config.local.ts`；
+2. **备案域名 + HTTPS**：填后台「服务器域名」，这就是正式的体验版/发布路径；
+3. **真机调试**（而非预览）：在开发者工具里用「真机调试」而非「预览」，
+   该模式会带上 `urlCheck: false` 等本地设置。
+
+> `cli preview` 必须传**绝对路径**，否则会报
+> 「请检查 project.config.json 是否存在及是否有效」且 AppID 显示为 `undefined`；
+> 另外 `cli.bat` 位于 `C:\Program Files (x86)\...`，走 shell 时路径必须加引号。
+> 这两点都已在 `scripts/wechat-preview.mjs` 里处理。
+
+`wechat:runtime` 会在真实运行环境里验证这些事（共 23 项）：
 
 - 小程序能启动、`wx.login` 能拿到 code（真实微信登录的前提）
 - 首页通过**真实网络请求**取到列表（客户端 → API 打通）

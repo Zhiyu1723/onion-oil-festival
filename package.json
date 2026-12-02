@@ -18,6 +18,7 @@
     "wechat:verify": "node scripts/wechat-devtools-verify.mjs",
     "wechat:auto": "node scripts/wechat-devtools-verify.mjs --auto",
     "wechat:runtime": "node scripts/wechat-runtime-check.mjs",
+    "wechat:preview": "node scripts/wechat-preview.mjs",
     "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp"
   },
   "devDependencies": {

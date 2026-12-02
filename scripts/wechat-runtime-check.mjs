@@ -415,23 +415,36 @@ async function main() {
       });
       createdId = created?.data?.id ?? "";
       rateLimited = created?.statusCode === 429;
-      record(
-        "运行环境可发布信息（含上传的图片）",
-        created?.statusCode === 201 && Boolean(createdId),
-        createdId
-          ? `POST /api/items → ${created.statusCode}，id=${createdId}`
-          : `状态 ${created?.statusCode ?? "无响应"}：${JSON.stringify(created?.data ?? {}).slice(0, 160)}`
-      );
+
+      // 限流不是缺陷，而是限流本身在生效。若在这里记成 FAIL，
+      // 输出里会先出现一条刺眼的失败，把「只是需要等一会儿」误读成回归。
+      if (rateLimited) {
+        skip(
+          "运行环境可发布信息（含上传的图片）",
+          "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑"
+        );
+        for (const name of WRITE_CHECKS.slice(3)) {
+          skip(
+            name,
+            "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑"
+          );
+        }
+      } else {
+        record(
+          "运行环境可发布信息（含上传的图片）",
+          created?.statusCode === 201 && Boolean(createdId),
+          createdId
+            ? `POST /api/items → ${created.statusCode}，id=${createdId}`
+            : `状态 ${created?.statusCode ?? "无响应"}：${JSON.stringify(created?.data ?? {}).slice(0, 160)}`
+        );
+      }
     }
 
     // 被限流时后续写操作无法进行。这不是缺陷——创建条目的限额是
     // 每用户 10 分钟 6 次，短时间内反复运行本脚本就会撞上。
+    // 跳过动作已在上面的 rateLimited 分支里做过，这里不再重复。
     if (rateLimited) {
-      const hint = "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑";
-      // 前两项（上传、发布）已经判定过，只需跳过其后的写操作。
-      for (const name of WRITE_CHECKS.slice(2)) {
-        skip(name, hint);
-      }
+      // 已在发布那一处统一标记跳过。
     } else if (createdId) {
       // 发布者本人应当能读到联系方式。
       // 注意 GET /api/items/:id 直接返回条目对象本身（不是 { item } 包装）。
@@ -478,17 +491,21 @@ async function main() {
       //   stranger（新登录的独立身份）= 申请者，他发布第二条目
       //   token（小程序自己持有的身份）= 另一个人，去申请 stranger 的条目
       const strangerToken = await loginAs(`stranger-${Date.now()}`);
-      const strangerItemId =
-        (await apiRequest("/api/items", "POST", {
-          type: "lost",
-          title: "认领链路检查条目",
-          category: "其他",
-          location: "运行期检查地点",
-          description: "这条信息用于验证认领申请与联系方式保护。",
-          contactOwner: "runtime-owner-contact",
-          occurredAt: new Date().toISOString(),
-          imageUrls: [uploadedUrl]
-        }, strangerToken))?.data?.id ?? "";
+      const strangerCreation = await apiRequest("/api/items", "POST", {
+        type: "lost",
+        title: "认领链路检查条目",
+        category: "其他",
+        location: "运行期检查地点",
+        description: "这条信息用于验证认领申请与联系方式保护。",
+        contactOwner: "runtime-owner-contact",
+        occurredAt: new Date().toISOString(),
+        imageUrls: [uploadedUrl]
+      }, strangerToken);
+      const strangerItemId = strangerCreation?.data?.id ?? "";
+      // 失败原因要如实带出来：可能是限流、也可能是登录没拿到令牌。
+      const strangerFailure = !strangerToken
+        ? "第二个身份登录失败，没有拿到会话令牌"
+        : `创建第二个身份的条目失败：状态 ${strangerCreation?.statusCode ?? "无响应"} ${JSON.stringify(strangerCreation?.data?.error?.code ?? strangerCreation?.data ?? {}).slice(0, 80)}`;
 
       if (strangerItemId) {
         // 当前的 token 是「别人」：看这条信息时不应拿到发布者联系方式。
@@ -592,12 +609,12 @@ async function main() {
         record(
           "非发布者读不到联系方式（申请者与匿名均为 null）",
           false,
-          "没有创建出第二个身份的条目"
+          strangerFailure
         );
-        record("运行环境可提交认领申请", false, "没有创建出第二个身份的条目");
-        record("重复认领被拒绝（409）", false, "没有创建出第二个身份的条目");
-        record("发布者能看到申请及其联系方式", false, "没有创建出第二个身份的条目");
-        record("无请求体 POST 可用（标记已联系）", false, "没有创建出第二个身份的条目");
+        record("运行环境可提交认领申请", false, strangerFailure);
+        record("重复认领被拒绝（409）", false, strangerFailure);
+        record("发布者能看到申请及其联系方式", false, strangerFailure);
+        record("无请求体 POST 可用（标记已联系）", false, strangerFailure);
       }
 
       const deleted = await apiRequest(
