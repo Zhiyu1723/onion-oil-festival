@@ -289,21 +289,35 @@ async function main() {
      * content-type，让 wx.request 补上它自己的默认值（实测为
      * `application/json` + `content-length: 0`）。这一段正是为了守住
      * 「服务端必须容忍空 JSON 请求体」——否则 DELETE 在真机上会失败。
+     *
+     * 不传 asToken 时用小程序自己保存的令牌；传 null 表示以匿名身份请求，
+     * 传字符串表示以另一个身份请求（认领链路需要两个不同用户）。
      */
-    async function apiRequest(path, method, data) {
+    async function apiRequest(path, method, data, asToken = token) {
       const result = await callWx("request", [
         {
           url: `${API}${path}`,
           method,
           data,
           header: {
-            authorization: token ? `Bearer ${token}` : "",
+            authorization: asToken ? `Bearer ${asToken}` : "",
             ...(data === undefined ? {} : { "content-type": "application/json" })
           },
           timeout: 20000
         }
       ]);
       return value(result)?.result;
+    }
+
+    /** 在运行环境里登录出一个独立身份，用于验证「别人」的视角。 */
+    async function loginAs(anonymousId) {
+      const response = await apiRequest(
+        "/api/auth/login",
+        "POST",
+        { code: `runtime-${anonymousId}`, anonymousId },
+        null
+      );
+      return String(response?.data?.token ?? "");
     }
 
     /**
@@ -341,17 +355,29 @@ async function main() {
     const TINY_PNG =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
+    // 写链路后续各项的名称，供不可达/限流时统一标记为跳过。
+    const WRITE_CHECKS = [
+      "运行环境可上传图片（data URL → 服务端落盘）",
+      "运行环境可发布信息（含上传的图片）",
+      "发布者本人可读到自己的联系方式（ownerContact）",
+      "运行环境可编辑自己发布的信息",
+      "非发布者读不到联系方式（申请者与匿名均为 null）",
+      "运行环境可提交认领申请",
+      "重复认领被拒绝（409）",
+      "发布者能看到申请及其联系方式",
+      "无请求体 POST 可用（标记已联系）",
+      "运行环境可删除自己发布的信息",
+      "删除后条目确实不可读（清理干净）"
+    ];
+
     // 先确认配置的地址可达。若配置成局域网地址而当前网络不通（换了网络环境
     // 或没跑 miniapp:lan），后续写链路会全线失败——那是环境问题，不是缺陷。
     const probe = await apiRequest("/api/health", "GET");
     if (probe?.statusCode !== 200) {
       const hint = `配置的 API 地址 ${API} 当前不可达，请确认服务已启动且与手机同网段`;
-      skip("运行环境可上传图片（data URL → 服务端落盘）", hint);
-      skip("运行环境可发布信息（含上传的图片）", hint);
-      skip("发布者本人可读到自己的联系方式（ownerContact）", hint);
-      skip("运行环境可编辑自己发布的信息", hint);
-      skip("运行环境可删除自己发布的信息", hint);
-      skip("删除后条目确实不可读（清理干净）", hint);
+      for (const name of WRITE_CHECKS) {
+        skip(name, hint);
+      }
       await captureStage();
       return;
     }
@@ -402,10 +428,10 @@ async function main() {
     // 每用户 10 分钟 6 次，短时间内反复运行本脚本就会撞上。
     if (rateLimited) {
       const hint = "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑";
-      skip("发布者本人可读到自己的联系方式（ownerContact）", hint);
-      skip("运行环境可编辑自己发布的信息", hint);
-      skip("运行环境可删除自己发布的信息", hint);
-      skip("删除后条目确实不可读（清理干净）", hint);
+      // 前两项（上传、发布）已经判定过，只需跳过其后的写操作。
+      for (const name of WRITE_CHECKS.slice(2)) {
+        skip(name, hint);
+      }
     } else if (createdId) {
       // 发布者本人应当能读到联系方式。
       // 注意 GET /api/items/:id 直接返回条目对象本身（不是 { item } 包装）。
@@ -443,6 +469,137 @@ async function main() {
         `PUT /api/items/:id → ${updated?.statusCode ?? "无响应"}`
       );
 
+      // ---- 认领链路 + 联系方式保护 ----
+      //
+      // 这是唯一没被写链路覆盖的接口组，而且它正好是联系方式保护的边界：
+      // 申请者提交联系方式，只有发布者本人能读到。
+      //
+      // 角色分配必须分清，否则会把「申请者」当成「发布者」：
+      //   stranger（新登录的独立身份）= 申请者，他发布第二条目
+      //   token（小程序自己持有的身份）= 另一个人，去申请 stranger 的条目
+      const strangerToken = await loginAs(`stranger-${Date.now()}`);
+      const strangerItemId =
+        (await apiRequest("/api/items", "POST", {
+          type: "lost",
+          title: "认领链路检查条目",
+          category: "其他",
+          location: "运行期检查地点",
+          description: "这条信息用于验证认领申请与联系方式保护。",
+          contactOwner: "runtime-owner-contact",
+          occurredAt: new Date().toISOString(),
+          imageUrls: [uploadedUrl]
+        }, strangerToken))?.data?.id ?? "";
+
+      if (strangerItemId) {
+        // 当前的 token 是「别人」：看这条信息时不应拿到发布者联系方式。
+        const strangerView = await apiRequest(
+          `/api/items/${encodeURIComponent(strangerItemId)}`,
+          "GET"
+        );
+        // 匿名视角同样不应拿到。
+        const anonView = await apiRequest(
+          `/api/items/${encodeURIComponent(strangerItemId)}`,
+          "GET",
+          undefined,
+          null
+        );
+        record(
+          "非发布者读不到联系方式（申请者与匿名均为 null）",
+          strangerView?.statusCode === 200 &&
+            strangerView?.data?.isOwner === false &&
+            strangerView?.data?.ownerContact === null &&
+            anonView?.statusCode === 200 &&
+            anonView?.data?.ownerContact === null,
+          `申请者 isOwner=${strangerView?.data?.isOwner} ownerContact=${JSON.stringify(strangerView?.data?.ownerContact)}，匿名 ownerContact=${JSON.stringify(anonView?.data?.ownerContact)}`
+        );
+
+        const claim = await apiRequest(
+          `/api/items/${encodeURIComponent(strangerItemId)}/claims`,
+          "POST",
+          {
+            description: "申请者对物品特征的描述，用于运行期检查。",
+            contact: "runtime-applicant-contact"
+          }
+        );
+        record(
+          "运行环境可提交认领申请",
+          claim?.statusCode === 201 && Boolean(claim?.data?.id),
+          `POST 认领 → ${claim?.statusCode ?? "无响应"}${
+            claim?.statusCode === 400
+              ? `：${JSON.stringify(claim?.data?.error?.message ?? "")}`
+              : ""
+          }`
+        );
+
+        const duplicate = await apiRequest(
+          `/api/items/${encodeURIComponent(strangerItemId)}/claims`,
+          "POST",
+          {
+            description: "重复提交应当被拒绝，用于运行期检查。",
+            contact: "runtime-applicant-contact"
+          }
+        );
+        record(
+          "重复认领被拒绝（409）",
+          duplicate?.statusCode === 409,
+          `重复提交 → ${duplicate?.statusCode ?? "无响应"}`
+        );
+
+        // 发布者（strangerToken）通过 /api/me/items 读取自己条目上的申请，
+        // 「我的」页面的实现列表用的就是这个接口。
+        const ownerItems = await apiRequest(
+          "/api/me/items",
+          "GET",
+          undefined,
+          strangerToken
+        );
+        const owned = (ownerItems?.data?.items ?? []).find(
+          (item) => item.id === strangerItemId
+        );
+        const received = owned?.claims?.find(
+          (entry) => entry.contact === "runtime-applicant-contact"
+        );
+        record(
+          "发布者能看到申请及其联系方式",
+          ownerItems?.statusCode === 200 && Boolean(received),
+          received
+            ? `claimCount=${owned.claimCount}，申请联系方式已返回`
+            : `claimCount=${owned?.claimCount ?? "无"}，claims=${owned?.claims?.length ?? 0}`
+        );
+
+        // 无请求体的 POST（微信会补空 JSON 请求体，与 DELETE 同一类风险）。
+        if (received?.id) {
+          const contacted = await apiRequest(
+            `/api/me/claims/${encodeURIComponent(received.id)}/contacted`,
+            "POST",
+            undefined,
+            strangerToken
+          );
+          record(
+            "无请求体 POST 可用（标记已联系）",
+            contacted?.statusCode === 200,
+            `POST /api/me/claims/:id/contacted → ${contacted?.statusCode ?? "无响应"}`
+          );
+        }
+
+        await apiRequest(
+          `/api/items/${encodeURIComponent(strangerItemId)}`,
+          "DELETE",
+          undefined,
+          strangerToken
+        );
+      } else {
+        record(
+          "非发布者读不到联系方式（申请者与匿名均为 null）",
+          false,
+          "没有创建出第二个身份的条目"
+        );
+        record("运行环境可提交认领申请", false, "没有创建出第二个身份的条目");
+        record("重复认领被拒绝（409）", false, "没有创建出第二个身份的条目");
+        record("发布者能看到申请及其联系方式", false, "没有创建出第二个身份的条目");
+        record("无请求体 POST 可用（标记已联系）", false, "没有创建出第二个身份的条目");
+      }
+
       const deleted = await apiRequest(
         `/api/items/${encodeURIComponent(createdId)}`,
         "DELETE"
@@ -465,10 +622,9 @@ async function main() {
       );
     } else {
       const reason = "没有创建出条目，无法继续";
-      record("发布者本人可读到自己的联系方式（ownerContact）", false, reason);
-      record("运行环境可编辑自己发布的信息", false, reason);
-      record("运行环境可删除自己发布的信息", false, reason);
-      record("删除后条目确实不可读（清理干净）", false, reason);
+      for (const name of WRITE_CHECKS.slice(2)) {
+        record(name, false, reason);
+      }
     }
 
     // ---- 9. 回到首页并截图 ----
