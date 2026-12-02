@@ -1,0 +1,31 @@
+<view class="app-tabbar">
+  <view class="app-tabbar__inner">
+    <button
+      class="app-tabbar__item {{active === 'home' ? 'is-active' : ''}}"
+      data-page="home"
+      bindtap="switchPage"
+      aria-label="信息检索"
+    >
+      <text class="app-tabbar__glyph">寻</text>
+      <text>检索</text>
+    </button>
+    <button
+      class="app-tabbar__item app-tabbar__item--primary {{active === 'publish' ? 'is-active' : ''}}"
+      data-page="publish"
+      bindtap="switchPage"
+      aria-label="发布信息"
+    >
+      <text class="app-tabbar__glyph">发</text>
+      <text>发布</text>
+    </button>
+    <button
+      class="app-tabbar__item {{active === 'me' ? 'is-active' : ''}}"
+      data-page="me"
+      bindtap="switchPage"
+      aria-label="我的记录"
+    >
+      <text class="app-tabbar__glyph">记</text>
+      <text>我的</text>
+    </button>
+  </view>
+</view>

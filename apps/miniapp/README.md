@@ -1,0 +1,152 @@
+# 宝贝回家微信小程序
+
+原生微信小程序客户端，复用仓库现有 Fastify API。当前实现：
+
+- 公开信息检索、类型筛选、类别/地点/日期筛选
+- 本地模糊匹配与服务端 AI 语义重排
+- 发布寻物或招领信息
+- 相机拍照或相册选图，最多上传 3 张参考图片
+- 物品详情与相反类型自动匹配
+- 提交联系申请
+- 查看我的发布、收到的申请和提交过的申请
+- 发布者标记已联系、关闭信息
+
+## 导入微信开发者工具
+
+1. 安装微信开发者工具。
+2. 在仓库根目录运行 `npm run dev -w @guixun/api`。
+3. 打开微信开发者工具，选择“导入项目”。
+4. 项目目录选择本目录 `apps/miniapp`。
+5. 本地体验可先使用测试号；需要真机预览、上传或发布时，将 `project.config.json` 中的 `touristappid` 替换为真实 AppID。
+6. 在开发者工具的“详情 → 本地设置”中勾选“不校验合法域名、web-view（业务域名）、TLS 版本以及 HTTPS 证书”，以便开发版访问 `http://127.0.0.1:3001`。
+
+开发者工具生成的 `project.private.config.json` 已被 Git 忽略。
+
+## 真机调试（局域网）
+
+手机上的 `127.0.0.1` 指向手机自身，因此真机调试必须让小程序访问电脑在局域网中的地址。
+
+1. 让电脑与手机连接**同一个局域网**（同一 WiFi）。
+2. 在仓库根目录探测并写入本机地址：
+
+   ```powershell
+   npm run miniapp:lan
+   ```
+
+   脚本会按可能性排序列出本机所有局域网 IPv4 地址，把最可能可用的那个写入
+   `miniprogram/config.local.ts`，并立即请求一次 `/api/health` 验证连通性。
+   需要手动指定时用 `node scripts/miniapp-lan.mjs --ip 192.168.1.20`。
+
+3. 启动 API。默认监听 `0.0.0.0:3001`，手机才访问得到：
+
+   ```powershell
+   npm run dev -w @guixun/api
+   ```
+
+   想同时看地址和健康状态，可以运行 `npm run dev:lan`。
+
+4. 在开发者工具中点击“预览”，用手机扫码。
+
+**发布上线前记得清空本地地址**，否则体验版/正式版会继续指向局域网 IP：
+
+```powershell
+npm run miniapp:lan:clear
+```
+
+### 手机连不上时按顺序排查
+
+1. **校园网客户端隔离**：`Tsinghua-Secure`、`eduroam` 这类大型校园网常启用客户端隔离，
+   同一 WiFi 下的设备之间无法互相访问。此时改用手机热点让电脑连接，或用一台普通路由器组网。
+   最快的判定方法是在手机浏览器里直接打开 `http://<电脑IP>:3001/api/health`，
+   能看到 JSON 才说明网络通了。
+2. 确认 API 已启动且监听 `0.0.0.0`，而不是 `127.0.0.1`。
+3. 电脑 IP 变了（DHCP 重新分配）时重新运行 `npm run miniapp:lan`。
+4. 仍不通再检查 Windows 防火墙是否放行 Node.js 入站（需管理员权限）：
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Guixun API 3001" -Direction Inbound -Protocol TCP -LocalPort 3001 -Action Allow
+   ```
+
+5. 开发者工具必须勾选“不校验合法域名”，开发版才能访问 HTTP 地址。
+
+## API 地址
+
+地址解析优先级集中在 `miniprogram/config.ts`，从高到低：
+
+1. `miniprogram/config.local.ts` 中的 `localApiBaseUrl`（真机调试时由脚本写入，已被 Git 忽略）
+2. 本地缓存 `api-base-url`（调试期临时切换，无需重新编译）
+3. `API_BASE_URLS` 中按环境区分的地址：
+
+```ts
+develop: "http://127.0.0.1:3001"
+trial / release: "https://replace-with-your-api.example.com"
+```
+
+正式发布前必须把 `trial` 与 `release` 换成真实 HTTPS 域名，并确认
+`isPlaceholderApiBaseUrl()` 不再返回 `true`。真机调试可改成电脑局域网 IP；
+正式发布必须改为 HTTPS 域名。
+
+上线前需要在小程序后台的“开发 → 开发设置 → 服务器域名”中配置：
+
+- request 合法域名：API 域名
+- downloadFile 合法域名：API 域名，用于加载 `/uploads/` 图片
+- uploadFile 合法域名：当前版本通过 `wx.request` 上传 base64，可不配置；后续改用 `wx.uploadFile` 时需要
+
+域名必须使用 HTTPS，并完成所需备案。
+
+## 登录与身份
+
+小程序启动后调用 `wx.login` 取得 code，向 `POST /api/auth/login` 换取会话令牌，
+之后所有请求都带 `Authorization: Bearer <token>`。令牌与过期时间保存在本地缓存，
+有效期 30 天；服务端返回 401 时会自动清掉本地令牌并静默重登一次。
+
+服务端有两种模式，由环境变量决定，**客户端代码不需要任何改动**：
+
+| 模式 | 触发条件 | 行为 |
+| --- | --- | --- |
+| `wechat` | 配置了 `WX_APPID` 与 `WX_APPSECRET` | 调用微信 `code2Session` 换取真实 `openid`，按 openid 建立身份 |
+| `development` | 未配置密钥（默认） | 由设备临时 ID 派生稳定身份并签发会话，整条链路可完整联调 |
+
+配置方式是在仓库根目录的 `.env` 中填入：
+
+```dotenv
+WX_APPID=你的小程序AppID
+WX_APPSECRET=你的小程序AppSecret
+```
+
+`AppSecret` 是服务端密钥，绝不能写进小程序代码或提交到仓库。
+`GET /api/auth/status` 只返回是否已配置、AppID 后四位和当前模式，不返回密钥。
+
+首次登录时，若本地已存在旧的匿名设备身份，服务端会把该身份名下的发布与申请
+迁移到新身份下，用户不会因为接入登录而丢失“我的记录”。
+
+## 隐私保护
+
+小程序采集物品照片与联系方式，属于个人信息，因此：
+
+- `app.json` 中开启了 `__usePrivacyCheck__`；
+- `components/privacy-gate` 在四个页面都注册，监听 `wx.onNeedPrivacyAuthorization`，
+  用户轻触 `<button open-type="agreePrivacyAuthorization">` 后才继续调用隐私接口；
+- 弹窗内提供《用户隐私保护指引》入口。
+
+提交审核前，还需要在小程序后台“设置 → 服务内容声明 → 用户隐私保护指引”中
+填写实际采集的信息类型，后台声明与代码行为必须一致。
+
+## 当前边界
+
+- 不保管物品、不判断物品归属
+- 不提供站内聊天、实时通知或地图
+- 图片识别补全物品信息尚未接入；当前已完成相机/相册采集和上传的基础链路
+- 未实现发布者编辑或删除自己发布的信息（服务端只有关闭能力）
+- 未进行真机、上线审核或生产 HTTPS 域名配置
+
+## 检查
+
+```powershell
+npm run typecheck
+npm run validate:miniapp
+npm test
+```
+
+`validate:miniapp` 会检查页面和组件文件完整性、JSON、WXML 标签闭合、数据绑定括号、资源路径、WXSS 花括号与事件处理函数绑定。
+

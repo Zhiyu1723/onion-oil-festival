@@ -1,0 +1,33 @@
+<view wx:if="{{visible}}" class="privacy-gate">
+  <view class="privacy-gate__mask" catchtap="noop"></view>
+  <view class="privacy-gate__panel">
+    <view class="privacy-gate__title">隐私保护提示</view>
+    <view class="privacy-gate__body">
+      <view>感谢使用「宝贝回家」。为了发布寻物或招领信息，我们需要你授权：</view>
+      <view class="privacy-gate__item">· 使用相机或相册，上传物品参考照片</view>
+      <view class="privacy-gate__item">· 在你主动提交认领申请时记录所填联系方式</view>
+      <view class="privacy-gate__note">
+        公开页面不会展示完整联系方式，认领申请中的联系信息仅发布者本人可见。
+      </view>
+      <view class="privacy-gate__note">
+        你可以随时查看
+        <text class="privacy-gate__link" catchtap="openContract">《用户隐私保护指引》</text>
+      </view>
+    </view>
+
+    <button
+      id="privacy-agree"
+      class="privacy-gate__button privacy-gate__button--primary"
+      open-type="agreePrivacyAuthorization"
+      bindagreeprivacyauthorization="onAgree"
+    >
+      同意并继续
+    </button>
+    <button
+      class="privacy-gate__button privacy-gate__button--ghost"
+      bindtap="onDisagree"
+    >
+      暂不同意
+    </button>
+  </view>
+</view>

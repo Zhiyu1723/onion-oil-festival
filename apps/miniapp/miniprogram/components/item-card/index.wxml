@@ -1,0 +1,42 @@
+<view
+  wx:if="{{viewModel}}"
+  class="item-card item-card--{{viewModel.type}}"
+  bindtap="openItem"
+  aria-role="button"
+  aria-label="{{viewModel.typeLabel}}：{{viewModel.title}}，查看详情"
+>
+  <view class="item-card__stub">
+    <text class="item-card__glyph">{{viewModel.glyph}}</text>
+    <text class="item-card__type">{{viewModel.typeLabel}}</text>
+  </view>
+
+  <view class="item-card__body">
+    <view class="item-card__meta">
+      <text>{{viewModel.category}}</text>
+      <text class="status-chip {{viewModel.statusClass}}">
+        {{viewModel.statusLabel}}
+      </text>
+    </view>
+
+    <image
+      wx:if="{{viewModel.imageUrl}}"
+      class="item-card__image"
+      src="{{viewModel.imageUrl}}"
+      mode="aspectFill"
+      lazy-load
+    />
+
+    <text class="item-card__title">{{viewModel.title}}</text>
+    <text class="item-card__description">{{viewModel.description}}</text>
+
+    <view wx:if="{{viewModel.matchReason}}" class="item-card__reason">
+      <text>{{viewModel.matchReason}}</text>
+      <text wx:if="{{viewModel.scoreLabel}}">{{viewModel.scoreLabel}}</text>
+    </view>
+
+    <view class="item-card__footer">
+      <text class="item-card__location">{{viewModel.location}}</text>
+      <text>{{viewModel.timeLabel}}</text>
+    </view>
+  </view>
+</view>

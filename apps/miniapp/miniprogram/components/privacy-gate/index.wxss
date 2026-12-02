@@ -1,0 +1,74 @@
+.privacy-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+
+.privacy-gate__mask {
+  position: absolute;
+  inset: 0;
+  background: rgba(24, 16, 34, 0.52);
+}
+
+.privacy-gate__panel {
+  position: absolute;
+  right: 40rpx;
+  bottom: 60rpx;
+  left: 40rpx;
+  padding: 40rpx 36rpx 32rpx;
+  border-radius: 28rpx;
+  background: var(--paper-raised, #fefcff);
+  box-shadow: 0 24rpx 60rpx rgba(24, 16, 34, 0.24);
+}
+
+.privacy-gate__title {
+  margin-bottom: 20rpx;
+  color: var(--ink, #2f223c);
+  font-size: 34rpx;
+  font-weight: 700;
+}
+
+.privacy-gate__body {
+  color: var(--ink-soft, #635471);
+  font-size: 27rpx;
+  line-height: 1.62;
+}
+
+.privacy-gate__item {
+  margin-top: 10rpx;
+  color: var(--ink, #2f223c);
+}
+
+.privacy-gate__note {
+  margin-top: 16rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 16rpx;
+  background: var(--accent-soft, #eadff4);
+  font-size: 25rpx;
+  line-height: 1.55;
+}
+
+.privacy-gate__link {
+  color: var(--accent-deep, #4b0c77);
+  font-weight: 700;
+}
+
+.privacy-gate__button {
+  margin-top: 24rpx;
+  border-radius: 999rpx;
+  font-size: 30rpx;
+  font-weight: 700;
+  line-height: 88rpx;
+}
+
+.privacy-gate__button--primary {
+  background: var(--accent, #6510ad);
+  color: #ffffff;
+}
+
+.privacy-gate__button--ghost {
+  margin-top: 14rpx;
+  background: transparent;
+  color: var(--ink-soft, #635471);
+  box-shadow: inset 0 0 0 2rpx var(--line-strong, #8d789e);
+}

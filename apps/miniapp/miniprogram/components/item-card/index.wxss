@@ -1,0 +1,144 @@
+.item-card {
+  display: grid;
+  overflow: hidden;
+  width: 100%;
+  margin-bottom: 26rpx;
+  border: 2rpx solid var(--ink);
+  border-radius: 12rpx;
+  background: var(--paper-raised);
+  box-shadow: 6rpx 6rpx 0 rgba(47, 34, 60, 0.9);
+  grid-template-columns: 92rpx minmax(0, 1fr);
+}
+
+.item-card--lost {
+  border-left: 10rpx solid var(--amber);
+}
+
+.item-card--found {
+  border-left: 10rpx solid var(--accent);
+}
+
+.item-card__stub {
+  display: flex;
+  padding: 24rpx 10rpx;
+  border-right: 2rpx dashed var(--line-strong);
+  align-items: center;
+  background: var(--amber-soft);
+  flex-direction: column;
+}
+
+.item-card--found .item-card__stub {
+  background: var(--accent-soft);
+}
+
+.item-card__glyph {
+  font-family: "Songti SC", STSong, SimSun, serif;
+  font-size: 54rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.item-card__type {
+  margin-top: 14rpx;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  writing-mode: vertical-rl;
+}
+
+.item-card__body {
+  min-width: 0;
+  padding: 24rpx;
+}
+
+.item-card__meta,
+.item-card__footer,
+.item-card__reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.item-card__meta {
+  margin-bottom: 12rpx;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+}
+
+.status-chip {
+  padding: 4rpx 12rpx;
+  border: 1rpx solid currentColor;
+  border-radius: 999rpx;
+  font-size: 18rpx;
+  font-weight: 700;
+}
+
+.status--open {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.status--contacted {
+  color: var(--amber-ink);
+  background: #fff1d9;
+}
+
+.status--closed {
+  color: var(--ink-soft);
+  background: #ece7ef;
+}
+
+.item-card__image {
+  width: 100%;
+  height: 220rpx;
+  margin-bottom: 18rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 6rpx;
+}
+
+.item-card__title {
+  display: block;
+  font-family: "Songti SC", STSong, SimSun, serif;
+  font-size: 34rpx;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.item-card__description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 12rpx;
+  color: #4c3e5b;
+  font-size: 23rpx;
+  line-height: 1.65;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.item-card__reason {
+  margin-top: 16rpx;
+  padding: 12rpx 14rpx;
+  border-left: 5rpx solid var(--amber);
+  color: var(--amber-ink);
+  background: #fff1d9;
+  font-size: 20rpx;
+  line-height: 1.5;
+}
+
+.item-card__footer {
+  margin-top: 18rpx;
+  padding-top: 16rpx;
+  border-top: 1rpx solid var(--line);
+  color: var(--ink-soft);
+  font-size: 20rpx;
+}
+
+.item-card__location {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "宝贝回家",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "item-card": "/components/item-card/index",
+    "app-tabbar": "/components/app-tabbar/index",
+    "privacy-gate": "/components/privacy-gate/index"
+  }
+}

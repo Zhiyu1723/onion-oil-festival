@@ -1,0 +1,23 @@
+{
+  "description": "“宝贝回家”——沐沐寻物微信小程序",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "urlCheck": false,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "compileHotReLoad": true,
+    "useCompilerPlugins": ["typescript"]
+  },
+  "compileType": "miniprogram",
+  "libVersion": "latest",
+  "appid": "touristappid",
+  "projectname": "宝贝回家-沐沐寻物",
+  "miniprogramRoot": "miniprogram/",
+  "condition": {}
+}

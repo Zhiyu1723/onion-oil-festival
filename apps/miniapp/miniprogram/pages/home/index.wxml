@@ -1,0 +1,166 @@
+<view class="page-wrap">
+  <view class="hero">
+    <view class="hero__brand">
+      <view class="hero__seal" aria-hidden="true">
+        <image src="/assets/shuimu-emblem.png" mode="aspectFit" />
+      </view>
+      <view>
+        <text class="hero__name">宝贝回家</text>
+        <text class="hero__subname">沐沐寻物 · 水木书院</text>
+      </view>
+    </view>
+
+    <view class="hero__tag">从游节 · 校园失物招领信息板</view>
+    <view class="hero__title">
+      <text>让每件丢失的东西</text>
+      <text class="hero__title-accent">找到回家的线索</text>
+    </view>
+    <text class="hero__copy">
+      把分散的寻物与招领信息集中到一起。只整理公开线索，不判断物品归属。
+    </text>
+    <button class="button button--primary hero__cta" bindtap="goPublish">
+      发布一条信息
+    </button>
+    <image
+      class="hero__mascot"
+      src="/assets/mascot-mumu.png"
+      mode="aspectFit"
+      aria-hidden="true"
+    />
+  </view>
+
+  <view class="shell home-content">
+    <view class="search-card card">
+      <view class="search-card__label">
+        <text class="eyebrow">PUBLIC BOARD</text>
+        <text>检索公开信息</text>
+      </view>
+
+      <view class="search-box">
+        <text class="search-box__glyph">寻</text>
+        <input
+          class="search-box__input"
+          value="{{filters.q}}"
+          placeholder="搜索物品名称、描述或地点"
+          placeholder-class="placeholder"
+          confirm-type="search"
+          bindinput="onKeywordInput"
+          bindconfirm="onKeywordConfirm"
+        />
+        <button class="search-box__submit" bindtap="search">检索</button>
+      </view>
+
+      <view class="search-actions">
+        <button class="button button--compact button--secondary" bindtap="runAiSearch">
+          AI 语义搜索
+        </button>
+        <button class="button button--compact button--secondary" bindtap="toggleFilters">
+          {{showFilters ? '收起筛选' : '更多筛选'}}
+        </button>
+      </view>
+
+      <view class="type-tabs" role="tablist" aria-label="信息类型">
+        <button
+          class="type-tab {{filters.type === '' ? 'is-active' : ''}}"
+          data-type=""
+          bindtap="selectType"
+        >
+          全部
+        </button>
+        <button
+          class="type-tab {{filters.type === 'lost' ? 'is-active' : ''}}"
+          data-type="lost"
+          bindtap="selectType"
+        >
+          寻物
+        </button>
+        <button
+          class="type-tab {{filters.type === 'found' ? 'is-active' : ''}}"
+          data-type="found"
+          bindtap="selectType"
+        >
+          招领
+        </button>
+      </view>
+
+      <view wx:if="{{showFilters}}" class="filter-panel">
+        <view class="filter-row">
+          <picker
+            mode="selector"
+            range="{{categories}}"
+            value="{{categoryIndex}}"
+            bindchange="onCategoryChange"
+          >
+            <view class="filter-control">
+              <text class="filter-control__label">类别</text>
+              <text>{{categories[categoryIndex]}}</text>
+            </view>
+          </picker>
+        </view>
+
+        <input
+          class="control filter-input"
+          value="{{filters.location}}"
+          placeholder="地点，例如：一教、图书馆"
+          placeholder-class="placeholder"
+          bindinput="onLocationInput"
+        />
+
+        <view class="date-grid">
+          <picker mode="date" value="{{filters.from}}" bindchange="onFromChange">
+            <view class="filter-control">
+              <text class="filter-control__label">起始日期</text>
+              <text>{{filters.from || '不限'}}</text>
+            </view>
+          </picker>
+          <picker mode="date" value="{{filters.to}}" bindchange="onToChange">
+            <view class="filter-control">
+              <text class="filter-control__label">结束日期</text>
+              <text>{{filters.to || '不限'}}</text>
+            </view>
+          </picker>
+        </view>
+
+        <view class="filter-actions">
+          <button class="button button--compact button--primary" bindtap="applyFilters">
+            应用筛选
+          </button>
+          <button class="button button--compact button--secondary" bindtap="resetFilters">
+            清空
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view class="result-heading">
+      <view>
+        <text class="eyebrow">等待回应</text>
+        <text class="section-title">正在整理的公开信息</text>
+      </view>
+      <view class="result-meta">
+        <text>{{total}} 条</text>
+        <text>{{matchLabel}}</text>
+      </view>
+    </view>
+
+    <view wx:if="{{aiMessage}}" class="notice ai-notice">{{aiMessage}}</view>
+    <view wx:if="{{error}}" class="notice notice--error">{{error}}</view>
+
+    <view wx:if="{{loading}}" class="loading-state">
+      <view class="loading-state__mark"></view>
+      <text>正在整理公开线索…</text>
+    </view>
+
+    <view wx:elif="{{items.length === 0}}" class="empty-state">
+      <text class="empty-state__title">暂时没有匹配的信息</text>
+      <text>换一个关键词，或先发布一条寻物信息。</text>
+    </view>
+
+    <view wx:else class="item-list">
+      <item-card wx:for="{{items}}" wx:key="id" item="{{item}}" />
+    </view>
+  </view>
+
+  <app-tabbar active="home" />
+  <privacy-gate />
+</view>

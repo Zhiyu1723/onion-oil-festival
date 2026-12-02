@@ -1,0 +1,28 @@
+{
+  "pages": [
+    "pages/home/index",
+    "pages/publish/index",
+    "pages/detail/index",
+    "pages/me/index"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#f6f1fa",
+    "navigationBarTextStyle": "black",
+    "navigationBarTitleText": "宝贝回家",
+    "backgroundColor": "#f6f1fa",
+    "backgroundTextStyle": "dark"
+  },
+  "permission": {
+    "scope.camera": {
+      "desc": "用于拍摄失物或招领物品照片，补充公开线索"
+    }
+  },
+  "networkTimeout": {
+    "request": 15000,
+    "uploadFile": 30000
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents",
+  "__usePrivacyCheck__": true
+}

@@ -1,0 +1,210 @@
+page {
+  --paper: #f6f1fa;
+  --paper-raised: #fefcff;
+  --paper-deep: #ece3f4;
+  --ink: #2f223c;
+  --ink-soft: #635471;
+  --line: #d3c5df;
+  --line-strong: #8d789e;
+  --accent: #6510ad;
+  --accent-deep: #4b0c77;
+  --accent-soft: #eadff4;
+  --accent-faint: #c19fde;
+  --academy-gold: #a77e45;
+  --amber: #b87422;
+  --amber-soft: #f3ddbd;
+  --amber-ink: #5c340d;
+  --success: #29634a;
+  --success-soft: #eaf2ec;
+  --danger: #953b34;
+  --danger-soft: #f3dedb;
+  min-height: 100%;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 28rpx;
+  line-height: 1.6;
+}
+
+view,
+text,
+input,
+textarea,
+button,
+image,
+picker,
+swiper,
+swiper-item {
+  box-sizing: border-box;
+}
+
+button {
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+}
+
+button::after {
+  border: 0;
+}
+
+input,
+textarea {
+  color: var(--ink);
+  font: inherit;
+}
+
+.page-wrap {
+  min-height: 100vh;
+  /* 老版本 Android WebView 不支持 env()，会导致整条声明被丢弃。
+     先写一条普通值兜底，再用 calc() 覆盖。 */
+  padding-bottom: 148rpx;
+  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
+}
+
+.page-wrap--plain {
+  padding-bottom: 48rpx;
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+
+.shell {
+  padding-inline: 28rpx;
+}
+
+.eyebrow {
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-family: "Songti SC", STSong, SimSun, serif;
+  font-size: 42rpx;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.button {
+  display: flex;
+  min-height: 88rpx;
+  align-items: center;
+  justify-content: center;
+  padding: 18rpx 28rpx;
+  border: 2rpx solid var(--ink);
+  border-radius: 8rpx;
+  font-size: 27rpx;
+  font-weight: 700;
+}
+
+.button--primary {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: var(--accent);
+}
+
+.button--primary[disabled] {
+  border-color: var(--line-strong);
+  background: var(--line-strong);
+  opacity: 0.7;
+}
+
+.button--secondary {
+  color: var(--accent-deep);
+  background: var(--paper-raised);
+}
+
+.button--compact {
+  min-height: 72rpx;
+  padding: 10rpx 22rpx;
+  font-size: 24rpx;
+}
+
+.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--paper-raised);
+}
+
+.card {
+  border: 2rpx solid var(--ink);
+  border-radius: 12rpx;
+  background: var(--paper-raised);
+  box-shadow: 8rpx 8rpx 0 rgba(47, 34, 60, 0.9);
+}
+
+.field {
+  margin-bottom: 26rpx;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 10rpx;
+  color: var(--ink);
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.field__hint {
+  display: block;
+  margin-top: 8rpx;
+  color: var(--ink-soft);
+  font-size: 21rpx;
+  line-height: 1.6;
+}
+
+.control {
+  width: 100%;
+  min-height: 88rpx;
+  padding: 20rpx 22rpx;
+  border: 2rpx solid var(--line-strong);
+  border-radius: 8rpx;
+  background: #fbf8ff;
+  font-size: 28rpx;
+}
+
+.control--textarea {
+  min-height: 220rpx;
+  line-height: 1.75;
+}
+
+.placeholder {
+  color: #746b7f;
+}
+
+.empty-state {
+  padding: 70rpx 34rpx;
+  border: 2rpx dashed var(--line-strong);
+  border-radius: 12rpx;
+  color: var(--ink-soft);
+  background: rgba(254, 252, 255, 0.72);
+  text-align: center;
+}
+
+.notice {
+  padding: 20rpx 22rpx;
+  border: 2rpx dashed var(--line-strong);
+  color: var(--ink-soft);
+  background: rgba(254, 252, 255, 0.72);
+  font-size: 23rpx;
+  line-height: 1.7;
+}
+
+.notice--error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.touch-link {
+  min-height: 72rpx;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 700;
+}

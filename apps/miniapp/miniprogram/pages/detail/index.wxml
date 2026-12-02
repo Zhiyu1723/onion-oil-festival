@@ -1,0 +1,175 @@
+<view class="page-wrap page-wrap--plain">
+  <view wx:if="{{loading}}" class="detail-loading">
+    <view class="detail-loading__mark"></view>
+    <text>正在读取公开线索…</text>
+  </view>
+
+  <view wx:elif="{{error}}" class="shell detail-error">
+    <view class="notice notice--error">{{error}}</view>
+    <button class="button button--primary" bindtap="goMyRecords">返回我的记录</button>
+  </view>
+
+  <block wx:elif="{{view}}">
+    <view class="detail-header detail-header--{{view.type}}">
+      <view class="detail-header__meta">
+        <text class="detail-header__type">{{view.typeLabel}}</text>
+        <text class="status-chip {{view.statusClass}}">{{view.statusLabel}}</text>
+      </view>
+      <view class="detail-header__title-row">
+        <text class="detail-header__glyph">{{view.glyph}}</text>
+        <text class="detail-header__title">{{view.title}}</text>
+      </view>
+      <view class="detail-header__facts">
+        <text>{{view.category}}</text>
+        <text>{{view.location}}</text>
+      </view>
+    </view>
+
+    <view class="shell detail-content">
+      <swiper
+        wx:if="{{images.length > 0}}"
+        class="image-swiper"
+        indicator-dots="{{images.length > 1}}"
+        indicator-color="rgba(47, 34, 60, 0.28)"
+        indicator-active-color="#6510ad"
+        circular="{{images.length > 1}}"
+      >
+        <swiper-item wx:for="{{images}}" wx:key="*this">
+          <image
+            class="detail-image"
+            src="{{item}}"
+            mode="aspectFill"
+            data-src="{{item}}"
+            bindtap="previewImage"
+          />
+        </swiper-item>
+      </swiper>
+
+      <view class="detail-copy card">
+        <text class="eyebrow">公开线索</text>
+        <text class="detail-copy__title">物品描述</text>
+        <text class="detail-copy__description">{{view.description}}</text>
+        <view class="detail-copy__facts">
+          <view>
+            <text>类别</text>
+            <text>{{view.category}}</text>
+          </view>
+          <view>
+            <text>{{view.type === 'lost' ? '遗失时间' : '拾获时间'}}</text>
+            <text>{{view.occurredAt}}</text>
+          </view>
+          <view>
+            <text>发布地点</text>
+            <text>{{view.location}}</text>
+          </view>
+          <view>
+            <text>发布记录</text>
+            <text>{{view.createdAt}} · {{view.claimCount}} 条申请</text>
+          </view>
+        </view>
+      </view>
+
+      <view wx:if="{{view.isOwner}}" class="owner-panel">
+        <text class="owner-panel__title">这是你发布的信息</text>
+        <text>
+          申请人的说明与联系方式只在“我的记录”中展示。请勿在公开描述里追加他人的隐私信息。
+        </text>
+        <button class="button button--secondary button--compact" bindtap="goMyRecords">
+          查看收到的申请
+        </button>
+      </view>
+
+      <view wx:elif="{{view.canClaim}}" class="claim-panel">
+        <view wx:if="{{!showClaimForm}}">
+          <text class="claim-panel__title">如果你认为这是你的物品</text>
+          <text class="claim-panel__copy">
+            请补充只有失主或拾获者才知道的特征。系统只转交联系线索，不代表已经确认归属。
+          </text>
+          <button class="button button--primary" bindtap="toggleClaimForm">
+            提交联系申请
+          </button>
+        </view>
+
+        <view wx:else class="claim-form">
+          <view class="claim-form__heading">
+            <text class="claim-panel__title">补充辨认线索</text>
+            <button class="touch-link" bindtap="toggleClaimForm">收起</button>
+          </view>
+          <view class="field">
+            <text class="field__label">物品特征说明</text>
+            <textarea
+              class="control control--textarea"
+              value="{{claimDescription}}"
+              maxlength="500"
+              placeholder="例如：夹层里还有什么、划痕位置、贴纸图案"
+              placeholder-class="placeholder"
+              bindinput="onClaimDescriptionInput"
+            />
+          </view>
+          <view class="field">
+            <text class="field__label">联系方式</text>
+            <input
+              class="control"
+              value="{{claimContact}}"
+              maxlength="100"
+              placeholder="手机号、微信号或其他联系渠道"
+              placeholder-class="placeholder"
+              bindinput="onClaimContactInput"
+            />
+            <text class="field__hint">
+              联系方式只向这条信息的发布者展示。
+            </text>
+          </view>
+          <view wx:if="{{claimError}}" class="notice notice--error">{{claimError}}</view>
+          <button
+            class="button button--primary"
+            loading="{{claimSubmitting}}"
+            disabled="{{claimSubmitting}}"
+            bindtap="submitClaim"
+          >
+            {{claimSubmitting ? '正在提交…' : '提交联系申请'}}
+          </button>
+        </view>
+      </view>
+
+      <view wx:else class="notice">
+        这条信息当前不可提交申请。已关闭的信息只保留公开记录。
+      </view>
+
+      <view class="matches-section">
+        <view class="matches-heading">
+          <view>
+            <text class="eyebrow">仅供参考</text>
+            <text class="section-title">可能的关联线索</text>
+          </view>
+          <button class="touch-link" bindtap="loadMatches">重新匹配</button>
+        </view>
+        <text class="matches-copy">
+          自动匹配只整理公开文字与图片线索，不判断物品归属，也不能替代线下核验。
+        </text>
+
+        <view wx:if="{{matchesLoading}}" class="matches-state">
+          正在寻找相反类型的近似线索…
+        </view>
+        <view wx:elif="{{matchesError}}" class="notice notice--error">
+          {{matchesError}}
+        </view>
+        <view wx:elif="{{matches.length === 0}}" class="empty-state">
+          暂时没有足够接近的公开线索。
+        </view>
+        <block wx:else>
+          <view class="matches-note">
+            <text>{{matchesLabel}}</text>
+            <text wx:if="{{matchesAi.message}}">{{matchesAi.message}}</text>
+          </view>
+          <item-card wx:for="{{matches}}" wx:key="id" item="{{item}}" />
+        </block>
+      </view>
+
+      <view class="detail-boundary notice">
+        系统不保管物品，不判断归属，不参与线下交接与纠纷处理。请双方自行核验。
+      </view>
+    </view>
+  </block>
+  <privacy-gate />
+</view>
