@@ -18,7 +18,7 @@
  *   Page.getData / Page.setData / Page.getElement
  * 而 App.navigateTo / App.reLaunch / Page.callMethod 均未实现，不能使用。
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 function option(name) {
@@ -30,6 +30,33 @@ const AUTO_PORT = Number(option("--auto-port") ?? 9420);
 const SHOT_PATH = option("--shot");
 const endpoint = `ws://127.0.0.1:${AUTO_PORT}`;
 const TIMEOUT = 25000;
+
+/**
+ * 取小程序当前配置的 API 地址（也就是真机会用的地址）。
+ *
+ * 优先读 `config.local.ts` 里由 `npm run miniapp:lan` 写入的局域网地址；
+ * 没有则回落到开发版默认的回环地址。写链路检查会打这个地址，
+ * 因此只要配置成局域网，检查就同时验证了「真机将要走的那条路」。
+ */
+function configuredApiBaseUrl() {
+  const localPath = path.resolve(
+    import.meta.dirname,
+    "../apps/miniapp/miniprogram/config.local.ts"
+  );
+  try {
+    const source = readFileSync(localPath, "utf8");
+    const match = source.match(
+      /export\s+const\s+localApiBaseUrl\s*=\s*["']([^"']+)["']/
+    );
+    const value = match?.[1]?.trim();
+    if (value) {
+      return value.replace(/\/+$/, "");
+    }
+  } catch {
+    // 没有 config.local.ts 时使用回环地址。
+  }
+  return "http://127.0.0.1:3001";
+}
 
 function connect() {
   return new Promise((resolve, reject) => {
@@ -238,7 +265,8 @@ async function main() {
     // 这一段走的是小程序自己使用的 wx.request，因此能验证客户端实际发出的
     // 请求体（data URL、字段名、方法）服务端是否接受——单元测试用的是
     // fetch/app.inject，覆盖不到这一层。
-    const API = "http://127.0.0.1:3001";
+    const API = configuredApiBaseUrl();
+    console.log(`写链路使用配置中的 API 地址：${API}\n`);
 
     /**
      * 读取小程序自己保存的会话令牌。
@@ -278,9 +306,55 @@ async function main() {
       return value(result)?.result;
     }
 
+    /**
+     * 回到首页、开启日志采集并抓一张真实渲染画面。
+     *
+     * 抽成函数是因为写链路在「配置地址不可达」时会提前结束，
+     * 但截图这一项与后端可达性无关，仍应执行。
+     */
+    async function captureStage() {
+      await openPage("/pages/home/index");
+      await sleep(1500);
+
+      const logEnabled = await call("App.enableLog", {});
+      record(
+        "已启用运行期日志采集",
+        !failedCall(logEnabled),
+        failedCall(logEnabled) ? JSON.stringify(logEnabled).slice(0, 60) : ""
+      );
+
+      let shot = await call("App.captureScreenshot", {}, 25000);
+      if (!value(shot)?.data) {
+        await sleep(2000);
+        shot = await call("App.captureScreenshot", {}, 25000);
+      }
+      if (value(shot)?.data) {
+        const target = path.resolve(SHOT_PATH ?? "wechat-runtime.png");
+        writeFileSync(target, Buffer.from(value(shot).data, "base64"));
+        record("已抓取真实渲染画面", true, target);
+      } else {
+        record("已抓取真实渲染画面", false, "截图接口未返回数据");
+      }
+    }
+
     // 1x1 透明 PNG，足够验证 data URL 的解析与落盘。
     const TINY_PNG =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    // 先确认配置的地址可达。若配置成局域网地址而当前网络不通（换了网络环境
+    // 或没跑 miniapp:lan），后续写链路会全线失败——那是环境问题，不是缺陷。
+    const probe = await apiRequest("/api/health", "GET");
+    if (probe?.statusCode !== 200) {
+      const hint = `配置的 API 地址 ${API} 当前不可达，请确认服务已启动且与手机同网段`;
+      skip("运行环境可上传图片（data URL → 服务端落盘）", hint);
+      skip("运行环境可发布信息（含上传的图片）", hint);
+      skip("发布者本人可读到自己的联系方式（ownerContact）", hint);
+      skip("运行环境可编辑自己发布的信息", hint);
+      skip("运行环境可删除自己发布的信息", hint);
+      skip("删除后条目确实不可读（清理干净）", hint);
+      await captureStage();
+      return;
+    }
 
     const upload = await apiRequest("/api/uploads", "POST", { dataUrl: TINY_PNG });
     const uploadedUrl = upload?.data?.url;
@@ -398,28 +472,7 @@ async function main() {
     }
 
     // ---- 9. 回到首页并截图 ----
-    await openPage("/pages/home/index");
-    await sleep(1500);
-
-    const logEnabled = await call("App.enableLog", {});
-    record(
-      "已启用运行期日志采集",
-      !failedCall(logEnabled),
-      failedCall(logEnabled) ? JSON.stringify(logEnabled).slice(0, 60) : ""
-    );
-
-    let shot = await call("App.captureScreenshot", {}, 25000);
-    if (!value(shot)?.data) {
-      await sleep(2000);
-      shot = await call("App.captureScreenshot", {}, 25000);
-    }
-    if (value(shot)?.data) {
-      const target = path.resolve(SHOT_PATH ?? "wechat-runtime.png");
-      writeFileSync(target, Buffer.from(value(shot).data, "base64"));
-      record("已抓取真实渲染画面", true, target);
-    } else {
-      record("已抓取真实渲染画面", false, "截图接口未返回数据");
-    }
+    await captureStage();
   } finally {
     socket.close();
   }

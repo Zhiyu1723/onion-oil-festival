@@ -476,6 +476,39 @@ for (const filePath of allFiles) {
   }
 }
 
+/**
+ * `config.local.ts` 的专门检查：只要里面还有一个非空地址，就是发布阻塞项。
+ *
+ * 不能依赖「本机地址」的正则来发现它。局域网地址不一定是 RFC1918 私网段——
+ * 校园网、公司网常分配公网地址（本项目实测就是 101.5.205.116），
+ * 这类地址不会被上面的 PRIVATE_IP 命中，于是安全检查会静默放行，
+ * 而配置文件又实实在在会被编译进小程序包。
+ *
+ * 因此判据改成「有没有值」，而不是「值看起来像不像本机地址」：
+ * 只要 `localApiBaseUrl` 非空，`npm run miniapp:lan:clear` 就没执行过。
+ */
+const LOCAL_CONFIG_SOURCE = path.join(sourceRoot, "config.local.ts");
+
+if (existsSync(LOCAL_CONFIG_SOURCE)) {
+  const content = readFileSync(LOCAL_CONFIG_SOURCE, "utf8");
+  const match = /export\s+const\s+localApiBaseUrl\s*=\s*["']([^"']*)["']/.exec(
+    content
+  );
+  const value = match?.[1]?.trim() ?? "";
+
+  if (!match) {
+    warn(
+      LOCAL_CONFIG_SOURCE,
+      "无法解析 localApiBaseUrl；该文件会被编译进小程序包，发布前请确认其中没有本机地址"
+    );
+  } else if (value) {
+    warn(
+      LOCAL_CONFIG_SOURCE,
+      `localApiBaseUrl 仍为 "${value}"，会被编译进小程序包；发布前必须运行 npm run miniapp:lan:clear 清空`
+    );
+  }
+}
+
 // appid 仍是测试号时，只能用于开发调试，无法发布。
 const projectConfig = readJson(path.join(projectRoot, "project.config.json"));
 const appId = projectConfig?.appid;
