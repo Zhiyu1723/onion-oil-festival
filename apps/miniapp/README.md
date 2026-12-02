@@ -212,21 +212,35 @@ npm run miniapp:lan:clear
 npm run validate:miniapp:release
 ```
 
-### 在真实工具链里编译（可选）
+### 在真实工具链里编译并运行（可选）
 
-静态检查能保证结构与绑定正确，但无法替代真实编译。开启开发者工具的
-「服务端口」后，可以直接用命令行让工具打开项目并编译：
+静态检查能保证结构与绑定正确，但无法替代真实运行。开启开发者工具的
+「服务端口」后，可以让工具打开项目、真实编译，并进一步用自动化接口
+真正「跑」一遍小程序：
 
 ```
 开发者工具 → 设置 → 安全设置 → 打开「服务端口」
 ```
 
 ```powershell
-npm run wechat:verify
+npm run wechat:verify     # 打开项目并触发真实编译
+npm run wechat:auto       # 启动自动化接口（端口 9420），需保持运行
+npm run wechat:runtime    # 真实执行：wx API、页面数据、截图
 ```
 
-脚本会自动找到工具的 `cli.bat`，打开本项目并编译。编译结果与报错会显示在
-开发者工具界面上；随后点击工具右上角「预览」即可生成真机二维码。
+`wechat:runtime` 会在真实运行环境里验证这些事：
+
+- 小程序能启动、`wx.login` 能拿到 code（真实微信登录的前提）
+- 首页通过**真实网络请求**取到列表（客户端 → API 打通）
+- 运行环境能直连后端 API（`GET /api/health` 返回 200）
+- 「我的」「发布」「详情」页面都能打开并载入数据
+- 抓取一张真实渲染画面，存为 `runtime-home.png`
 
 > 服务端口默认关闭，且只能在这个图形界面里开启（命令行无法代劳）。
+> 自动化接口只实现了少数方法：`App.navigateTo` / `App.reLaunch` 均未实现，
+> 导航需要用 `App.callWxMethod({ method: "reLaunch", args: [{ url }] })`；
+> `Page.callMethod` 也不可用。这些限制已写在 `scripts/wechat-runtime-check.mjs` 里。
+
+真机验证仍然只能用工具右上角「预览」扫码完成——自动化接口运行的是模拟器，
+不能替代真机上的权限与隐私授权行为。
 

@@ -16,6 +16,8 @@
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
     "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
     "wechat:verify": "node scripts/wechat-devtools-verify.mjs",
+    "wechat:auto": "node scripts/wechat-devtools-verify.mjs --auto",
+    "wechat:runtime": "node scripts/wechat-runtime-check.mjs",
     "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp"
   },
   "devDependencies": {
