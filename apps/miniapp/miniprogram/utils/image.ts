@@ -1,4 +1,7 @@
-import { sniffImageMime, type ImageMime } from "./image-format";
+import {
+  resolveImageMime,
+  type ImageMime
+} from "./image-format";
 
 export type ImageSource = "album" | "camera";
 
@@ -54,34 +57,28 @@ function readAsBase64(path: string): Promise<string> {
 }
 
 /**
- * 取得图片的真实格式。
+ * 取得图片的真实格式；识别不出来时返回 null。
  *
  * `wx.chooseMedia` / `wx.compressImage` 返回的临时路径（如 `http://tmp/...`、
  * `wxfile://...`）通常没有扩展名，靠后缀判断会把所有图片都当成 JPEG。
  * `wx.getImageInfo` 的 `type` 字段是首选来源；它给不出结果时再按真实字节嗅探，
  * 避免把 PNG 字节声明成 `image/jpeg` 而让服务端存成 `.jpg`。
+ *
+ * 两者都识别不出来时不猜格式，交由调用方明确拒绝这张图片——把不认识的格式
+ * 当成 JPEG 上传，只会在页面上留下一张打不开的图，而且全程没有报错。
  */
 function detectMimeType(
   path: string,
   base64: string
-): Promise<ImageMime> {
+): Promise<ImageMime | null> {
   return new Promise((resolve) => {
     wx.getImageInfo({
       src: path,
       success(result) {
-        const type = String(result.type ?? "").toLowerCase();
-        if (type === "png") {
-          resolve("image/png");
-        } else if (type === "webp") {
-          resolve("image/webp");
-        } else if (type === "jpg" || type === "jpeg") {
-          resolve("image/jpeg");
-        } else {
-          resolve(sniffImageMime(base64) ?? "image/jpeg");
-        }
+        resolve(resolveImageMime(result.type, base64));
       },
       fail() {
-        resolve(sniffImageMime(base64) ?? "image/jpeg");
+        resolve(resolveImageMime(null, base64));
       }
     });
   });
@@ -98,6 +95,11 @@ export async function prepareImageDataUrl(path: string): Promise<string> {
   const compressedPath = await compressImage(path);
   const base64 = await readAsBase64(compressedPath);
   const mime = await detectMimeType(compressedPath, base64);
+
+  if (!mime) {
+    // 不猜格式：把它当 JPEG 上传只会得到一张打不开的图片，且全程无报错。
+    throw new Error("无法识别这张图片的格式，请换一张 JPG、PNG 或 WebP 图片");
+  }
 
   const estimatedBytes = Math.ceil((base64.length * 3) / 4);
   if (estimatedBytes > 1_500_000) {

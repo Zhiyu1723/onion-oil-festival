@@ -94,3 +94,36 @@ export function sniffImageMime(base64: string): ImageMime | null {
 
   return null;
 }
+
+/**
+ * 结合「微信报告的格式」与「真实字节」决定最终的 MIME 类型。
+ *
+ * 优先用 `wx.getImageInfo().type`（它是最可靠的来源），拿不到再按字节嗅探。
+ *
+ * **无法识别时返回 null，而不是退回 image/jpeg。** 这一点很重要：
+ * 如果一张 GIF / HEIC 图片被标成 image/jpeg，服务端会照此存成 `.jpg`，
+ * 但文件内容并不是 JPEG——浏览器渲染不出来，而整条链路上不会有任何报错。
+ * 静默产出打不开的图片，比明确拒绝这张图片更糟。
+ *
+ * 纯函数，不依赖 wx，可直接测试。
+ */
+export function resolveImageMime(
+  reportedType: unknown,
+  base64: string
+): ImageMime | null {
+  const type = String(reportedType ?? "").toLowerCase();
+
+  if (type === "png") {
+    return "image/png";
+  }
+  if (type === "webp") {
+    return "image/webp";
+  }
+  if (type === "jpg" || type === "jpeg") {
+    return "image/jpeg";
+  }
+
+  // 微信没给出可用结果（未知类型、空值，或它自己也没识别出来）：
+  // 退回按真实字节判断。
+  return sniffImageMime(base64);
+}
