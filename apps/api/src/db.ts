@@ -44,6 +44,26 @@ const SCHEMA = `
     UNIQUE (item_id, applicant_user_id)
   );
 
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    openid TEXT NOT NULL UNIQUE,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_sessions_user
+    ON sessions(user_id);
+  CREATE INDEX IF NOT EXISTS idx_sessions_expires
+    ON sessions(expires_at);
+
   CREATE INDEX IF NOT EXISTS idx_items_status_created
     ON items(status, created_at DESC);
   CREATE INDEX IF NOT EXISTS idx_items_type_category

@@ -1,0 +1,255 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import type { AppDatabase } from "./db.js";
+
+/**
+ * 会话有效期：30 天。
+ * 校园活动场景下用户可能隔几天才回来，太短会频繁掉身份。
+ */
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 会话令牌长度（字节），转为十六进制后为 64 个字符。 */
+const TOKEN_BYTES = 32;
+
+const USER_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
+
+export interface LoginIdentity {
+  userId: string;
+  token: string;
+  expiresAt: string;
+  openid: string;
+  /** 是否为开发模式的本地身份（未配置 AppID/AppSecret）。 */
+  development: boolean;
+}
+
+export interface AuthService {
+  /** 是否已配置真实的微信 code2Session 凭据。 */
+  readonly wechatEnabled: boolean;
+  /**
+   * 用 `wx.login` 返回的 code 换取服务端会话。
+   * `anonymousId` 是设备上已有的临时身份，用于把历史数据迁移到新身份。
+   */
+  login(code: string, anonymousId: string | null): Promise<LoginIdentity>;
+  /** 用会话令牌解析出用户 ID；令牌无效或过期时返回 null。 */
+  resolveToken(token: string): string | null;
+  /** 清理过期会话，返回删除条数。 */
+  purgeExpiredSessions(): number;
+}
+
+export function isValidLegacyUserId(value: string): boolean {
+  return USER_ID_PATTERN.test(value);
+}
+
+function isoTimestamp(offsetMs = 0): string {
+  return new Date(Date.now() + offsetMs).toISOString();
+}
+
+function createToken(): string {
+  return randomBytes(TOKEN_BYTES).toString("hex");
+}
+
+/**
+ * 开发模式下的稳定身份：由设备临时 ID 派生。
+ * 同一个设备每次得到同一个 openid，从而让「我的记录」在调试期保持稳定。
+ */
+function developmentOpenId(seed: string): string {
+  const digest = createHash("sha256").update(seed).digest("hex").slice(0, 32);
+  return `dev-${digest}`;
+}
+
+interface WechatSessionResponse {
+  openid?: string;
+  session_key?: string;
+  unionid?: string;
+  errcode?: number;
+  errmsg?: string;
+}
+
+export interface AuthEnvironment {
+  WX_APPID?: string;
+  WX_APPSECRET?: string;
+}
+
+/** 微信 code2Session 接口地址。 */
+const CODE2SESSION_URL =
+  "https://api.weixin.qq.com/sns/jscode2session";
+
+export function createAuthService(
+  database: AppDatabase,
+  environment: AuthEnvironment = process.env
+): AuthService {
+  const appId = environment.WX_APPID?.trim() ?? "";
+  const appSecret = environment.WX_APPSECRET?.trim() ?? "";
+  const wechatEnabled = Boolean(appId && appSecret);
+
+  function upsertUser(openid: string): string {
+    const existing = database
+      .prepare("SELECT id FROM users WHERE openid = ?")
+      .get(openid) as { id: string } | undefined;
+    if (existing) {
+      return existing.id;
+    }
+
+    const id = randomUUID();
+    const now = isoTimestamp();
+    database
+      .prepare(
+        "INSERT INTO users (id, openid, created_at, updated_at) VALUES (?, ?, ?, ?)"
+      )
+      .run(id, openid, now, now);
+    return id;
+  }
+
+  function issueSession(userId: string): { token: string; expiresAt: string } {
+    const token = createToken();
+    const now = isoTimestamp();
+    const expiresAt = isoTimestamp(SESSION_TTL_MS);
+    database
+      .prepare(
+        `
+        INSERT INTO sessions (token, user_id, created_at, expires_at, last_seen_at)
+        VALUES (?, ?, ?, ?, ?)
+        `
+      )
+      .run(token, userId, now, expiresAt, now);
+    return { token, expiresAt };
+  }
+
+  /**
+   * 把匿名身份名下的历史数据迁移到正式身份。
+   * 只在目标身份尚未拥有同名数据时执行，避免覆盖。
+   */
+  function migrateAnonymousData(userId: string, anonymousId: string): void {
+    if (!isValidLegacyUserId(anonymousId) || anonymousId === userId) {
+      return;
+    }
+
+    const alreadyMigrated = database
+      .prepare("SELECT id FROM users WHERE id = ?")
+      .get(anonymousId) as { id: string } | undefined;
+    if (alreadyMigrated) {
+      return;
+    }
+
+    database
+      .prepare(
+        "UPDATE items SET owner_user_id = ? WHERE owner_user_id = ?"
+      )
+      .run(userId, anonymousId);
+    database
+      .prepare(
+        "UPDATE claims SET applicant_user_id = ? WHERE applicant_user_id = ?"
+      )
+      .run(userId, anonymousId);
+  }
+
+  async function exchangeCodeForOpenId(code: string): Promise<string> {
+    const url = new URL(CODE2SESSION_URL);
+    url.searchParams.set("appid", appId);
+    url.searchParams.set("secret", appSecret);
+    url.searchParams.set("js_code", code);
+    url.searchParams.set("grant_type", "authorization_code");
+
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) {
+      throw new Error(`微信登录服务返回 ${response.status}`);
+    }
+
+    const payload = (await response.json()) as WechatSessionResponse;
+    if (payload.errcode) {
+      throw new Error(
+        `微信登录失败（${payload.errcode}）：${payload.errmsg ?? "未知原因"}`
+      );
+    }
+    if (!payload.openid) {
+      throw new Error("微信登录没有返回 openid");
+    }
+    return payload.openid;
+  }
+
+  return {
+    wechatEnabled,
+
+    async login(code, anonymousId) {
+      if (wechatEnabled) {
+        const openid = await exchangeCodeForOpenId(code);
+        const userId = upsertUser(openid);
+        if (anonymousId) {
+          migrateAnonymousData(userId, anonymousId);
+        }
+        const session = issueSession(userId);
+        return {
+          userId,
+          openid,
+          development: false,
+          ...session
+        };
+      }
+
+      // 开发模式：没有 AppSecret 时无法调用 code2Session。
+      // 用设备临时 ID 派生一个稳定身份，让整条会话链路可以完整联调。
+      const seed = anonymousId?.trim() || code;
+      const openid = developmentOpenId(seed);
+      const userId = upsertUser(openid);
+      if (anonymousId) {
+        migrateAnonymousData(userId, anonymousId);
+      }
+      const session = issueSession(userId);
+      return {
+        userId,
+        openid,
+        development: true,
+        ...session
+      };
+    },
+
+    resolveToken(token) {
+      const row = database
+        .prepare(
+          "SELECT user_id AS userId, expires_at AS expiresAt FROM sessions WHERE token = ?"
+        )
+        .get(token) as { userId: string; expiresAt: string } | undefined;
+
+      if (!row) {
+        return null;
+      }
+      if (new Date(row.expiresAt).getTime() <= Date.now()) {
+        database.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+        return null;
+      }
+
+      database
+        .prepare("UPDATE sessions SET last_seen_at = ? WHERE token = ?")
+        .run(isoTimestamp(), token);
+      return row.userId;
+    },
+
+    purgeExpiredSessions() {
+      const result = database
+        .prepare("DELETE FROM sessions WHERE expires_at <= ?")
+        .run(isoTimestamp());
+      return Number(result.changes);
+    }
+  };
+}
+
+export interface WechatConfigurationProbe {
+  configured: boolean;
+  appIdSuffix: string | null;
+}
+
+/**
+ * 只返回是否已配置，以及 AppID 的后四位，便于确认配置是否正确而不泄漏凭据。
+ */
+export function probeWechatConfiguration(
+  environment: AuthEnvironment = process.env
+): WechatConfigurationProbe {
+  const appId = environment.WX_APPID?.trim() ?? "";
+  const appSecret = environment.WX_APPSECRET?.trim() ?? "";
+  const configured = Boolean(appId && appSecret);
+  return {
+    configured,
+    appIdSuffix: configured && appId.length >= 4 ? appId.slice(-4) : null
+  };
+}

@@ -9,8 +9,12 @@
     "dev": "concurrently -k -n api,web -c green,blue \"npm run dev -w @guixun/api\" \"npm run dev -w @guixun/web\"",
     "build": "npm run build -w @guixun/web && npm run build -w @guixun/api",
     "start": "npm run start -w @guixun/api",
-    "test": "npm run test -w @guixun/api",
-    "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web"
+    "dev:lan": "concurrently -k -n api,lan -c green,magenta \"npm run dev -w @guixun/api\" \"node scripts/miniapp-lan.mjs --check\"",
+    "miniapp:lan": "node scripts/miniapp-lan.mjs",
+    "miniapp:lan:clear": "node scripts/miniapp-lan.mjs --clear",
+    "test": "npm run test -w @guixun/api && npm run validate:miniapp",
+    "validate:miniapp": "node scripts/validate-miniapp.mjs",
+    "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

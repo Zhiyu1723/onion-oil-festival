@@ -3,7 +3,10 @@ dist/
 apps/api/data/
 apps/api/uploads/
 .env
+# 真机调试用的本地 API 地址（由 `npm run miniapp:lan` 生成，含本机局域网 IP）
+apps/miniapp/miniprogram/config.local.ts
 *.log
+project.private.config.json
 evidence/browser-qa/
 evidence/render-review/
 .DS_Store

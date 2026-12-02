@@ -13,7 +13,9 @@ if (environmentPath) {
 }
 
 const port = Number(process.env.PORT ?? 3001);
-const host = process.env.HOST ?? "127.0.0.1";
+// 默认监听全部网卡：手机真机调试需要从局域网访问本机 API。
+// 只想本机访问时设 HOST=127.0.0.1。
+const host = process.env.HOST ?? "0.0.0.0";
 const app = await buildServer({ logger: true });
 
 try {

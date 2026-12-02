@@ -12,6 +12,12 @@ import {
   type AiRecommendation,
   type AiService
 } from "./ai.js";
+import {
+  createAuthService,
+  isValidLegacyUserId,
+  probeWechatConfiguration,
+  type AuthService
+} from "./auth.js";
 import { openDatabase, seedDemoData, type AppDatabase } from "./db.js";
 import {
   rankFuzzySearch,
@@ -29,8 +35,6 @@ const CATEGORIES = new Set([
   "其他"
 ]);
 
-const USER_ID_PATTERN = /^[a-zA-Z0-9-]{8,64}$/;
-
 interface BuildServerOptions {
   databasePath?: string;
   uploadsDir?: string;
@@ -38,6 +42,7 @@ interface BuildServerOptions {
   seed?: boolean;
   logger?: boolean;
   ai?: AiService;
+  auth?: AuthService;
 }
 
 interface ItemInput {
@@ -127,18 +132,42 @@ function parseIsoDate(value: unknown): string {
   return date.toISOString();
 }
 
-function readUserId(
+/**
+ * 从请求中解析当前用户身份，优先级：
+ *
+ * 1. `Authorization: Bearer <token>` —— 由 `POST /api/auth/login` 签发的会话
+ * 2. `x-user-id` —— 小程序未接入登录前的临时设备身份，保留向后兼容
+ *
+ * 两种方式解析出的都是同一个用户 ID，数据库结构不变。
+ */
+function resolveUserId(
   request: FastifyRequest,
+  auth: AuthService,
   required: true
 ): string;
-function readUserId(
+function resolveUserId(
   request: FastifyRequest,
+  auth: AuthService,
   required?: false
 ): string | null;
-function readUserId(
+function resolveUserId(
   request: FastifyRequest,
+  auth: AuthService,
   required = false
 ): string | null {
+  const authorization = request.headers.authorization;
+  if (typeof authorization === "string" && authorization.startsWith("Bearer ")) {
+    const token = authorization.slice("Bearer ".length).trim();
+    if (!token) {
+      throw new ApiError(401, "登录状态无效，请重新进入小程序", "UNAUTHORIZED");
+    }
+    const userId = auth.resolveToken(token);
+    if (!userId) {
+      throw new ApiError(401, "登录状态已过期，请重新进入小程序", "SESSION_EXPIRED");
+    }
+    return userId;
+  }
+
   const header = request.headers["x-user-id"];
   const userId = Array.isArray(header) ? header[0] : header;
 
@@ -149,7 +178,7 @@ function readUserId(
     return null;
   }
 
-  if (!USER_ID_PATTERN.test(userId)) {
+  if (!isValidLegacyUserId(userId)) {
     throw new ApiError(401, "临时身份格式无效", "UNAUTHORIZED");
   }
   return userId;
@@ -311,10 +340,12 @@ export async function buildServer(
     options.webDistDir ?? path.resolve(import.meta.dirname, "../../web/dist");
   const database = openDatabase(databasePath);
   const ai = options.ai ?? createAiService();
+  const auth = options.auth ?? createAuthService(database);
 
   if (options.seed ?? true) {
     seedDemoData(database);
   }
+  auth.purgeExpiredSessions();
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -360,9 +391,54 @@ export async function buildServer(
     provider: "openai-responses"
   }));
 
+  /**
+   * 登录状态探测：小程序启动时先看服务端是否已配置真实微信登录，
+   * 以及自己的地址是否还是占位域名。
+   */
+  app.get("/api/auth/status", async () => {
+    const wechat = probeWechatConfiguration();
+    return {
+      wechatLogin: wechat.configured,
+      appIdSuffix: wechat.appIdSuffix,
+      mode: wechat.configured ? "wechat" : "development",
+      message: wechat.configured
+        ? "已配置微信登录，使用 code2Session 换取 openid"
+        : "未配置 WX_APPID / WX_APPSECRET，使用开发模式本地会话"
+    };
+  });
+
+  /**
+   * 用 `wx.login` 的 code 换取服务端会话。
+   * `anonymousId` 是设备上已有的临时身份，用于把历史发布与申请迁移到新身份。
+   */
+  app.post("/api/auth/login", async (request) => {
+    const body = (request.body ?? {}) as {
+      code?: unknown;
+      anonymousId?: unknown;
+    };
+    const code = typeof body.code === "string" ? body.code.trim() : "";
+    const anonymousId =
+      typeof body.anonymousId === "string" ? body.anonymousId.trim() : "";
+
+    // 开发模式下没有 code 也要能用，因此只在真实微信登录时才强制要求 code。
+    if (!code && auth.wechatEnabled) {
+      throw new ApiError(400, "缺少微信登录 code");
+    }
+
+    enforceRate(`auth-login:${request.ip}`, 40, 10 * 60_000);
+
+    const identity = await auth.login(code, anonymousId || null);
+    return {
+      token: identity.token,
+      userId: identity.userId,
+      expiresAt: identity.expiresAt,
+      mode: identity.development ? "development" : "wechat"
+    };
+  });
+
   app.get("/api/items", async (request) => {
     const query = request.query as Record<string, string | undefined>;
-    const userId = readUserId(request);
+    const userId = resolveUserId(request, auth);
     const keyword = query.q?.trim() ?? "";
     const conditions: string[] = [];
     const params: Array<string | number> = [userId ?? ""];
@@ -505,7 +581,7 @@ export async function buildServer(
   app.get("/api/items/:id/matches", async (request) => {
     const { id } = request.params as { id: string };
     const query = request.query as Record<string, string | undefined>;
-    const userId = readUserId(request);
+    const userId = resolveUserId(request, auth);
     const sourceDetail = itemDetail(database, id, userId);
     const source = aiCandidate(sourceDetail);
     const candidates = database
@@ -638,12 +714,12 @@ export async function buildServer(
 
   app.get("/api/items/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const userId = readUserId(request);
+    const userId = resolveUserId(request, auth);
     return itemDetail(database, id, userId);
   });
 
   app.post("/api/uploads", async (request) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     enforceRate(`upload:${userId}`, 12, 10 * 60_000);
 
     const { dataUrl } = request.body as UploadInput;
@@ -675,7 +751,7 @@ export async function buildServer(
   });
 
   app.post("/api/items", async (request, reply) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     enforceRate(`create-item:${userId}`, 6, 10 * 60_000);
     const body = (request.body ?? {}) as ItemInput;
 
@@ -758,7 +834,7 @@ export async function buildServer(
   });
 
   app.post("/api/items/:id/claims", async (request, reply) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     enforceRate(`create-claim:${userId}`, 8, 10 * 60_000);
     const { id: itemId } = request.params as { id: string };
     const body = (request.body ?? {}) as ClaimInput;
@@ -824,7 +900,7 @@ export async function buildServer(
   });
 
   app.get("/api/me/items", async (request) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     const rows = database
       .prepare(
         `
@@ -881,7 +957,7 @@ export async function buildServer(
   });
 
   app.get("/api/me/claims", async (request) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     const claims = database
       .prepare(
         `
@@ -907,7 +983,7 @@ export async function buildServer(
   });
 
   app.post("/api/me/claims/:id/contacted", async (request) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     const { id } = request.params as { id: string };
     const claim = database
       .prepare(
@@ -940,7 +1016,7 @@ export async function buildServer(
   });
 
   app.post("/api/items/:id/close", async (request) => {
-    const userId = readUserId(request, true);
+    const userId = resolveUserId(request, auth, true);
     const { id } = request.params as { id: string };
     const item = database
       .prepare("SELECT owner_user_id AS ownerUserId, status FROM items WHERE id = ?")
