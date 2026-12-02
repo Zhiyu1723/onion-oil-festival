@@ -1,0 +1,192 @@
+<view class="page-wrap">
+  <view class="publish-hero">
+    <text class="eyebrow">编辑公开线索</text>
+    <text class="publish-hero__title">改完记得保存</text>
+    <text class="publish-hero__copy">
+      公开字段会立即更新；联系方式仍然不会出现在公开列表中。
+    </text>
+  </view>
+
+  <view class="shell publish-content">
+    <view wx:if="{{loading}}" class="me-loading">
+      <view class="me-loading__mark"></view>
+      <text>正在读取这条信息…</text>
+    </view>
+
+    <view wx:elif="{{loadError}}" class="notice notice--error">{{loadError}}</view>
+
+    <block wx:else>
+      <view class="publish-card card">
+        <view class="field">
+          <text class="field__label">信息类型</text>
+          <view class="type-choice">
+            <button
+              class="type-choice__item {{type === 'lost' ? 'is-selected' : ''}}"
+              data-type="lost"
+              bindtap="selectType"
+            >
+              <text class="type-choice__glyph">寻</text>
+              <text>我丢了东西</text>
+            </button>
+            <button
+              class="type-choice__item {{type === 'found' ? 'is-selected' : ''}}"
+              data-type="found"
+              bindtap="selectType"
+            >
+              <text class="type-choice__glyph">招</text>
+              <text>我拾到了东西</text>
+            </button>
+          </view>
+        </view>
+
+        <view class="field">
+          <text class="field__label">物品名称</text>
+          <input
+            class="control"
+            value="{{title}}"
+            maxlength="80"
+            placeholder="例如：深绿色卡包、白色无线耳机"
+            placeholder-class="placeholder"
+            bindinput="onTitleInput"
+          />
+        </view>
+
+        <view class="field">
+          <text class="field__label">物品类别</text>
+          <picker
+            mode="selector"
+            range="{{categories}}"
+            value="{{categoryIndex}}"
+            bindchange="onCategoryChange"
+          >
+            <view class="control picker-control">
+              <text>{{categories[categoryIndex]}}</text>
+              <text class="picker-control__arrow">选择</text>
+            </view>
+          </picker>
+        </view>
+
+        <view class="field">
+          <text class="field__label">{{type === 'lost' ? '遗失地点' : '拾获地点'}}</text>
+          <input
+            class="control"
+            value="{{location}}"
+            maxlength="100"
+            placeholder="例如：一教 A 座二层自习区"
+            placeholder-class="placeholder"
+            bindinput="onLocationInput"
+          />
+        </view>
+
+        <view class="field">
+          <text class="field__label">{{type === 'lost' ? '遗失时间' : '拾获时间'}}</text>
+          <view class="date-grid">
+            <picker mode="date" value="{{occurredDate}}" bindchange="onDateChange">
+              <view class="control picker-control">
+                <text>{{occurredDate}}</text>
+                <text class="picker-control__arrow">日期</text>
+              </view>
+            </picker>
+            <picker mode="time" value="{{occurredTime}}" bindchange="onTimeChange">
+              <view class="control picker-control">
+                <text>{{occurredTime}}</text>
+                <text class="picker-control__arrow">时间</text>
+              </view>
+            </picker>
+          </view>
+        </view>
+
+        <view class="field">
+          <text class="field__label">公开物品特征</text>
+          <textarea
+            class="control control--textarea"
+            value="{{description}}"
+            maxlength="1000"
+            placeholder="描述颜色、外观、夹层物品等能帮助辨认的线索。不要填写完整证件号码。"
+            placeholder-class="placeholder"
+            bindinput="onDescriptionInput"
+          />
+          <text class="field__hint">{{description.length}} / 1000</text>
+        </view>
+
+        <view class="field">
+          <text class="field__label">联系方式</text>
+          <input
+            class="control"
+            value="{{contactOwner}}"
+            maxlength="100"
+            placeholder="手机号、微信号或其他联系渠道"
+            placeholder-class="placeholder"
+            bindinput="onContactInput"
+          />
+          <text class="field__hint">
+            联系方式不进入公开列表，仅用于发布者处理联系申请。
+          </text>
+        </view>
+
+        <view class="field">
+          <text class="field__label">参考图片（最多 3 张，可选）</text>
+          <view class="photo-grid">
+            <view
+              wx:for="{{imagePreviews}}"
+              wx:key="*this"
+              class="photo-item"
+            >
+              <image
+                class="photo-item__image"
+                src="{{item}}"
+                mode="aspectFill"
+                data-src="{{item}}"
+                bindtap="previewImage"
+              />
+              <button
+                class="photo-item__remove"
+                data-index="{{index}}"
+                bindtap="removeImage"
+                aria-label="移除图片"
+              >
+                ×
+              </button>
+            </view>
+
+            <view wx:if="{{images.length < maxImages}}" class="photo-actions">
+              <button
+                class="photo-action"
+                data-source="camera"
+                bindtap="addImages"
+              >
+                <text class="photo-action__glyph">拍</text>
+                <text>拍照</text>
+              </button>
+              <button
+                class="photo-action"
+                data-source="album"
+                bindtap="addImages"
+              >
+                <text class="photo-action__glyph">册</text>
+                <text>相册</text>
+              </button>
+            </view>
+          </view>
+          <text class="field__hint">
+            移除已有图片并保存后，对应图片文件会一并清理。
+          </text>
+        </view>
+
+        <view wx:if="{{error}}" class="notice notice--error">{{error}}</view>
+        <view wx:if="{{progress}}" class="publish-progress">{{progress}}</view>
+
+        <button
+          class="button button--primary submit-button"
+          loading="{{submitting}}"
+          disabled="{{submitting}}"
+          bindtap="submit"
+        >
+          {{submitting ? '正在保存…' : '保存修改'}}
+        </button>
+      </view>
+    </block>
+  </view>
+
+  <privacy-gate />
+</view>

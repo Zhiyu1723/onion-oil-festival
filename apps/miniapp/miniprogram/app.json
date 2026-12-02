@@ -3,7 +3,8 @@
     "pages/home/index",
     "pages/publish/index",
     "pages/detail/index",
-    "pages/me/index"
+    "pages/me/index",
+    "pages/edit/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#f6f1fa",

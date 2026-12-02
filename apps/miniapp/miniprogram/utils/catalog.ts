@@ -69,3 +69,28 @@ export function currentTimeValue(): string {
     `${now.getMinutes()}`.padStart(2, "0")
   ].join(":");
 }
+
+/** 把 ISO 时间转成 `<picker mode="date">` 需要的 `YYYY-MM-DD`（本地时区）。 */
+export function dateValueOf(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return todayDateValue();
+  }
+  return [
+    date.getFullYear(),
+    `${date.getMonth() + 1}`.padStart(2, "0"),
+    `${date.getDate()}`.padStart(2, "0")
+  ].join("-");
+}
+
+/** 把 ISO 时间转成 `<picker mode="time">` 需要的 `HH:mm`（本地时区）。 */
+export function timeValueOf(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return currentTimeValue();
+  }
+  return [
+    `${date.getHours()}`.padStart(2, "0"),
+    `${date.getMinutes()}`.padStart(2, "0")
+  ].join(":");
+}

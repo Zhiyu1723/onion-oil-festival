@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "编辑信息",
+  "usingComponents": {
+    "privacy-gate": "/components/privacy-gate/index"
+  }
+}

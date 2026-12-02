@@ -32,6 +32,8 @@ export interface ItemSummary {
 
 export interface ItemDetail extends ItemSummary {
   images: string[];
+  /** 仅当请求者是发布者时返回，用于编辑页回填联系方式。 */
+  ownerContact: string | null;
 }
 
 export interface Claim {

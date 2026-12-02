@@ -7,6 +7,7 @@ import type {
 import {
   closeItem,
   currentUserId,
+  deleteItem,
   getMyClaims,
   getMyItems,
   markClaimContacted
@@ -157,6 +158,38 @@ Page({
     try {
       await closeItem(itemId);
       wx.showToast({ title: "信息已关闭", icon: "success" });
+      await this.loadRecords();
+    } catch (error) {
+      wx.showToast({ title: errorMessage(error), icon: "none" });
+    }
+  },
+
+  editItem(event: WechatMiniprogram.TouchEvent) {
+    const itemId = String(event.currentTarget.dataset.itemId);
+    wx.navigateTo({
+      url: `/pages/edit/index?id=${encodeURIComponent(itemId)}`
+    });
+  },
+
+  deleteItem(event: WechatMiniprogram.TouchEvent) {
+    const itemId = String(event.currentTarget.dataset.itemId);
+    wx.showModal({
+      title: "删除这条信息？",
+      content: "删除后无法恢复，已收到的联系申请也会一起清除。",
+      confirmText: "删除",
+      confirmColor: "#953b34",
+      success: (result) => {
+        if (result.confirm) {
+          void this.confirmDeleteItem(itemId);
+        }
+      }
+    });
+  },
+
+  async confirmDeleteItem(itemId: string) {
+    try {
+      await deleteItem(itemId);
+      wx.showToast({ title: "信息已删除", icon: "success" });
       await this.loadRecords();
     } catch (error) {
       wx.showToast({ title: errorMessage(error), icon: "none" });

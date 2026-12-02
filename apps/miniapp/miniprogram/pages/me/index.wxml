@@ -62,14 +62,30 @@
 
           <view class="owner-toolbar">
             <text>{{item.statusLabel}} · {{item.createdAtLabel}}</text>
-            <button
-              wx:if="{{item.status !== 'closed'}}"
-              class="touch-link"
-              data-item-id="{{item.id}}"
-              bindtap="closeItem"
-            >
-              关闭信息
-            </button>
+            <view class="owner-actions">
+              <button
+                class="touch-link"
+                data-item-id="{{item.id}}"
+                bindtap="editItem"
+              >
+                编辑
+              </button>
+              <button
+                wx:if="{{item.status !== 'closed'}}"
+                class="touch-link"
+                data-item-id="{{item.id}}"
+                bindtap="closeItem"
+              >
+                关闭信息
+              </button>
+              <button
+                class="touch-link touch-link--danger"
+                data-item-id="{{item.id}}"
+                bindtap="deleteItem"
+              >
+                删除
+              </button>
+            </view>
           </view>
 
           <view class="claims-card">

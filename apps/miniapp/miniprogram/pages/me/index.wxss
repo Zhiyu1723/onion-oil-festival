@@ -160,6 +160,22 @@
   gap: 16rpx;
 }
 
+.owner-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  /* 间距同时用 margin 兜底：flex gap 在旧 WebView 上会被忽略 */
+  margin-left: -8rpx;
+}
+
+.owner-actions .touch-link {
+  margin-left: 8rpx;
+}
+
+.touch-link--danger {
+  color: var(--danger);
+}
+
 .claims-card {
   padding: 24rpx;
   border: 2rpx dashed var(--line-strong);

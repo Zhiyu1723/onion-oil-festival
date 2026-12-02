@@ -240,16 +240,18 @@ export interface WechatConfigurationProbe {
 }
 
 /**
- * 只返回是否已配置，以及 AppID 的后四位，便于确认配置是否正确而不泄漏凭据。
+ * 只返回配置状态与 AppID 的后四位，便于确认配置是否正确而不泄漏凭据。
+ *
+ * `appIdSuffix` 只要填了 AppID 就会返回：AppSecret 缺失时也能确认
+ * AppID 已经生效，否则「填了 AppID 却仍是开发模式」很难排查。
  */
 export function probeWechatConfiguration(
   environment: AuthEnvironment = process.env
 ): WechatConfigurationProbe {
   const appId = environment.WX_APPID?.trim() ?? "";
   const appSecret = environment.WX_APPSECRET?.trim() ?? "";
-  const configured = Boolean(appId && appSecret);
   return {
-    configured,
-    appIdSuffix: configured && appId.length >= 4 ? appId.slice(-4) : null
+    configured: Boolean(appId && appSecret),
+    appIdSuffix: appId.length >= 4 ? appId.slice(-4) : null
   };
 }

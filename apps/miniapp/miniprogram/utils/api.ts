@@ -23,7 +23,7 @@ interface ApiErrorBody {
 }
 
 interface RequestOptions {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PUT" | "DELETE";
   data?: WechatMiniprogram.IAnyObject;
 }
 
@@ -48,16 +48,22 @@ function sendRequest<T>(
   options: RequestOptions,
   token: string
 ): Promise<{ statusCode: number; data: T & ApiErrorBody }> {
+  // 没有请求体时不能带 content-type: application/json，
+  // 否则服务端会因为「声明了 JSON 却没有内容」直接拒绝（DELETE 尤其明显）。
+  const header: Record<string, string> = {
+    authorization: `Bearer ${token}`
+  };
+  if (options.data !== undefined) {
+    header["content-type"] = "application/json";
+  }
+
   return new Promise((resolve, reject) => {
     wx.request<T & ApiErrorBody>({
       url: `${getApiBaseUrl()}${path}`,
       method: options.method ?? "GET",
       data: options.data,
       timeout: 15000,
-      header: {
-        "content-type": "application/json",
-        authorization: `Bearer ${token}`
-      },
+      header,
       success(response) {
         resolve({
           statusCode: response.statusCode,
@@ -175,5 +181,23 @@ export function markClaimContacted(claimId: string): Promise<{ ok: true }> {
 export function closeItem(itemId: string): Promise<{ ok: true }> {
   return request(`/api/items/${encodeURIComponent(itemId)}/close`, {
     method: "POST"
+  });
+}
+
+/** 编辑自己发布的信息。 */
+export function updateItem(
+  itemId: string,
+  input: CreateItemInput
+): Promise<ItemDetail> {
+  return request(`/api/items/${encodeURIComponent(itemId)}`, {
+    method: "PUT",
+    data: input as unknown as WechatMiniprogram.IAnyObject
+  });
+}
+
+/** 删除自己发布的信息，其认领申请与图片会一并清理。 */
+export function deleteItem(itemId: string): Promise<{ ok: true }> {
+  return request(`/api/items/${encodeURIComponent(itemId)}`, {
+    method: "DELETE"
   });
 }

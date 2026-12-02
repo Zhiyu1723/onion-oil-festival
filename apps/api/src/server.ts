@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, {
@@ -130,6 +136,81 @@ function parseIsoDate(value: unknown): string {
     throw new ApiError(400, "遗失或拾获时间格式不正确");
   }
   return date.toISOString();
+}
+
+/** 解析并校验物品类型。 */
+function parseItemType(value: unknown): "lost" | "found" {
+  if (value === "lost" || value === "found") {
+    return value;
+  }
+  throw new ApiError(400, "请选择寻物或招领");
+}
+
+/** 校验物品类别必须在支持列表内。 */
+function parseCategory(value: unknown): string {
+  const category = requireText(value, "物品类别", 2, 20);
+  if (!CATEGORIES.has(category)) {
+    throw new ApiError(400, "请选择支持的物品类别");
+  }
+  return category;
+}
+
+/**
+ * 校验图片地址，并返回磁盘上的文件名。
+ * 只接受 `/uploads/<uuid>.<ext>` 形式，且文件必须真实存在，
+ * 因此上传目录之外的路径无法被引用。
+ */
+function validateImageUrl(rawUrl: unknown, uploadsDir: string): string {
+  if (typeof rawUrl !== "string") {
+    throw new ApiError(400, "图片地址格式不正确");
+  }
+
+  const match = rawUrl.match(/^\/uploads\/([a-f0-9-]+\.(?:jpg|png|webp))$/);
+  if (!match?.[1] || !existsSync(path.join(uploadsDir, match[1]))) {
+    throw new ApiError(400, "图片地址无效，请重新上传");
+  }
+  return match[1];
+}
+
+/** 解析并校验图片地址列表，最多 3 张。 */
+function parseImageUrls(value: unknown, uploadsDir: string): string[] {
+  const requested = Array.isArray(value) ? value : [];
+  if (requested.length > 3) {
+    throw new ApiError(400, "最多上传 3 张图片");
+  }
+  requested.forEach((rawUrl) => validateImageUrl(rawUrl, uploadsDir));
+  return requested as string[];
+}
+
+interface OwnedItemRow {
+  id: string;
+  ownerUserId: string;
+  status: "open" | "contacted" | "closed";
+  title: string;
+}
+
+/**
+ * 载入物品并确认当前用户是发布者。
+ * 「不存在」返回 404，「不是我的」返回 403，避免用 403 泄漏 id 是否存在。
+ */
+function requireOwnedItem(
+  database: AppDatabase,
+  itemId: string,
+  userId: string
+): OwnedItemRow {
+  const item = database
+    .prepare(
+      "SELECT id, owner_user_id AS ownerUserId, status, title FROM items WHERE id = ?"
+    )
+    .get(itemId) as OwnedItemRow | undefined;
+
+  if (!item) {
+    throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
+  }
+  if (item.ownerUserId !== userId) {
+    throw new ApiError(403, "只有发布者可以修改这条信息", "FORBIDDEN");
+  }
+  return item;
 }
 
 /**
@@ -320,10 +401,20 @@ function itemDetail(
     )
     .all(itemId) as Array<{ url: string }>;
 
+  // 联系方式只在请求者本人是发布者时返回，公开访问拿不到。
+  let ownerContact: string | null = null;
+  if (asBoolean(item.isOwner)) {
+    const owner = database
+      .prepare("SELECT contact_owner AS contactOwner FROM items WHERE id = ?")
+      .get(itemId) as { contactOwner: string } | undefined;
+    ownerContact = owner?.contactOwner ?? null;
+  }
+
   return {
     ...item,
     claimCount: Number(item.claimCount),
     isOwner: asBoolean(item.isOwner),
+    ownerContact,
     images: images.map((image) => image.url)
   };
 }
@@ -371,6 +462,21 @@ export async function buildServer(
       });
     }
 
+    // 尊重 Fastify 自带的 4xx 判定，避免把「请求本身有问题」报成 500。
+    // 例如 content-type 为 JSON 但请求体为空时会抛出 FST_ERR_CTP_EMPTY_JSON_BODY。
+    // Fastify 5 的 error 形参类型是 unknown，这里显式窄化。
+    const fastifyError = error as { statusCode?: number; code?: string };
+    const statusCode =
+      typeof fastifyError.statusCode === "number" ? fastifyError.statusCode : 500;
+    if (statusCode >= 400 && statusCode < 500) {
+      return reply.code(statusCode).send({
+        error: {
+          code: fastifyError.code ?? "BAD_REQUEST",
+          message: "请求内容不完整或格式不正确"
+        }
+      });
+    }
+
     request.log.error(error);
     return reply.code(500).send({
       error: {
@@ -403,7 +509,9 @@ export async function buildServer(
       mode: wechat.configured ? "wechat" : "development",
       message: wechat.configured
         ? "已配置微信登录，使用 code2Session 换取 openid"
-        : "未配置 WX_APPID / WX_APPSECRET，使用开发模式本地会话"
+        : wechat.appIdSuffix
+          ? "已读取 WX_APPID，但缺少 WX_APPSECRET，仍使用开发模式本地会话"
+          : "未配置 WX_APPID / WX_APPSECRET，使用开发模式本地会话"
     };
   });
 
@@ -755,43 +863,14 @@ export async function buildServer(
     enforceRate(`create-item:${userId}`, 6, 10 * 60_000);
     const body = (request.body ?? {}) as ItemInput;
 
-    const type =
-      body.type === "lost" || body.type === "found" ? body.type : null;
-    if (!type) {
-      throw new ApiError(400, "请选择寻物或招领");
-    }
-
+    const type = parseItemType(body.type);
     const title = requireText(body.title, "物品名称", 2, 80);
-    const category = requireText(body.category, "物品类别", 2, 20);
-    if (!CATEGORIES.has(category)) {
-      throw new ApiError(400, "请选择支持的物品类别");
-    }
+    const category = parseCategory(body.category);
     const location = requireText(body.location, "地点", 2, 100);
     const description = requireText(body.description, "详细描述", 8, 1000);
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
-
-    const requestedImages = Array.isArray(body.imageUrls)
-      ? body.imageUrls
-      : [];
-    if (requestedImages.length > 3) {
-      throw new ApiError(400, "最多上传 3 张图片");
-    }
-    const imageUrls = requestedImages.map((rawUrl) => {
-      if (typeof rawUrl !== "string") {
-        throw new ApiError(400, "图片地址格式不正确");
-      }
-      const imageMatch = rawUrl.match(
-        /^\/uploads\/([a-f0-9-]+\.(?:jpg|png|webp))$/
-      );
-      if (
-        !imageMatch?.[1] ||
-        !existsSync(path.join(uploadsDir, imageMatch[1]))
-      ) {
-        throw new ApiError(400, "图片地址无效，请重新上传");
-      }
-      return rawUrl;
-    });
+    const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -1015,21 +1094,124 @@ export async function buildServer(
     return { ok: true };
   });
 
+  /**
+   * 编辑自己发布的信息。发布者可以修改全部公开字段与图片。
+   * 已关闭的信息也允许修改，便于纠正错别字后再重新发布。
+   */
+  app.put("/api/items/:id", async (request) => {
+    const userId = resolveUserId(request, auth, true);
+    enforceRate(`update-item:${userId}`, 20, 10 * 60_000);
+    const { id } = request.params as { id: string };
+    requireOwnedItem(database, id, userId);
+    const body = (request.body ?? {}) as ItemInput;
+
+    const type = parseItemType(body.type);
+    const title = requireText(body.title, "物品名称", 2, 80);
+    const category = parseCategory(body.category);
+    const location = requireText(body.location, "地点", 2, 100);
+    const description = requireText(body.description, "详细描述", 8, 1000);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const occurredAt = parseIsoDate(body.occurredAt);
+    const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
+
+    const previousImages = database
+      .prepare("SELECT url FROM item_images WHERE item_id = ?")
+      .all(id) as Array<{ url: string }>;
+
+    const now = new Date().toISOString();
+    database.exec("BEGIN");
+    try {
+      database
+        .prepare(
+          `
+          UPDATE items
+          SET type = ?, title = ?, category = ?, location = ?,
+              occurred_at = ?, description = ?, contact_owner = ?, updated_at = ?
+          WHERE id = ?
+          `
+        )
+        .run(
+          type,
+          title,
+          category,
+          location,
+          occurredAt,
+          description,
+          contactOwner,
+          now,
+          id
+        );
+
+      database.prepare("DELETE FROM item_images WHERE item_id = ?").run(id);
+      const insertImage = database.prepare(
+        "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
+      );
+      imageUrls.forEach((url, index) => insertImage.run(id, url, index));
+      database.exec("COMMIT");
+    } catch (error) {
+      database.exec("ROLLBACK");
+      throw error;
+    }
+
+    // 事务提交后再清理被移除的图片文件，避免回滚后文件已丢失。
+    const kept = new Set(imageUrls);
+    for (const image of previousImages) {
+      if (kept.has(image.url)) {
+        continue;
+      }
+      // 同一张图片可能被其他信息引用，仍有引用时不要删除。
+      const stillReferenced = database
+        .prepare("SELECT 1 AS ok FROM item_images WHERE url = ? LIMIT 1")
+        .get(image.url);
+      if (stillReferenced) {
+        continue;
+      }
+      try {
+        const fileName = image.url.replace(/^\/uploads\//, "");
+        rmSync(path.join(uploadsDir, fileName), { force: true });
+      } catch {
+        // 清理失败不影响编辑结果，最多留下一个孤儿文件。
+      }
+    }
+
+    return itemDetail(database, id, userId);
+  });
+
+  /** 删除自己发布的信息。认领申请随外键级联删除。 */
+  app.delete("/api/items/:id", async (request) => {
+    const userId = resolveUserId(request, auth, true);
+    enforceRate(`delete-item:${userId}`, 20, 10 * 60_000);
+    const { id } = request.params as { id: string };
+    requireOwnedItem(database, id, userId);
+
+    const images = database
+      .prepare("SELECT url FROM item_images WHERE item_id = ?")
+      .all(id) as Array<{ url: string }>;
+
+    database.prepare("DELETE FROM items WHERE id = ?").run(id);
+
+    for (const image of images) {
+      const stillReferenced = database
+        .prepare("SELECT 1 AS ok FROM item_images WHERE url = ? LIMIT 1")
+        .get(image.url);
+      if (stillReferenced) {
+        continue;
+      }
+      try {
+        const fileName = image.url.replace(/^\/uploads\//, "");
+        rmSync(path.join(uploadsDir, fileName), { force: true });
+      } catch {
+        // 忽略清理失败。
+      }
+    }
+
+    return { ok: true };
+  });
+
   app.post("/api/items/:id/close", async (request) => {
     const userId = resolveUserId(request, auth, true);
     const { id } = request.params as { id: string };
-    const item = database
-      .prepare("SELECT owner_user_id AS ownerUserId, status FROM items WHERE id = ?")
-      .get(id) as
-      | { ownerUserId: string; status: "open" | "contacted" | "closed" }
-      | undefined;
-
-    if (!item) {
-      throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
-    }
-    if (item.ownerUserId !== userId) {
-      throw new ApiError(403, "只有发布者可以关闭信息", "FORBIDDEN");
-    }
+    const item = requireOwnedItem(database, id, userId);
 
     if (item.status !== "closed") {
       const now = new Date().toISOString();
