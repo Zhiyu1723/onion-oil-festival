@@ -178,9 +178,25 @@ WX_APPSECRET=你的小程序AppSecret
 
 ```powershell
 npm run typecheck
-npm run validate:miniapp
+npm run validate:miniapp            # 结构与开发期提示
+npm run validate:miniapp:release    # 发布前检查，有待办项时以非零码退出
 npm test
 ```
 
 `validate:miniapp` 会检查页面和组件文件完整性、JSON、WXML 标签闭合、数据绑定括号、资源路径、WXSS 花括号与事件处理函数绑定。
+
+它同时会扫出一类容易漏掉的发布事故：**本机地址被编译进小程序包**。
+
+`apps/miniapp/miniprogram/config.local.ts` 由 `npm run miniapp:lan` 生成，里面是开发机的局域网 IP。这个文件虽然被 Git 忽略，但**会被一起打包**——忘记清空就上传体验版，用户会连到一个他们根本访问不到的地址。因此：
+
+- 默认模式（`validate:miniapp`）只提示，不影响开发流程；
+- `--release` 模式（`validate:miniapp:release`）把它当作阻塞项，并额外检查
+  体验版/正式版地址是否仍是占位域名、`appid` 是否还是测试号。
+
+发布前按顺序执行：
+
+```powershell
+npm run miniapp:lan:clear
+npm run validate:miniapp:release
+```
 

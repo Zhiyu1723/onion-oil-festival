@@ -119,7 +119,8 @@ function writeLocalConfig(apiBaseUrl) {
     targetFile,
     `// 本文件由 \`npm run miniapp:lan\` 自动生成，请勿手工保留重要修改。\n` +
       `// 真机调试：手机与电脑需要连接同一个局域网（同一 WiFi）。\n` +
-      `// 发布上线前请运行 \`npm run miniapp:lan:clear\` 清空此地址。\n` +
+      `// 发布上线前请运行 \`npm run miniapp:lan:clear\` 清空此地址，\n` +
+      `// 并用 \`npm run validate:miniapp:release\` 确认没有本机地址残留。\n` +
       body,
     "utf8"
   );
@@ -134,6 +135,13 @@ function readCurrentConfig() {
   }
 }
 
+/**
+ * 探测 API 是否在线。
+ *
+ * 必须分别探测回环地址和局域网地址：两者结果不同时，
+ * 说明 API 只监听了 127.0.0.1，此时手机一定连不上，
+ * 而这与「API 根本没启动」是完全不同的问题。
+ */
 async function checkReachability(baseUrl) {
   const target = `${baseUrl}/api/health`;
   try {
@@ -151,6 +159,11 @@ async function checkReachability(baseUrl) {
       detail: error instanceof Error ? error.message : String(error)
     };
   }
+}
+
+/** 用给定端口探测回环地址，判断 API 是否真的在运行。 */
+async function checkLoopback(port) {
+  return checkReachability(`http://127.0.0.1:${port}`);
 }
 
 async function connectivityHint() {
@@ -216,10 +229,37 @@ async function main() {
   const health = await checkReachability(baseUrl);
   if (health.ok) {
     console.log(`\n✓ API 已在 ${baseUrl} 上响应：${health.detail}`);
+    if (candidates.length > 1) {
+      console.log(
+        `  提示：本机有多个候选地址，手机若连不上，可用 --ip 指定列表中其它地址重试。`
+      );
+    }
+    console.log(
+      `\n  本机已确认可用。手机能否访问取决于所在网络是否隔离客户端，`
+    );
+    console.log(`  请在手机浏览器打开：${baseUrl}/api/health`);
     return;
   }
 
   console.log(`\n✗ 无法通过 ${baseUrl}/api/health 访问 API：${health.detail}`);
+
+  // 区分两种完全不同的原因：API 没启动，还是只监听了回环地址。
+  const loopback = await checkLoopback(options.port);
+  if (loopback.ok) {
+    console.log(
+      `\n  但 http://127.0.0.1:${options.port} 可以访问 —— API 正在运行，`
+    );
+    console.log("  只是没有监听局域网地址，手机因此连不上。");
+    console.log("  请确认启动 API 时 HOST 为 0.0.0.0（默认值），例如：");
+    console.log("    npm run dev -w @guixun/api");
+    console.log("  若 .env 或环境变量里设了 HOST=127.0.0.1，改回 0.0.0.0 后重启。");
+    return;
+  }
+
+  console.log(
+    `\n  http://127.0.0.1:${options.port} 同样无法访问，说明 API 还没有启动。`
+  );
+  console.log("  请先在另一个终端运行：npm run dev -w @guixun/api");
   console.log(`\n${await connectivityHint()}`);
 }
 

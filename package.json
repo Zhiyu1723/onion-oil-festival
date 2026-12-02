@@ -14,6 +14,7 @@
     "miniapp:lan:clear": "node scripts/miniapp-lan.mjs --clear",
     "test": "npm run test -w @guixun/api && npm run validate:miniapp",
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
+    "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
     "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp"
   },
   "devDependencies": {
