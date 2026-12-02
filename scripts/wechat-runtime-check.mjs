@@ -243,6 +243,22 @@ async function main() {
       );
     }
 
+    // ---- 6b. 「我的」页面的连通性自检 ----
+    //
+    // 这一段是给真机排查用的：手机上连不上时，用户在页面上看到的就是
+    // 「请求了哪个地址」和具体原因。这里确认它真的会填上结果，
+    // 而不是只画了个空壳。
+    const mePage = await openPage("/pages/me/index");
+    const meData = await readPageData(mePage.pageId);
+    const probedUrl = String(meData.apiUrl ?? "");
+    record(
+      "「我的」页面自检会显示实际请求的接口地址",
+      probedUrl.includes("/api/health") && Boolean(meData.apiDetail),
+      probedUrl
+        ? `地址=${probedUrl}，结果=${meData.apiOk ? "连接正常" : "异常"}，说明=${meData.apiDetail}`
+        : "页面没有填上接口地址"
+    );
+
     // ---- 7. 详情页：用真实条目 id 打开 ----
     const firstId = items[0]?.id;
     if (firstId) {
@@ -502,10 +518,28 @@ async function main() {
         imageUrls: [uploadedUrl]
       }, strangerToken);
       const strangerItemId = strangerCreation?.data?.id ?? "";
+      // 这一步也可能是限流：创建条目的额度按用户计，跑到这里刚好用尽。
+      // 若不单独识别，会把它记成 FAIL，把「再等几分钟」误报成回归。
+      const strangerRateLimited = strangerCreation?.statusCode === 429;
       // 失败原因要如实带出来：可能是限流、也可能是登录没拿到令牌。
       const strangerFailure = !strangerToken
         ? "第二个身份登录失败，没有拿到会话令牌"
-        : `创建第二个身份的条目失败：状态 ${strangerCreation?.statusCode ?? "无响应"} ${JSON.stringify(strangerCreation?.data?.error?.code ?? strangerCreation?.data ?? {}).slice(0, 80)}`;
+        : strangerRateLimited
+          ? "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑"
+          : `创建第二个身份的条目失败：状态 ${strangerCreation?.statusCode ?? "无响应"} ${JSON.stringify(strangerCreation?.data?.error?.code ?? strangerCreation?.data ?? {}).slice(0, 80)}`;
+
+      /**
+       * 限流时记「跳过」，其它失败记「失败」。
+       * 限流说明限流本身在生效，不是代码缺陷；混记为失败会把
+       * 「等几分钟再跑」误读成回归。
+       */
+      const recordStrangerCheck = (name) => {
+        if (strangerRateLimited) {
+          skip(name, strangerFailure);
+        } else {
+          record(name, false, strangerFailure);
+        }
+      };
 
       if (strangerItemId) {
         // 当前的 token 是「别人」：看这条信息时不应拿到发布者联系方式。
@@ -606,15 +640,17 @@ async function main() {
           strangerToken
         );
       } else {
-        record(
+        // 分别记录真实原因：只报「没有创建出第二个身份的条目」会掩盖
+        // 究竟是限流、登录失败，还是其它错误码。
+        for (const name of [
           "非发布者读不到联系方式（申请者与匿名均为 null）",
-          false,
-          strangerFailure
-        );
-        record("运行环境可提交认领申请", false, strangerFailure);
-        record("重复认领被拒绝（409）", false, strangerFailure);
-        record("发布者能看到申请及其联系方式", false, strangerFailure);
-        record("无请求体 POST 可用（标记已联系）", false, strangerFailure);
+          "运行环境可提交认领申请",
+          "重复认领被拒绝（409）",
+          "发布者能看到申请及其联系方式",
+          "无请求体 POST 可用（标记已联系）"
+        ]) {
+          recordStrangerCheck(name);
+        }
       }
 
       const deleted = await apiRequest(
@@ -638,9 +674,10 @@ async function main() {
         `GET 已删除条目 → ${after?.statusCode ?? "无响应"}`
       );
     } else {
-      const reason = "没有创建出条目，无法继续";
+      // 走到这里说明「发布」那一步已经判定过并记过结果了（上传也可能已记），
+      // 所以只能补记录它之后的项，否则会重复记录导致总数与结论对不上。
       for (const name of WRITE_CHECKS.slice(2)) {
-        record(name, false, reason);
+        record(name, false, "没有创建出条目，后续写操作无法进行");
       }
     }
 

@@ -18,6 +18,19 @@
         <text>收到申请</text>
       </view>
     </view>
+
+    <view class="link-check link-check--{{apiOk ? 'ok' : 'bad'}}">
+      <view class="link-check__row">
+        <text class="link-check__label">接口地址</text>
+        <text class="link-check__state">{{apiOk ? '连接正常' : '连接异常'}}</text>
+      </view>
+      <text class="link-check__url" user-select>{{apiUrl || '（未配置）'}}</text>
+      <text class="link-check__detail">{{apiDetail}}</text>
+      <view class="link-check__actions">
+        <button class="link-check__button" bindtap="checkConnection">重新检测</button>
+        <button class="link-check__button" bindtap="onCopyApiUrl">复制地址</button>
+      </view>
+    </view>
   </view>
 
   <view class="shell me-content">

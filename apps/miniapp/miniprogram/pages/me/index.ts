@@ -5,6 +5,7 @@ import type {
   OwnerItem
 } from "../../types";
 import {
+  checkApiHealth,
   closeItem,
   currentUserId,
   deleteItem,
@@ -76,11 +77,39 @@ Page({
     ownerItems: [] as OwnerItemView[],
     myClaims: [] as MyClaimView[],
     userLabel: currentUserId().slice(-8).toUpperCase(),
-    receivedCount: 0
+    receivedCount: 0,
+    // 真机排查用：手机上连不上时，最需要知道的就是「试了哪个地址」。
+    apiUrl: "",
+    apiOk: false,
+    apiDetail: ""
   },
 
   onShow() {
     void this.loadRecords();
+    void this.checkConnection();
+  },
+
+  /** 主动测一次连通性，把请求的完整地址展示出来。 */
+  async checkConnection() {
+    this.setData({ apiDetail: "正在检测…" });
+    const health = await checkApiHealth();
+    this.setData({
+      apiUrl: health.url,
+      apiOk: health.ok,
+      apiDetail: health.detail
+    });
+  },
+
+  onCopyApiUrl() {
+    if (!this.data.apiUrl) {
+      return;
+    }
+    wx.setClipboardData({
+      data: this.data.apiUrl,
+      success() {
+        wx.showToast({ title: "地址已复制", icon: "none" });
+      }
+    });
   },
 
   onPullDownRefresh() {

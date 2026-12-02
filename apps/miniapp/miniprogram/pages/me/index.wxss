@@ -309,8 +309,89 @@
   font-weight: 700;
 }
 
+/* 连通性自检：真机上连不上时，先把「请求了哪个地址」摆出来，便于排查。 */
+.link-check {
+  display: flex;
+  flex-direction: column;
+  margin-top: 18rpx;
+  padding: 18rpx 22rpx;
+  border: 2rpx solid var(--line-strong);
+  border-radius: 10rpx;
+  background: var(--paper-deep);
+}
+
+.link-check--ok {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.link-check--bad {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.link-check__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.link-check__label {
+  color: var(--ink-soft);
+  font-size: 21rpx;
+  letter-spacing: 1rpx;
+}
+
+.link-check__state {
+  color: var(--ink);
+  font-size: 22rpx;
+  font-weight: 700;
+}
+
+.link-check--ok .link-check__state {
+  color: var(--success);
+}
+
+.link-check--bad .link-check__state {
+  color: var(--danger);
+}
+
+.link-check__url {
+  margin-top: 8rpx;
+  color: var(--ink);
+  font-size: 22rpx;
+  word-break: break-all;
+}
+
+.link-check__detail {
+  margin-top: 6rpx;
+  color: var(--ink-soft);
+  font-size: 21rpx;
+}
+
+.link-check__actions {
+  display: flex;
+  margin-top: 14rpx;
+}
+
+.link-check__button {
+  margin: 0 16rpx 0 0;
+  padding: 0 20rpx;
+  border: 2rpx solid var(--ink);
+  border-radius: 8rpx;
+  color: var(--ink);
+  background: var(--paper-raised);
+  font-size: 21rpx;
+  line-height: 52rpx;
+}
+
+.link-check__button::after {
+  border: 0;
+}
+
 @keyframes me-turn {
   to {
     transform: rotate(360deg);
   }
 }
+

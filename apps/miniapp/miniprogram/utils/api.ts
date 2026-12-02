@@ -38,6 +38,67 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiHealth {
+  /** 实际请求的完整地址，用于在真机上排查连不上的原因。 */
+  url: string;
+  ok: boolean;
+  detail: string;
+}
+
+/**
+ * 不做登录、不抛异常地探一次 `/api/health`。
+ *
+ * 这是给真机排查用的：手机上连不上时，用户（和帮忙排查的人）最需要知道的是
+ * 「到底请求了哪个地址」。因此这里把完整 URL 一并返回，而不是只说一句
+ * 「网络错误」。刻意不复用 `request()`：它要求先登录，而登录本身也要联网，
+ * 会在连不上时给出更难定位的错误。
+ */
+export function checkApiHealth(): Promise<ApiHealth> {
+  const url = `${getApiBaseUrl()}/api/health`;
+
+  return new Promise((resolve) => {
+    wx.request<{ ok?: boolean }>({
+      url,
+      method: "GET",
+      timeout: 8000,
+      success(response) {
+        const reachable =
+          response.statusCode >= 200 && response.statusCode < 300;
+        if (reachable && response.data?.ok === true) {
+          resolve({ url, ok: true, detail: "连接正常" });
+          return;
+        }
+        if (reachable) {
+          // 有响应，但响应体不对：地址大概率指向了别的服务。
+          resolve({
+            url,
+            ok: false,
+            detail: `地址可访问但响应异常（HTTP ${response.statusCode}）`
+          });
+          return;
+        }
+        resolve({
+          url,
+          ok: false,
+          detail: `服务端返回 HTTP ${response.statusCode}`
+        });
+      },
+      fail(error) {
+        const message = String(error?.errMsg ?? "");
+        resolve({
+          url,
+          ok: false,
+          detail: /domain/i.test(message)
+            ? "域名未通过校验（预览/体验版可能要求 HTTPS 且域名已在后台配置）"
+            : /timeout/i.test(message)
+              ? "请求超时，手机可能不在同一网络"
+              : "无法连接，请确认服务已启动且手机与电脑同一网络"
+        });
+      }
+    });
+  });
+}
+
 /** 设备临时身份，登录前的兜底身份与历史数据迁移来源。 */
 export function currentUserId(): string {
   return getOrCreateAnonymousId();
