@@ -93,6 +93,18 @@ function record(name, ok, detail = "") {
   );
 }
 
+/**
+ * 记录一项「确实没验证」，但原因不是缺陷。
+ *
+ * 主要用于服务端限流：创建条目限制为每个用户 10 分钟 6 次，
+ * 因此短时间内反复运行本脚本会撞上 429。被限流恰恰说明限流生效，
+ * 不应报成失败，否则这个检查会变成不可信的噪声。
+ */
+function skip(name, detail = "") {
+  results.push({ name, ok: true, skipped: true, detail });
+  console.log(`  SKIP  ${name}${detail ? `\n         ${detail}` : ""}`);
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function main() {
@@ -272,15 +284,24 @@ async function main() {
 
     const upload = await apiRequest("/api/uploads", "POST", { dataUrl: TINY_PNG });
     const uploadedUrl = upload?.data?.url;
-    record(
-      "运行环境可上传图片（data URL → 服务端落盘）",
-      upload?.statusCode === 200 && typeof uploadedUrl === "string",
-      uploadedUrl
-        ? `POST /api/uploads → ${upload.statusCode}，${uploadedUrl}`
-        : `状态 ${upload?.statusCode ?? "无响应"}：${JSON.stringify(upload?.data ?? {}).slice(0, 120)}`
-    );
+    if (upload?.statusCode === 429) {
+      // 上传限额是每用户 10 分钟 12 次，反复运行也会撞上。
+      skip(
+        "运行环境可上传图片（data URL → 服务端落盘）",
+        "已触发服务端限流（上传：每用户 10 分钟 12 次），请等几分钟后重跑"
+      );
+    } else {
+      record(
+        "运行环境可上传图片（data URL → 服务端落盘）",
+        upload?.statusCode === 200 && typeof uploadedUrl === "string",
+        uploadedUrl
+          ? `POST /api/uploads → ${upload.statusCode}，${uploadedUrl}`
+          : `状态 ${upload?.statusCode ?? "无响应"}：${JSON.stringify(upload?.data ?? {}).slice(0, 120)}`
+      );
+    }
 
     let createdId = "";
+    let rateLimited = false;
     if (uploadedUrl) {
       const created = await apiRequest("/api/items", "POST", {
         type: "found",
@@ -293,6 +314,7 @@ async function main() {
         imageUrls: [uploadedUrl]
       });
       createdId = created?.data?.id ?? "";
+      rateLimited = created?.statusCode === 429;
       record(
         "运行环境可发布信息（含上传的图片）",
         created?.statusCode === 201 && Boolean(createdId),
@@ -302,7 +324,15 @@ async function main() {
       );
     }
 
-    if (createdId) {
+    // 被限流时后续写操作无法进行。这不是缺陷——创建条目的限额是
+    // 每用户 10 分钟 6 次，短时间内反复运行本脚本就会撞上。
+    if (rateLimited) {
+      const hint = "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑";
+      skip("发布者本人可读到自己的联系方式（ownerContact）", hint);
+      skip("运行环境可编辑自己发布的信息", hint);
+      skip("运行环境可删除自己发布的信息", hint);
+      skip("删除后条目确实不可读（清理干净）", hint);
+    } else if (createdId) {
       // 发布者本人应当能读到联系方式。
       // 注意 GET /api/items/:id 直接返回条目对象本身（不是 { item } 包装）。
       const detail = await apiRequest(
@@ -338,9 +368,7 @@ async function main() {
         updated?.statusCode === 200,
         `PUT /api/items/:id → ${updated?.statusCode ?? "无响应"}`
       );
-    }
 
-    if (createdId) {
       const deleted = await apiRequest(
         `/api/items/${encodeURIComponent(createdId)}`,
         "DELETE"
@@ -362,9 +390,11 @@ async function main() {
         `GET 已删除条目 → ${after?.statusCode ?? "无响应"}`
       );
     } else {
-      record("运行环境可编辑自己发布的信息", false, "没有创建出条目，跳过");
-      record("运行环境可删除自己发布的信息", false, "没有创建出条目，跳过");
-      record("删除后条目确实不可读（清理干净）", false, "没有创建出条目，跳过");
+      const reason = "没有创建出条目，无法继续";
+      record("发布者本人可读到自己的联系方式（ownerContact）", false, reason);
+      record("运行环境可编辑自己发布的信息", false, reason);
+      record("运行环境可删除自己发布的信息", false, reason);
+      record("删除后条目确实不可读（清理干净）", false, reason);
     }
 
     // ---- 9. 回到首页并截图 ----
@@ -395,8 +425,11 @@ async function main() {
   }
 
   const failed = results.filter((entry) => !entry.ok);
+  const skipped = results.filter((entry) => entry.skipped);
   console.log(
-    `\n${failed.length === 0 ? "运行期检查全部通过" : `运行期检查有 ${failed.length} 项未通过`}（共 ${results.length} 项）`
+    `\n${
+      failed.length === 0 ? "运行期检查通过" : `运行期检查有 ${failed.length} 项未通过`
+    }（共 ${results.length} 项${skipped.length > 0 ? `，其中 ${skipped.length} 项因限流跳过` : ""}）`
   );
   process.exit(failed.length === 0 ? 0 : 1);
 }
