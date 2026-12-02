@@ -48,8 +48,10 @@ function sendRequest<T>(
   options: RequestOptions,
   token: string
 ): Promise<{ statusCode: number; data: T & ApiErrorBody }> {
-  // 没有请求体时不能带 content-type: application/json，
-  // 否则服务端会因为「声明了 JSON 却没有内容」直接拒绝（DELETE 尤其明显）。
+  // 这里不需要（也无法）为无请求体的请求指定 content-type：wx.request 在
+  // 缺省时会自动补上 `content-type: application/json` 并带 `content-length: 0`。
+  // 服务端已针对这种「声明了 JSON 但内容为空」的请求做了容错，
+  // 否则 DELETE 在真机上会被判成 400（详见 apps/api/src/server.ts 中的解析器）。
   const header: Record<string, string> = {
     authorization: `Bearer ${token}`
   };

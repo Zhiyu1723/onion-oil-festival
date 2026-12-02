@@ -221,7 +221,153 @@ async function main() {
       record("详情页可按真实条目打开", false, "首页没有条目可用于测试");
     }
 
-    // ---- 8. 回到首页并截图 ----
+    // ---- 8. 写链路：上传图片 → 发布 → 读取 → 编辑 → 删除 ----
+    //
+    // 这一段走的是小程序自己使用的 wx.request，因此能验证客户端实际发出的
+    // 请求体（data URL、字段名、方法）服务端是否接受——单元测试用的是
+    // fetch/app.inject，覆盖不到这一层。
+    const API = "http://127.0.0.1:3001";
+
+    /**
+     * 读取小程序自己保存的会话令牌。
+     *
+     * 这样写请求用的是**小程序真实持有的身份**，与页面里的请求完全一致；
+     * 而不是脚本另造一个身份。键名与 utils/session.ts 中的 TOKEN_KEY 对应。
+     */
+    const stored = await callWx("getStorageSync", ["guixun-session-token"]);
+    const token = String(value(stored)?.result ?? "");
+    record(
+      "运行环境已持有会话令牌（登录链路产物）",
+      token.length > 0,
+      token ? `令牌长度 ${token.length}（未打印内容）` : "存储中没有令牌"
+    );
+
+    /**
+     * 用运行环境里的 wx.request 发一次真实请求。
+     *
+     * 与 utils/api.ts 的 sendRequest 保持一致：无 body 时**不指定**
+     * content-type，让 wx.request 补上它自己的默认值（实测为
+     * `application/json` + `content-length: 0`）。这一段正是为了守住
+     * 「服务端必须容忍空 JSON 请求体」——否则 DELETE 在真机上会失败。
+     */
+    async function apiRequest(path, method, data) {
+      const result = await callWx("request", [
+        {
+          url: `${API}${path}`,
+          method,
+          data,
+          header: {
+            authorization: token ? `Bearer ${token}` : "",
+            ...(data === undefined ? {} : { "content-type": "application/json" })
+          },
+          timeout: 20000
+        }
+      ]);
+      return value(result)?.result;
+    }
+
+    // 1x1 透明 PNG，足够验证 data URL 的解析与落盘。
+    const TINY_PNG =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+    const upload = await apiRequest("/api/uploads", "POST", { dataUrl: TINY_PNG });
+    const uploadedUrl = upload?.data?.url;
+    record(
+      "运行环境可上传图片（data URL → 服务端落盘）",
+      upload?.statusCode === 200 && typeof uploadedUrl === "string",
+      uploadedUrl
+        ? `POST /api/uploads → ${upload.statusCode}，${uploadedUrl}`
+        : `状态 ${upload?.statusCode ?? "无响应"}：${JSON.stringify(upload?.data ?? {}).slice(0, 120)}`
+    );
+
+    let createdId = "";
+    if (uploadedUrl) {
+      const created = await apiRequest("/api/items", "POST", {
+        type: "found",
+        title: "运行期检查条目",
+        category: "其他",
+        location: "运行期检查地点",
+        description: "这条信息由运行期检查脚本创建，用于验证发布与编辑链路。",
+        contactOwner: "runtime-check-contact",
+        occurredAt: new Date().toISOString(),
+        imageUrls: [uploadedUrl]
+      });
+      createdId = created?.data?.id ?? "";
+      record(
+        "运行环境可发布信息（含上传的图片）",
+        created?.statusCode === 201 && Boolean(createdId),
+        createdId
+          ? `POST /api/items → ${created.statusCode}，id=${createdId}`
+          : `状态 ${created?.statusCode ?? "无响应"}：${JSON.stringify(created?.data ?? {}).slice(0, 160)}`
+      );
+    }
+
+    if (createdId) {
+      // 发布者本人应当能读到联系方式。
+      // 注意 GET /api/items/:id 直接返回条目对象本身（不是 { item } 包装）。
+      const detail = await apiRequest(
+        `/api/items/${encodeURIComponent(createdId)}`,
+        "GET"
+      );
+      const ownerContact = detail?.data?.ownerContact;
+      record(
+        "发布者本人可读到自己的联系方式（ownerContact）",
+        detail?.statusCode === 200 &&
+          detail?.data?.isOwner === true &&
+          typeof ownerContact === "string" &&
+          ownerContact.length > 0,
+        `GET 详情 → ${detail?.statusCode}，isOwner=${detail?.data?.isOwner}，ownerContact=${ownerContact ? "有值" : "为空"}`
+      );
+
+      const updated = await apiRequest(
+        `/api/items/${encodeURIComponent(createdId)}`,
+        "PUT",
+        {
+          type: "found",
+          title: "运行期检查条目（已编辑）",
+          category: "其他",
+          location: "运行期检查地点",
+          description: "这条信息已由运行期检查脚本编辑，用于验证发布者编辑能力。",
+          contactOwner: "runtime-check-contact",
+          occurredAt: new Date().toISOString(),
+          imageUrls: [uploadedUrl]
+        }
+      );
+      record(
+        "运行环境可编辑自己发布的信息",
+        updated?.statusCode === 200,
+        `PUT /api/items/:id → ${updated?.statusCode ?? "无响应"}`
+      );
+    }
+
+    if (createdId) {
+      const deleted = await apiRequest(
+        `/api/items/${encodeURIComponent(createdId)}`,
+        "DELETE"
+      );
+      record(
+        "运行环境可删除自己发布的信息",
+        deleted?.statusCode === 200,
+        `DELETE /api/items/:id → ${deleted?.statusCode ?? "无响应"}`
+      );
+
+      // 清理验证：不应再能读到。
+      const after = await apiRequest(
+        `/api/items/${encodeURIComponent(createdId)}`,
+        "GET"
+      );
+      record(
+        "删除后条目确实不可读（清理干净）",
+        after?.statusCode === 404,
+        `GET 已删除条目 → ${after?.statusCode ?? "无响应"}`
+      );
+    } else {
+      record("运行环境可编辑自己发布的信息", false, "没有创建出条目，跳过");
+      record("运行环境可删除自己发布的信息", false, "没有创建出条目，跳过");
+      record("删除后条目确实不可读（清理干净）", false, "没有创建出条目，跳过");
+    }
+
+    // ---- 9. 回到首页并截图 ----
     await openPage("/pages/home/index");
     await sleep(1500);
 

@@ -273,8 +273,12 @@ test("空 JSON 请求体：返回 400 而不是 500", async (context) => {
   assert.equal(created.statusCode, 201);
   const itemId = created.json().id as string;
 
-  // 模拟「声明了 content-type: application/json 但没有请求体」的客户端。
-  // 这类请求应当按客户端错误处理，而不是 500。
+  // 模拟微信小程序 wx.request 的真实行为。
+  //
+  // wx.request 在没有请求体时会自动补上 `content-type: application/json`
+  // 并带 `content-length: 0`（已用回声服务器实测确认），因此小程序发出的
+  // DELETE 就是「声明了 JSON 但内容为空」。这种请求必须被接受：
+  // 否则「删除自己发布的信息」在真机上会直接失败。
   const emptyBody = await app.inject({
     method: "DELETE",
     url: `/api/items/${itemId}`,
@@ -283,16 +287,20 @@ test("空 JSON 请求体：返回 400 而不是 500", async (context) => {
   });
   assert.equal(
     emptyBody.statusCode,
-    400,
-    "空 JSON 请求体应返回 400，而不是把客户端错误升级成 500"
+    200,
+    "空 JSON 请求体应被视为没有请求体（wx.request 的默认行为）"
   );
 
-  // 带上合法请求体时，同一个接口仍然正常工作。
-  const withBody = await app.inject({
+  // 但格式错误的 JSON 仍然必须被拒绝，不能因为放宽空内容而失去校验。
+  const brokenJson = await app.inject({
     method: "DELETE",
-    url: `/api/items/${itemId}`,
-    headers: owner,
-    payload: {}
+    url: `/api/items/does-not-exist`,
+    headers: { ...owner, "content-type": "application/json" },
+    payload: "{不是合法 JSON"
   });
-  assert.equal(withBody.statusCode, 200);
+  assert.equal(
+    brokenJson.statusCode,
+    400,
+    "格式错误的 JSON 应当返回 400，而不是 500"
+  );
 });

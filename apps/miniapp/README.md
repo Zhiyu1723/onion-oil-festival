@@ -248,13 +248,24 @@ npm run wechat:auto       # 启动自动化接口（端口 9420），需保持�
 npm run wechat:runtime    # 真实执行：wx API、页面数据、截图
 ```
 
-`wechat:runtime` 会在真实运行环境里验证这些事：
+`wechat:runtime` 会在真实运行环境里验证这些事（共 18 项）：
 
 - 小程序能启动、`wx.login` 能拿到 code（真实微信登录的前提）
 - 首页通过**真实网络请求**取到列表（客户端 → API 打通）
 - 运行环境能直连后端 API（`GET /api/health` 返回 200）
 - 「我的」「发布」「详情」页面都能打开并载入数据
+- 运行环境已持有会话令牌（登录链路的产物）
+- **完整写链路**：上传图片 → 发布 → 读回（含 `ownerContact`）→ 编辑 → 删除 → 确认删除后不可读
 - 抓取一张真实渲染画面，存为 `runtime-home.png`
+
+> 写链路这一段走的是小程序自己使用的 `wx.request`，因此能验证客户端**实际
+> 发出的请求**服务端是否接受——单元测试用的 `app.inject` 与本地 `fetch`
+> 都覆盖不到这一层。已经靠它抓到一次「单元测试全绿但真机必失败」的问题：
+> **`wx.request` 在没有请求体时会自动补上 `content-type: application/json`
+> 并带 `content-length: 0`**（用回声服务器实测确认），Fastify 默认的 JSON
+> 解析器遇到空内容会抛 `FST_ERR_CTP_EMPTY_JSON_BODY`，把 DELETE 判成 400，
+> 表现为「删除自己发布的信息失败」。修法是服务端把「空内容」视为「没有请求体」
+> （格式错误的 JSON 仍然照常拒绝）。
 
 > 服务端口默认关闭，且只能在这个图形界面里开启（命令行无法代劳）。
 > 自动化接口只实现了少数方法：`App.navigateTo` / `App.reLaunch` 均未实现，

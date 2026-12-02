@@ -442,6 +442,41 @@ export async function buildServer(
     logger: options.logger ?? false,
     bodyLimit: 2 * 1024 * 1024
   });
+
+  /**
+   * 容忍「声明了 application/json 但没有请求体」的请求。
+   *
+   * 微信小程序的 `wx.request` 会在没有请求体时**自动补上
+   * `content-type: application/json` 并带 `content-length: 0`**
+   * （已用回声服务器实测确认）。Fastify 默认的 JSON 解析器遇到空内容会抛
+   * `FST_ERR_CTP_EMPTY_JSON_BODY`，把 DELETE 这类本来不需要请求体的
+   * 请求判成 400——表现为「删除自己发布的信息失败」。
+   *
+   * 这里把「空内容」视为「没有请求体」，而**格式错误的 JSON 仍然照常报错**，
+   * 不会因此放宽校验。
+   *
+   * 该行为无法用 app.inject 复现：注入请求不写 content-type 就不会触发这个
+   * 解析分支，因此另有运行期检查专门守着（见 scripts/wechat-runtime-check.mjs）。
+   */
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "string" },
+    (_request, body, done) => {
+      const text = typeof body === "string" ? body.trim() : String(body);
+      if (text.length === 0) {
+        done(null, undefined);
+        return;
+      }
+      try {
+        done(null, JSON.parse(text));
+      } catch (error) {
+        const parseError = error as Error & { statusCode?: number };
+        parseError.statusCode = 400;
+        done(parseError);
+      }
+    }
+  );
+
   const enforceRate = createRateLimiter();
   const aiMatchCache = new Map<
     string,
