@@ -263,7 +263,24 @@ npm run wechat:runtime    # 真实执行：wx API、页面数据、截图
 - 「我的」「发布」「详情」页面都能打开并载入数据
 - 运行环境已持有会话令牌（登录链路的产物）
 - **完整写链路**：上传图片 → 发布 → 读回（含 `ownerContact`）→ 编辑 → 删除 → 确认删除后不可读
+- **认领链路与联系方式保护边界**：非发布者（申请者与匿名）读不到 `ownerContact`、
+  可提交认领、重复认领返回 409、发布者能看到申请及其联系方式（走 `/api/me/items`，
+  与「我的」页面一致）、无请求体 POST（标记已联系）可用
 - 抓取一张真实渲染画面，存为 `runtime-home.png`
+
+> 反复运行本检查会撞上服务端限流：**创建条目的限额是按用户计的**，
+> 而小程序缓存的会话不会变，所以同一个身份很快用完 6 次/10 分钟。
+> 被限流时脚本标记为跳过而不是失败（限流本身在生效，不是缺陷）。
+> 想立刻重跑，可以清掉小程序的会话，让它以新身份登录
+> （键名与 `utils/session.ts` 中的常量一致）：
+>
+> ```js
+> wx.removeStorageSync("guixun-session-token");
+> wx.removeStorageSync("guixun-session-expires");
+> wx.removeStorageSync("guixun-anonymous-user-id");
+> ```
+>
+> 注意：**重启 API 会一并清空限流计数**，所以重启后能立即重跑一轮。
 
 写链路会打**`config.local.ts` 里当前配置的地址**（脚本会自己读取该文件）。
 因此跑过 `npm run miniapp:lan` 之后，这一段验证的就是**真机将要走的那条路**：
