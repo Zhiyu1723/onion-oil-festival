@@ -16,4 +16,6 @@ apps/miniapp/miniprogram/config.local.ts
 project.private.config.json
 evidence/browser-qa/
 evidence/render-review/
+# 云托管代码包产物（npm run pack:cloudrun 生成），每次内容不同，不入库。
+dist-cloudrun/
 .DS_Store

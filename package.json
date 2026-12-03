@@ -13,6 +13,7 @@
     "miniapp:lan": "node scripts/miniapp-lan.mjs",
     "miniapp:lan:clear": "node scripts/miniapp-lan.mjs --clear",
     "miniapp:cloud": "node scripts/miniapp-cloud.mjs",
+    "pack:cloudrun": "node scripts/pack-cloudrun.mjs",
     "admin:token": "node scripts/admin-token.mjs",
     "serve": "node scripts/serve.mjs",
     "db:setup": "node scripts/dev-mysql.mjs setup",

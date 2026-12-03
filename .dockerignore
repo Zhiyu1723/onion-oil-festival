@@ -46,3 +46,6 @@ evidence
 preview-qr.*
 wechat-runtime.png
 .tmp-*
+# 云托管代码包产物（npm run pack:cloudrun 生成）。不排除的话，第二次打包会
+# 把上一次的 zip 收进新包里，越滚越大，最终撞上 2 MiB 上限。
+dist-cloudrun
