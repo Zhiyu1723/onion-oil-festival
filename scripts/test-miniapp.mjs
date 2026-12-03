@@ -20,7 +20,7 @@
  *    （放在 finally 里，中途报错也不丢）。
  */
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
@@ -37,9 +37,18 @@ const hadConfig = existsSync(configPath);
 const originalConfig = hadConfig ? readFileSync(configPath, "utf8") : null;
 
 /** 测试文件都放在这个目录下，取全部以便将来新增时自动纳入。 */
-const testFiles = ["cloud-channel.test.ts", "lan-channel.test.ts"].map((name) =>
-  path.join(testDirectory, name)
-);
+const testFiles = readdirSync(testDirectory)
+  .filter((name) => name.endsWith(".test.ts"))
+  .sort()
+  // 只有改写 config.local.ts 的那两个文件对顺序敏感（它们必须串行，
+  // 见上面的第 1 点），其余文件顺序无关。排序保证每次运行顺序一致，
+  // 避免偶发失败难以复现。
+  .map((name) => path.join(testDirectory, name));
+
+if (testFiles.length === 0) {
+  console.error(`没有在 ${testDirectory} 下找到任何 *.test.ts，测试目录可能被改动了。`);
+  process.exit(1);
+}
 
 function restoreConfig() {
   try {

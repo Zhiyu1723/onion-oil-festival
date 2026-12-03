@@ -1,4 +1,5 @@
 import { getCloudEnvId, useCloudContainer } from "./config";
+import { ensureCloudContainerReady } from "./utils/cloud-ready";
 import { addPendingResolver, registerPrivacyListener } from "./utils/privacy";
 import { ensureSession, getOrCreateAnonymousId } from "./utils/session";
 
@@ -47,18 +48,15 @@ App({
     // wx.cloud.uploadFile 都会失败。放在最前面：后面的会话建立和页面请求
     // 都依赖它。
     //
-    // 用 traceUser 让调用在控制台可追溯；局域网模式下没有云环境，跳过。
+    // 这里**只负责尽早发起** init，不在这里等待：init 是异步的，而 onLaunch
+    // 不该被网络初始化阻塞。真正要保证的是「调用前已就绪」，那件事由
+    // utils/cloud-ready.ts 的闸门负责——所有云调用都会先 await 它，并对
+    // "Cloud API isn't enabled"（官方文档说明这是 init 未完成时的报错）
+    // 自动重试。分开放还有一个好处：init 失败不会把启动流程拖成白屏。
     if (useCloudContainer()) {
-      try {
-        wx.cloud.init({
-          env: getCloudEnvId(),
-          traceUser: true
-        });
-      } catch (error) {
-        // init 失败不在这里抛：各请求会给出更具体的报错，
-        // 这里只记录，避免启动阶段白屏。
+      void ensureCloudContainerReady(getCloudEnvId()).catch((error) => {
         console.error("云托管初始化失败", error);
-      }
+      });
     }
 
     // 隐私授权监听只在这里注册一次。

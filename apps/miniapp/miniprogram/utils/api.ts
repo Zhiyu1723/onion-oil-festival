@@ -15,6 +15,7 @@ import {
   renewSession
 } from "./session";
 import { describeRequestFailure } from "./request-failure";
+import { callCloudWithRetry } from "./cloud-ready";
 import { prepareImageDataUrl, prepareImageFile } from "./image";
 
 interface ApiErrorBody {
@@ -73,32 +74,36 @@ export function checkApiHealth(): Promise<ApiHealth> {
   if (useCloudContainer()) {
     // 云托管没有域名可展示，用服务名代替，便于确认路由到了哪个服务。
     const label = `cloud://${getCloudEnvId()}/${CLOUD_SERVICE_NAME}/api/health`;
-    return new Promise((resolve) => {
-      wx.cloud.callContainer({
-        config: { env: getCloudEnvId() },
-        path: "/api/health",
-        method: "GET",
-        header: { "X-WX-SERVICE": CLOUD_SERVICE_NAME },
-        success(response: ICloud.CallContainerResult) {
-          const reachable =
-            response.statusCode >= 200 && response.statusCode < 300;
-          if (reachable && (response.data as { ok?: boolean })?.ok === true) {
-            resolve({ url: label, ok: true, detail: "连接正常（云托管）" });
-            return;
+    // 走就绪闸门：健康检查往往是启动后第一个发出的请求，最容易撞上
+    // init 尚未完成（报错是容易误判的 "Cloud API isn't enabled"）。
+    return callCloudWithRetry(getCloudEnvId(), (cloud) => {
+      return new Promise<ApiHealth>((resolve) => {
+        cloud.callContainer({
+          config: { env: getCloudEnvId() },
+          path: "/api/health",
+          method: "GET",
+          header: { "X-WX-SERVICE": CLOUD_SERVICE_NAME },
+          success(response: ICloud.CallContainerResult) {
+            const reachable =
+              response.statusCode >= 200 && response.statusCode < 300;
+            if (reachable && (response.data as { ok?: boolean })?.ok === true) {
+              resolve({ url: label, ok: true, detail: "连接正常（云托管）" });
+              return;
+            }
+            resolve({
+              url: label,
+              ok: false,
+              detail: `服务端返回 HTTP ${response.statusCode}`
+            });
+          },
+          fail(error: WechatMiniprogram.GeneralCallbackResult) {
+            resolve({
+              url: label,
+              ok: false,
+              detail: describeRequestFailure(error?.errMsg)
+            });
           }
-          resolve({
-            url: label,
-            ok: false,
-            detail: `服务端返回 HTTP ${response.statusCode}`
-          });
-        },
-        fail(error: WechatMiniprogram.GeneralCallbackResult) {
-          resolve({
-            url: label,
-            ok: false,
-            detail: describeRequestFailure(error?.errMsg)
-          });
-        }
+        });
       });
     });
   }
@@ -172,24 +177,26 @@ function sendCloudRequest<T>(
     header["content-type"] = "application/json";
   }
 
-  return new Promise((resolve, reject) => {
-    // callContainer 没有泛型参数（返回的 data 是 any），所以这里显式标注
-    // 回调参数类型并在取出后断言，保持与 HTTP 分支一致的返回形状。
-    wx.cloud.callContainer({
-      config: { env: getCloudEnvId() },
-      path,
-      method: options.method ?? "GET",
-      data: options.data,
-      header,
-      success(response: ICloud.CallContainerResult) {
-        resolve({
-          statusCode: response.statusCode,
-          data: response.data as T & ApiErrorBody
-        });
-      },
-      fail(error: WechatMiniprogram.GeneralCallbackResult) {
-        reject(new ApiError(describeRequestFailure(error?.errMsg)));
-      }
+  return callCloudWithRetry(getCloudEnvId(), (cloud) => {
+    return new Promise((resolve, reject) => {
+      // callContainer 没有泛型参数（返回的 data 是 any），所以这里显式标注
+      // 回调参数类型并在取出后断言，保持与 HTTP 分支一致的返回形状。
+      cloud.callContainer({
+        config: { env: getCloudEnvId() },
+        path,
+        method: options.method ?? "GET",
+        data: options.data,
+        header,
+        success(response: ICloud.CallContainerResult) {
+          resolve({
+            statusCode: response.statusCode,
+            data: response.data as T & ApiErrorBody
+          });
+        },
+        fail(error: WechatMiniprogram.GeneralCallbackResult) {
+          reject(new ApiError(describeRequestFailure(error?.errMsg)));
+        }
+      });
     });
   });
 }
@@ -314,21 +321,25 @@ function uploadImageToCloud(filePath: string): Promise<string> {
     .toString(36)
     .slice(2, 10)}.${extension.toLowerCase()}`;
 
-  return new Promise((resolve, reject) => {
-    wx.cloud.uploadFile({
-      cloudPath,
-      filePath,
-      config: { env: getCloudEnvId() },
-      success(result) {
-        if (!result.fileID) {
-          reject(new ApiError("图片上传没有返回文件 ID"));
-          return;
+  // 走同一套就绪闸门：uploadFile 和 callContainer 都要求 init 已完成，
+  // 而 init 是异步的。
+  return callCloudWithRetry(getCloudEnvId(), (cloud) => {
+    return new Promise<string>((resolve, reject) => {
+      cloud.uploadFile({
+        cloudPath,
+        filePath,
+        config: { env: getCloudEnvId() },
+        success(result: ICloud.UploadFileResult) {
+          if (!result.fileID) {
+            reject(new ApiError("图片上传没有返回文件 ID"));
+            return;
+          }
+          resolve(result.fileID);
+        },
+        fail(error: WechatMiniprogram.GeneralCallbackResult) {
+          reject(new ApiError(describeRequestFailure(error?.errMsg)));
         }
-        resolve(result.fileID);
-      },
-      fail(error) {
-        reject(new ApiError(describeRequestFailure(error?.errMsg)));
-      }
+      });
     });
   });
 }

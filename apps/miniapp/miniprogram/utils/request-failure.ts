@@ -28,6 +28,13 @@ export function describeRequestFailure(errMsg: unknown): string {
   if (/timeout/i.test(message)) {
     return "服务器响应超时，请确认手机与电脑在同一网络";
   }
+  // 云托管的这个报错**读起来像配置问题，实际是时序问题**。
+  // 官方文档原文是「init 过程是异步的，需要等待 init 完成才可以发起调用」，
+  // 所以这句话的含义是「云能力还没初始化好」，而不是「你没开通云开发」。
+  // 按字面理解会跑去查云环境配置，方向完全错。
+  if (/cloud api isn't enabled/i.test(message)) {
+    return "云托管尚未初始化完成，请稍后重试（若持续失败，请确认基础库版本 ≥ 2.23.0 且云环境 ID 正确）";
+  }
   return "无法连接服务器，请检查网络或 API 地址";
 }
 
