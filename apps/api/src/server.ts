@@ -1,11 +1,5 @@
 import { randomUUID } from "node:crypto";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, {
@@ -35,6 +29,10 @@ import {
   seedDemoData,
   type AppDatabase
 } from "./db.js";
+import {
+  createImageStorage,
+  type ImageStorage
+} from "./storage.js";
 import {
   rankFuzzySearch,
   rankPossibleMatches,
@@ -88,6 +86,8 @@ export interface BuildServerOptions {
   adminAuth?: AdminAuthService;
   /** 是否要求访客必须先建立微信会话。缺省读 LOGIN_REQUIRED。 */
   loginRequired?: boolean;
+  /** 图片存储后端。缺省按环境变量在本地磁盘与对象存储之间选择。 */
+  imageStorage?: ImageStorage;
 }
 
 interface ItemInput {
@@ -741,6 +741,8 @@ export async function buildServer(
   const auth = options.auth ?? createAuthService(database);
   const adminAuth = options.adminAuth ?? createAdminAuthService();
   const loginRequired = options.loginRequired ?? readLoginRequired(process.env);
+  const imageStorage =
+    options.imageStorage ?? createImageStorage({ uploadsDir });
 
   // 门禁开启时默认不灌演示数据。
   //
@@ -837,7 +839,10 @@ export async function buildServer(
 
   app.get("/api/health", async () => ({
     ok: true,
-    now: new Date().toISOString()
+    now: new Date().toISOString(),
+    // 暴露用的是哪个图片存储后端，便于部署后一眼确认配置生效：
+    // 线上若显示 local，说明图片会写进容器磁盘并在重建后丢失。
+    storage: imageStorage.kind
   }));
 
   app.get("/api/ai/status", async () => ({
@@ -1258,14 +1263,16 @@ export async function buildServer(
       throw new ApiError(413, "图片压缩后仍需小于 1.5 MB");
     }
 
+    // 扩展名与 MIME 一起交给存储后端：写对象存储时 ContentType 必须正确，
+    // 否则浏览器/小程序可能当成二进制流下载而不是显示图片。
     const extension = mime === "jpeg" ? "jpg" : mime;
-    const filename = `${randomUUID()}.${extension}`;
-    mkdirSync(uploadsDir, { recursive: true });
-    writeFileSync(path.join(uploadsDir, filename), buffer);
+    const { url } = await imageStorage.save({
+      buffer,
+      extension,
+      contentType: `image/${mime}`
+    });
 
-    return {
-      url: `/uploads/${filename}`
-    };
+    return { url };
   });
 
   app.post("/api/items", async (request, reply) => {
