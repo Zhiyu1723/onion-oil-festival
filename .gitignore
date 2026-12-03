@@ -2,6 +2,10 @@ node_modules/
 dist/
 apps/api/data/
 apps/api/uploads/
+# 根目录下的 data/ 是「从仓库根启动 API」时会生成的另一个数据库。
+# 正式流程（npm run dev / npm run serve）以 apps/api 为工作目录，用的是
+# apps/api/data/，这里一并忽略，避免误提交或再次误用空库。
+data/
 .env
 # 真机调试用的本地 API 地址（由 `npm run miniapp:lan` 生成，含本机局域网 IP）
 apps/miniapp/miniprogram/config.local.ts
