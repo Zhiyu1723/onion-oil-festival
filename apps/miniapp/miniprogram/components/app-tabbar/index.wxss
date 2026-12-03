@@ -37,6 +37,29 @@
   margin-bottom: 2rpx;
 }
 
+/* 图标（寻/发/记）与标签：字体、字号、行高、对齐全部显式写死。
+   两个都不能依赖默认值：
+   - 字体：实测在自定义组件里「不设 font-family 就会继承正文」并不可靠，
+     图标仍会渲染成衬线体，和标签不是同一种字，看起来就是没对齐。
+     这里显式引用 --font-body，与标签同一种无衬线，度量才一致。
+   - 对齐：两个元素都写 text-align: center + width: 100%，
+     避免各自的盒宽不同导致水平方向错开（放大截图里图标明显偏左）。 */
+.app-tabbar__glyph {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 30rpx;
+  line-height: 1;
+  text-align: center;
+}
+
+.app-tabbar__item > text:last-child {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 20rpx;
+  line-height: 1;
+  text-align: center;
+}
+
 .app-tabbar__item.is-active {
   color: var(--accent-deep);
   background: var(--accent-soft);
@@ -44,13 +67,4 @@
 
 .app-tabbar__item--primary {
   color: var(--accent);
-}
-
-/* 图标单独写死行高，并省略宋体系字体族。
-   原来的 "Songti SC", STSong, SimSun 在安卓上都不存在，会落到 generic
-   `serif`——衬线的行高与基线度量和黑体差很多，同一行里的图标与文字
-   因此对不齐（安卓上尤其明显）。改用与正文一致的无衬线，度量才一致。 */
-.app-tabbar__glyph {
-  font-size: 30rpx;
-  line-height: 1;
 }

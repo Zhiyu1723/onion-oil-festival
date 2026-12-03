@@ -23,10 +23,14 @@ page {
      Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
      收拢成一个变量，是为了需要按平台调整时只改这一处，而不是散落 21 处。 */
   --font-display: "Songti SC", STSong, SimSun, serif;
+  /* 正文无衬线族。显式写成变量，是为了让需要「与正文一致」的元素
+     （如底部导航的图标）能明确引用，而不是依赖继承——自定义组件里的
+     继承结果不方便验证，而这里必须确定。 */
+  --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   min-height: 100%;
   color: var(--ink);
   background-color: var(--paper);
-  font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: var(--font-body);
   font-size: 28rpx;
   line-height: 1.6;
 }
