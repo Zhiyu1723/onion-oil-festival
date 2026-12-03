@@ -1,0 +1,528 @@
+/*
+ * 管理后台样式。
+ *
+ * 单独成文件，避免与面向访客的 styles.css 互相干扰——
+ * 管理页是运营工具，视觉上只用一套朴素、信息密度高的表格样式。
+ */
+
+.admin {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 32px 24px 96px;
+  color: #241a30;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.admin-login {
+  max-width: 460px;
+  margin: 10vh auto;
+  padding: 32px;
+  border: 1px solid #ddd6e8;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(36, 26, 48, 0.08);
+}
+
+.admin-login__title {
+  margin: 0 0 8px;
+  font-size: 26px;
+}
+
+.admin-login__hint {
+  margin: 0 0 24px;
+  color: #6b6280;
+  font-size: 14px;
+}
+
+.admin-login__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.admin-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid #e6e0f0;
+}
+
+.admin-header__eyebrow {
+  margin: 0;
+  color: #7c5cd6;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.admin-header__title {
+  margin: 4px 0 0;
+  font-size: 28px;
+}
+
+.admin-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ---------- 按钮与表单控件 ---------- */
+
+.admin-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid #cfc6de;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #3b2d52;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.admin-button:hover:not(:disabled) {
+  border-color: #9b86c9;
+  background: #f6f2fd;
+}
+
+.admin-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.admin-button--primary {
+  border-color: #6b3fd4;
+  background: #6b3fd4;
+  color: #ffffff;
+}
+
+.admin-button--primary:hover:not(:disabled) {
+  border-color: #5a32b8;
+  background: #5a32b8;
+}
+
+.admin-button--danger {
+  border-color: #e2bcbc;
+  color: #b3261e;
+}
+
+.admin-button--danger:hover:not(:disabled) {
+  border-color: #b3261e;
+  background: #fdf3f2;
+}
+
+.admin-button--sm {
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.admin-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #cfc6de;
+  border-radius: 8px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+
+.admin-input:focus {
+  border-color: #6b3fd4;
+  outline: 2px solid rgba(107, 63, 212, 0.18);
+}
+
+.admin-textarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.admin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-field__label {
+  color: #5c5273;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.admin-grid-2 {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* ---------- 提示条 ---------- */
+
+.admin-alert {
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border: 1px solid #d8cff0;
+  border-radius: 8px;
+  background: #f8f5ff;
+  font-size: 14px;
+}
+
+.admin-alert--error {
+  border-color: #f0c8c4;
+  background: #fdf3f2;
+  color: #8c1d18;
+}
+
+.admin-alert--ok {
+  border-color: #bfe3c8;
+  background: #f2fbf5;
+  color: #1c5c30;
+}
+
+.admin-alert--warn {
+  border-color: #f0dcae;
+  background: #fffbf0;
+  color: #6d4c11;
+}
+
+.admin-alert code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.07);
+  font-size: 13px;
+}
+
+.admin-muted {
+  color: #857c99;
+  font-size: 14px;
+}
+
+/* ---------- 统计卡片 ---------- */
+
+.admin-stats {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.admin-stat {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px;
+  border: 1px solid #e6e0f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.admin-stat--warn {
+  border-color: #e8b4ae;
+  background: #fdf6f5;
+}
+
+.admin-stat__value {
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-stat__label {
+  color: #6b6280;
+  font-size: 13px;
+}
+
+/* ---------- 标签页 ---------- */
+
+.admin-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 16px;
+  border-bottom: 1px solid #e6e0f0;
+}
+
+.admin-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #6b6280;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.admin-tab.is-active {
+  border-bottom-color: #6b3fd4;
+  color: #3b2d52;
+}
+
+.admin-tab__count {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #eee8f8;
+  font-size: 12px;
+}
+
+.admin-tab__badge {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fdecea;
+  color: #b3261e;
+  font-size: 12px;
+}
+
+/* ---------- 筛选 ---------- */
+
+.admin-filters {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+  grid-template-columns: minmax(200px, 2fr) 1fr 1fr auto;
+  align-items: center;
+}
+
+.admin-panel {
+  min-width: 0;
+}
+
+/* ---------- 表格 ---------- */
+
+.admin-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #e6e0f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.admin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.admin-table th,
+.admin-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #f0ecf7;
+  text-align: left;
+  vertical-align: top;
+}
+
+.admin-table th {
+  position: sticky;
+  top: 0;
+  background: #faf8fe;
+  color: #5c5273;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.admin-table tbody tr:hover {
+  background: #fbf9ff;
+}
+
+.admin-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.admin-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #5a32b8;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.admin-sublabel {
+  color: #857c99;
+  font-size: 12px;
+}
+
+.admin-nowrap {
+  white-space: nowrap;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+
+.admin-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eee8f8;
+  color: #4b3a70;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.admin-badge--open {
+  background: #e8f1fd;
+  color: #1a4d8f;
+}
+
+.admin-badge--contacted {
+  background: #fdf3e0;
+  color: #8a5a12;
+}
+
+.admin-badge--closed {
+  background: #eeeef1;
+  color: #5f5f6b;
+}
+
+.admin-badge--pending {
+  background: #fdecea;
+  color: #b3261e;
+}
+
+/* ---------- 认领列表 ---------- */
+
+.admin-claims {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-claim {
+  padding: 16px;
+  border: 1px solid #e6e0f0;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.admin-claim__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.admin-claim__desc {
+  margin: 0 0 10px;
+  white-space: pre-wrap;
+}
+
+.admin-claim__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 10px;
+  color: #6b6280;
+  font-size: 13px;
+}
+
+/* ---------- 编辑弹窗 ---------- */
+
+.admin-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 40px 16px;
+  overflow-y: auto;
+  background: rgba(28, 20, 40, 0.55);
+}
+
+.admin-dialog {
+  width: 100%;
+  max-width: 720px;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 24px 64px rgba(20, 12, 34, 0.35);
+}
+
+.admin-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 24px;
+  border-bottom: 1px solid #e6e0f0;
+}
+
+.admin-dialog__head h2 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.admin-dialog__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+}
+
+.admin-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.admin-dialog__claims {
+  padding: 0 24px 24px;
+}
+
+.admin-dialog__claims h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.admin-dialog__claims ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-dialog__claims li {
+  padding: 12px;
+  border: 1px solid #eee8f8;
+  border-radius: 8px;
+  background: #fbf9ff;
+}
+
+.admin-dialog__claims p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 720px) {
+  .admin-filters,
+  .admin-grid-2 {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-header {
+    align-items: flex-start;
+  }
+}

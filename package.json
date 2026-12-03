@@ -12,6 +12,7 @@
     "dev:lan": "concurrently -k -n api,lan -c green,magenta \"npm run dev -w @guixun/api\" \"node scripts/miniapp-lan.mjs --check\"",
     "miniapp:lan": "node scripts/miniapp-lan.mjs",
     "miniapp:lan:clear": "node scripts/miniapp-lan.mjs --clear",
+    "admin:token": "node scripts/admin-token.mjs",
     "test": "npm run test -w @guixun/api && npm run validate:miniapp",
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
     "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
