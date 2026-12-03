@@ -14,6 +14,7 @@ import {
   getOrCreateAnonymousId,
   renewSession
 } from "./session";
+import { describeRequestFailure } from "./request-failure";
 
 interface ApiErrorBody {
   error?: {
@@ -84,15 +85,11 @@ export function checkApiHealth(): Promise<ApiHealth> {
         });
       },
       fail(error) {
-        const message = String(error?.errMsg ?? "");
+        // 与其它请求共用同一套翻译，避免同一个原因在两处给出不同说法。
         resolve({
           url,
           ok: false,
-          detail: /domain/i.test(message)
-            ? "域名未通过校验（预览/体验版可能要求 HTTPS 且域名已在后台配置）"
-            : /timeout/i.test(message)
-              ? "请求超时，手机可能不在同一网络"
-              : "无法连接，请确认服务已启动且手机与电脑同一网络"
+          detail: describeRequestFailure(error?.errMsg)
         });
       }
     });
@@ -134,13 +131,7 @@ function sendRequest<T>(
         });
       },
       fail(error) {
-        reject(
-          new ApiError(
-            error.errMsg.includes("timeout")
-              ? "服务器响应超时，请稍后再试"
-              : "无法连接服务器，请检查网络或 API 地址"
-          )
-        );
+        reject(new ApiError(describeRequestFailure(error?.errMsg)));
       }
     });
   });

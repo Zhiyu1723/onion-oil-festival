@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from "../config";
+import { describeRequestFailure } from "./request-failure";
 
 const TOKEN_KEY = "guixun-session-token";
 const EXPIRES_KEY = "guixun-session-expires";
@@ -120,8 +121,8 @@ async function performLogin(): Promise<string> {
         timeout: 15000,
         header: { "content-type": "application/json" },
         success: resolve,
-        fail() {
-          reject(new SessionError("无法连接服务器，请检查网络或 API 地址"));
+        fail(error) {
+          reject(new SessionError(describeRequestFailure(error?.errMsg)));
         }
       });
     });
