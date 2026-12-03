@@ -97,6 +97,21 @@ MYSQL_PASSWORD=<数据库密码>
 MYSQL_DATABASE=lost_and_found
 ```
 
+> **不要配 `HOST`。** 这是本项目实际踩过的坑：容器里若把 `HOST` 设成
+> `127.0.0.1`（或 `localhost`），服务只绑回环，**平台的路由与健康检查都连不上
+> 它** —— 进程活着、日志照常打印「Server listening」，但所有请求都
+> connection refused，且控制台会因健康检查失败而认为部署失败。
+> 腾讯云 CloudBase Run 的部署排查文档把这条单列为结论：
+> 「Bind address `127.0.0.1` inside the container makes the platform probe fail
+> even when local `curl` inside the namespace would work.」
+>
+> 代码已经做了防护：检测到 `CBR_ENV_ID`（平台注入）时会**忽略回环地址**改用
+> `0.0.0.0`，并在启动日志里明确写出「已忽略 HOST=…」。所以配错了也不会出事，
+> 但别故意去配它。
+>
+> 反过来，本地开发用 `HOST=127.0.0.1` 是**正常且被保留**的（只想自己访问），
+> 代码只在托管环境改写它。
+
 另外两个**可选**：
 
 ```dotenv
