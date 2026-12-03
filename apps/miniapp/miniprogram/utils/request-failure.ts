@@ -30,3 +30,32 @@ export function describeRequestFailure(errMsg: unknown): string {
   }
   return "无法连接服务器，请检查网络或 API 地址";
 }
+
+/**
+ * 解释 `wx.chooseMedia` 的失败原因。
+ *
+ * 返回 `null` 表示「用户取消」——这是正常操作，不该弹错误提示。
+ * 返回字符串表示要展示给用户的说明。
+ *
+ * 区分这几种情况很关键，因为处理方式完全不同：
+ *   - `fail api scope`：**不是权限问题**，也不是用户拒绝。是微信后台的
+ *     《用户隐私保护指引》没有声明该接口要采集的信息类型（照片/视频），
+ *     微信于是直接拒绝调用，授权弹窗根本不会出现。要去后台补声明。
+ *     真机上实测踩过：原来把它报成「请检查相册权限」，
+ *     结果一直去查手机权限设置，而权限完全正常。
+ *   - `auth deny` 之类：才是真的系统权限被拒。
+ */
+export function describeChooseMediaFailure(errMsg: unknown): string | null {
+  const message = String(errMsg ?? "");
+
+  if (/cancel/i.test(message)) {
+    return null;
+  }
+  if (/api scope/i.test(message)) {
+    return "微信后台的《用户隐私保护指引》尚未声明「照片/视频信息」，选图接口被拒绝";
+  }
+  if (/auth|permission|deny/i.test(message)) {
+    return "没有取得图片，请检查相册或相机权限";
+  }
+  return `无法读取图片：${message || "未知原因"}`;
+}

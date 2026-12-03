@@ -2,6 +2,7 @@ import {
   resolveImageMime,
   type ImageMime
 } from "./image-format";
+import { describeChooseMediaFailure } from "./request-failure";
 
 export type ImageSource = "album" | "camera";
 
@@ -16,11 +17,13 @@ function chooseImages(count: number, source: ImageSource): Promise<string[]> {
         resolve(result.tempFiles.map((file) => file.tempFilePath));
       },
       fail(error) {
-        if (error.errMsg.includes("cancel")) {
+        const message = describeChooseMediaFailure(error?.errMsg);
+        // null 表示用户主动取消，属于正常操作，resolve 空数组即可。
+        if (message === null) {
           resolve([]);
           return;
         }
-        reject(new Error("没有取得图片，请检查相册或相机权限"));
+        reject(new Error(message));
       }
     });
   });
