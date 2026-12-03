@@ -94,10 +94,33 @@ export function pickImages(
   return chooseImages(count, source);
 }
 
-export async function prepareImageDataUrl(path: string): Promise<string> {
+/** 压缩并读出 base64 与真实格式，两条上传路径共用。 */
+async function compressAndRead(
+  path: string
+): Promise<{ compressedPath: string; base64: string; mime: ImageMime | null }> {
   const compressedPath = await compressImage(path);
   const base64 = await readAsBase64(compressedPath);
   const mime = await detectMimeType(compressedPath, base64);
+  return { compressedPath, base64, mime };
+}
+
+/**
+ * 压缩一张本地图片，返回压缩后的临时路径与真实格式。
+ *
+ * 云托管模式下图片由小程序直传对象存储、不经过后端，格式校验与体积限制
+ * 只能在客户端做。返回压缩后的路径是为了让上传用的就是被校验过的那份文件，
+ * 避免「校验了一张、上传了另一张」。
+ */
+export async function prepareImageFile(path: string): Promise<{
+  filePath: string;
+  mime: ImageMime | null;
+}> {
+  const { compressedPath, mime } = await compressAndRead(path);
+  return { filePath: compressedPath, mime };
+}
+
+export async function prepareImageDataUrl(path: string): Promise<string> {
+  const { base64, mime } = await compressAndRead(path);
 
   if (!mime) {
     // 不猜格式：把它当 JPEG 上传只会得到一张打不开的图片，且全程无报错。

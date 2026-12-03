@@ -1,3 +1,4 @@
+import { getCloudEnvId, useCloudContainer } from "./config";
 import { addPendingResolver, registerPrivacyListener } from "./utils/privacy";
 import { ensureSession, getOrCreateAnonymousId } from "./utils/session";
 
@@ -41,6 +42,24 @@ App({
       frontColor: "#000000",
       backgroundColor: "#f6f1fa"
     });
+
+    // 云托管模式下必须先 init，否则 wx.cloud.callContainer 和
+    // wx.cloud.uploadFile 都会失败。放在最前面：后面的会话建立和页面请求
+    // 都依赖它。
+    //
+    // 用 traceUser 让调用在控制台可追溯；局域网模式下没有云环境，跳过。
+    if (useCloudContainer()) {
+      try {
+        wx.cloud.init({
+          env: getCloudEnvId(),
+          traceUser: true
+        });
+      } catch (error) {
+        // init 失败不在这里抛：各请求会给出更具体的报错，
+        // 这里只记录，避免启动阶段白屏。
+        console.error("云托管初始化失败", error);
+      }
+    }
 
     // 隐私授权监听只在这里注册一次。
     //

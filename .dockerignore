@@ -1,0 +1,48 @@
+# Docker 构建上下文排除清单。
+#
+# 云托管从仓库根构建，会把整个仓库当上下文发给构建机。这些内容要么体积大、
+# 要么含本机私密信息，都必须排除：
+#
+#   - node_modules / dist：构建机自己装、自己编，传过去只是浪费时间和流量；
+#   - .devtools：本机 MariaDB（含本机数据），体积可达几百 MB；
+#   - .env：含数据库密码、管理口令，**绝不能进镜像**；
+#   - apps/miniapp：小程序不参与容器构建；
+#   - apps/api/uploads：本机调试时用户上传的图片。
+
+# 依赖与构建产物
+node_modules
+**/node_modules
+dist
+**/dist
+
+# 本机开发工具与数据
+.devtools
+apps/api/data
+data
+apps/api/uploads
+
+# 密钥与本地配置
+.env
+.env.*
+!.env.example
+apps/miniapp/miniprogram/config.local.ts
+
+# 不参与容器构建的应用
+apps/web
+apps/miniapp
+frontend-qa
+evidence
+
+# 版本控制与编辑器
+.git
+.gitignore
+.github
+.vscode
+.idea
+
+# 文档与杂项（放最后，明确不必要）
+*.md
+*.log
+preview-qr.*
+wechat-runtime.png
+.tmp-*

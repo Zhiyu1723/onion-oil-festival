@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "../config";
+import { getApiBaseUrl, useCloudContainer } from "../config";
 import { describeRequestFailure } from "./request-failure";
 
 const TOKEN_KEY = "guixun-session-token";
@@ -157,8 +157,15 @@ async function performLogin(): Promise<string> {
 /**
  * 确保存在可用会话，返回会话令牌。
  * 并发调用共用同一个登录过程。
+ *
+ * 云托管模式下返回空字符串：身份由云托管在请求头里注入 `X-WX-OPENID`，
+ * 服务端直接就能拿到 openid，不需要 `wx.login` 换 code，也就不需要令牌。
+ * 服务端对空令牌是接受的（见 apps/api/src/server.ts 的身份解析）。
  */
 export function ensureSession(): Promise<string> {
+  if (useCloudContainer()) {
+    return Promise.resolve("");
+  }
   if (hasValidToken()) {
     return Promise.resolve(readSessionToken());
   }
@@ -170,6 +177,10 @@ export function ensureSession(): Promise<string> {
 
 /** 强制重新登录，用于服务端返回会话过期时。 */
 export function renewSession(): Promise<string> {
+  if (useCloudContainer()) {
+    // 云托管模式没有可续的令牌，身份由请求头决定，重试一次即可。
+    return Promise.resolve("");
+  }
   clearSession();
   pendingLogin = null;
   return ensureSession();

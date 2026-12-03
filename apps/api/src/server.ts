@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -230,20 +230,63 @@ function parseCategory(value: unknown): string {
 }
 
 /**
- * 校验图片地址，并返回磁盘上的文件名。
- * 只接受 `/uploads/<uuid>.<ext>` 形式，且文件必须真实存在，
- * 因此上传目录之外的路径无法被引用。
+ * 云托管对象存储的文件 ID，形如：
+ *
+ *   cloud://<环境ID>.<存储桶ID>/<路径>
+ *
+ * 例：`cloud://prod-1a2b3c.6537-prod-1a2b3c-1300000000/items/2026-12-03/a1b2.jpg`
+ */
+const CLOUD_FILE_ID_PATTERN =
+  /^cloud:\/\/([a-z0-9][a-z0-9-]*)\.([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9][A-Za-z0-9._/-]*\.(?:jpg|jpeg|png|webp))$/i;
+
+/** 本地磁盘上的图片路径，局域网调试模式下的形式。 */
+const LOCAL_UPLOAD_PATTERN = /^\/uploads\/([a-f0-9-]+\.(?:jpg|png|webp))$/;
+
+/**
+ * 校验图片地址，通过时原样返回（地址就是要存进库里的值）。
+ *
+ * 接受两种形式，分别对应两条上传路径：
+ *
+ * 1. `cloud://...` —— 小程序直传对象存储得到的文件 ID（云托管模式）。
+ *    只校验形状与**环境 ID 前缀**：前缀不对说明这个文件不属于本环境，
+ *    存进去之后小程序也读不出来。文件是否真实存在无从查证（要调对象存储
+ *    接口），所以这里不做存在性校验。
+ * 2. `/uploads/<uuid>.<ext>` —— 局域网调试模式下后端存到本地磁盘的路径。
+ *    文件必须真实存在，因此上传目录之外的路径无法被引用。
  */
 function validateImageUrl(rawUrl: unknown, uploadsDir: string): string {
   if (typeof rawUrl !== "string") {
     throw new ApiError(400, "图片地址格式不正确");
   }
 
-  const match = rawUrl.match(/^\/uploads\/([a-f0-9-]+\.(?:jpg|png|webp))$/);
-  if (!match?.[1] || !existsSync(path.join(uploadsDir, match[1]))) {
-    throw new ApiError(400, "图片地址无效，请重新上传");
+  const cloudMatch = rawUrl.match(CLOUD_FILE_ID_PATTERN);
+  if (cloudMatch) {
+    const environmentId = cloudMatch[1];
+    const expected = readCloudEnvironmentId();
+    if (expected && environmentId !== expected) {
+      throw new ApiError(400, "图片地址无效，请重新上传");
+    }
+    return rawUrl;
   }
-  return match[1];
+
+  const localMatch = rawUrl.match(LOCAL_UPLOAD_PATTERN);
+  if (localMatch?.[1] && existsSync(path.join(uploadsDir, localMatch[1]))) {
+    return rawUrl;
+  }
+
+  throw new ApiError(400, "图片地址无效，请重新上传");
+}
+
+/**
+ * 当前云托管环境 ID。
+ *
+ * 云托管会注入 `CBR_ENV_ID`（见官方「容器内变量信息」文档），所以不需要再手工
+ * 配置一份；没有这个变量说明不在云托管里跑（局域网调试），此时返回 null，
+ * 图片校验就跳过环境前缀比对。
+ */
+function readCloudEnvironmentId(): string | null {
+  const value = process.env.CBR_ENV_ID?.trim();
+  return value ? value : null;
 }
 
 /** 解析并校验图片地址列表，最多 3 张。 */
@@ -252,8 +295,35 @@ function parseImageUrls(value: unknown, uploadsDir: string): string[] {
   if (requested.length > 3) {
     throw new ApiError(400, "最多上传 3 张图片");
   }
-  requested.forEach((rawUrl) => validateImageUrl(rawUrl, uploadsDir));
-  return requested as string[];
+  return requested.map((rawUrl) => validateImageUrl(rawUrl, uploadsDir));
+}
+
+/**
+ * 清理不再被引用的图片文件。
+ *
+ * 只处理本地磁盘上的图片（局域网调试模式）。云托管对象存储上的文件**不在这里
+ * 删除**：删对象存储文件要走 COS SDK 或开放接口服务，属于另一条链路；而且对象
+ * 存储里留下孤儿文件只是占用少量空间，不会让用户看到坏图，因此优先保证不影响
+ * 编辑/删除本身。真正要清理时在控制台按前缀批量删即可。
+ *
+ * 调用方需自行确认这些图片已经没有任何条目引用。
+ */
+function removeUnreferencedLocalImages(
+  images: Array<{ url: string }>,
+  uploadsDir: string
+): void {
+  for (const image of images) {
+    const fileName = image.url.replace(/^\/uploads\//, "");
+    // 不是本地图片（云文件 ID、外链）时跳过：否则会去删一个同名的本地文件。
+    if (fileName === image.url) {
+      continue;
+    }
+    try {
+      rmSync(path.join(uploadsDir, fileName), { force: true });
+    } catch {
+      // 清理失败不影响编辑/删除结果，最多留下一个孤儿文件。
+    }
+  }
 }
 
 interface OwnedItemRow {
@@ -288,12 +358,45 @@ async function requireOwnedItem(
 }
 
 /**
+ * 读取调用方来自微信生态的 openid；不是来自微信生态时返回 null。
+ *
+ * 微信云托管会在 `wx.cloud.callContainer` 的请求上注入这些头：
+ *
+ * - `X-WX-SOURCE` —— 调用来源。官方文档明确说明：
+ *   **「请求处理时如需保证调用来源是微信生态端，请判断 X-WX-SOURCE 头部是否存在」**，
+ *   所以「这个头存在」就是官方的可信校验方式，不需要再比对具体取值。
+ *   必须做这个校验：光看 `X-WX-OPENID` 的话，任何能直接访问服务的请求
+ *   都能自己伪造一个 openid 冒充别人。
+ * - `X-WX-FROM-OPENID` —— 资源复用场景下（环境共享给别的小程序）的用户
+ *   OpenID。此时 `X-WX-OPENID` **不存在**，所以要先看这个。
+ * - `X-WX-OPENID` —— 本环境所属小程序的用户 OpenID。
+ *
+ * 头名大小写不敏感，Node 会把它们统一转成小写，因此这里用小写键读取。
+ */
+function readWechatOpenId(request: FastifyRequest): string | null {
+  const source = request.headers["x-wx-source"];
+  if (typeof source !== "string" || !source.trim()) {
+    return null;
+  }
+
+  for (const name of ["x-wx-from-openid", "x-wx-openid"]) {
+    const value = request.headers[name];
+    const openid = Array.isArray(value) ? value[0] : value;
+    if (typeof openid === "string" && openid.trim()) {
+      return openid.trim();
+    }
+  }
+  return null;
+}
+
+/**
  * 从请求中解析当前用户身份，优先级：
  *
  * 1. `Authorization: Bearer <token>` —— 由 `POST /api/auth/login` 签发的会话
- * 2. `x-user-id` —— 小程序未接入登录前的临时设备身份，保留向后兼容
+ * 2. 微信云托管的 `X-WX-OPENID` —— 云托管直接注入 openid，不需要换 code
+ * 3. `x-user-id` —— 小程序未接入登录前的临时设备身份，保留向后兼容
  *
- * 两种方式解析出的都是同一个用户 ID，数据库结构不变。
+ * 三种方式解析出的都是同一个用户 ID，数据库结构不变。
  */
 function resolveUserId(
   request: FastifyRequest,
@@ -323,35 +426,59 @@ async function resolveUserId(
     return userId;
   }
 
-  const header = request.headers["x-user-id"];
-  const userId = Array.isArray(header) ? header[0] : header;
+  // 云托管注入的 openid：直接用，不经过 code2Session，也就不需要 AppSecret。
+  const openid = readWechatOpenId(request);
+  if (openid) {
+    return await auth.identify(openid, readAnonymousId(request));
+  }
 
+  const userId = readAnonymousId(request);
   if (!userId) {
     if (required) {
       throw new ApiError(401, "请先建立临时身份", "UNAUTHORIZED");
     }
     return null;
   }
-
-  if (!isValidLegacyUserId(userId)) {
-    throw new ApiError(401, "临时身份格式无效", "UNAUTHORIZED");
-  }
   return userId;
 }
 
 /**
- * 访客是否持有**真实会话**，用于门禁判定。
+ * 读取设备临时身份（`x-user-id`）。
  *
- * 只认 `Authorization: Bearer <token>`，**不认 `x-user-id`**。
+ * 客户端可以随便填这个头，所以它**只用于归属数据与兼容旧数据，绝不用于鉴权**
+ * （见 `hasVisitorSession`）。格式不合法时按「没有」处理，而不是报错：
+ * 它只是兜底身份，不该因为这个头写错就把请求打回去。
+ */
+function readAnonymousId(request: FastifyRequest): string | null {
+  const header = request.headers["x-user-id"];
+  const value = Array.isArray(header) ? header[0] : header;
+  if (!value || !isValidLegacyUserId(value)) {
+    return null;
+  }
+  return value;
+}
+
+/**
+ * 访客是否已通过**可信身份**认证，用于门禁判定。
  *
- * 这一点很关键：`x-user-id` 是接入登录前的临时设备身份，
- * 客户端可以随便填。如果用它判门禁，任何人伪造一个头部
- * 就能读到全库数据，门禁完全等于没有。
+ * 认两种身份：
+ *
+ * - `Authorization: Bearer <token>` —— 服务端签发的会话；
+ * - 微信云托管的 openid 头 —— 云托管注入，调用方无法伪造（见 `readWechatOpenId`）。
+ *
+ * **不认 `x-user-id`**。这一点很关键：它是接入登录前的临时设备身份，
+ * 客户端可以随便填。如果用它判门禁，任何人伪造一个头部就能读到全库数据，
+ * 门禁完全等于没有。
  */
 async function hasVisitorSession(
   request: FastifyRequest,
   auth: AuthService
 ): Promise<boolean> {
+  const openid = readWechatOpenId(request);
+  if (openid) {
+    return true;
+  }
+
   const authorization = request.headers.authorization;
   if (typeof authorization !== "string" || !authorization.startsWith("Bearer ")) {
     return false;
@@ -363,8 +490,8 @@ async function hasVisitorSession(
 /**
  * 解析用于**归属**当前请求的用户 ID（不用于鉴权）。
  *
- * 有会话用会话身份；没有会话时回落到临时设备身份，
- * 仅供未启用门禁的本地调试与兼容旧数据使用。
+ * 有会话用会话身份；其次用云托管注入的 openid；
+ * 都没有时回落到临时设备身份，仅供未启用门禁的本地调试与兼容旧数据使用。
  */
 async function readVisitorUserId(
   request: FastifyRequest,
@@ -379,12 +506,12 @@ async function readVisitorUserId(
     return await auth.resolveToken(token);
   }
 
-  const header = request.headers["x-user-id"];
-  const userId = Array.isArray(header) ? header[0] : header;
-  if (!userId || !isValidLegacyUserId(userId)) {
-    return null;
+  const openid = readWechatOpenId(request);
+  if (openid) {
+    return await auth.identify(openid, readAnonymousId(request));
   }
-  return userId;
+
+  return readAnonymousId(request);
 }
 
 function asBoolean(value: unknown): boolean {
@@ -1454,12 +1581,7 @@ export async function buildServer(
       if (stillReferenced) {
         continue;
       }
-      try {
-        const fileName = image.url.replace(/^\/uploads\//, "");
-        rmSync(path.join(uploadsDir, fileName), { force: true });
-      } catch {
-        // 清理失败不影响编辑结果，最多留下一个孤儿文件。
-      }
+      removeUnreferencedLocalImages([image], uploadsDir);
     }
 
     return await itemDetail(database, id, userId);
@@ -1485,12 +1607,7 @@ export async function buildServer(
       if (stillReferenced) {
         continue;
       }
-      try {
-        const fileName = image.url.replace(/^\/uploads\//, "");
-        rmSync(path.join(uploadsDir, fileName), { force: true });
-      } catch {
-        // 忽略清理失败。
-      }
+      removeUnreferencedLocalImages([image], uploadsDir);
     }
 
     return { ok: true };
@@ -1845,12 +1962,7 @@ export async function buildServer(
       if (stillReferenced) {
         continue;
       }
-      try {
-        const fileName = image.url.replace(/^\/uploads\//, "");
-        rmSync(path.join(uploadsDir, fileName), { force: true });
-      } catch {
-        // 忽略清理失败。
-      }
+      removeUnreferencedLocalImages([image], uploadsDir);
     }
 
     return { ok: true };
@@ -1949,3 +2061,4 @@ export async function buildServer(
   attachStaticRoutes(app, uploadsDir, webDistDir);
   return app;
 }
+

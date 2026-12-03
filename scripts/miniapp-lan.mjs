@@ -110,6 +110,14 @@ function detectLanAddresses() {
   return candidates.sort((left, right) => right.score - left.score);
 }
 
+/**
+ * 写回 config.local.ts。
+ *
+ * 必须**保留已有的 cloudEnvId**：这个文件同时承载两种模式的配置，而本脚本
+ * 只负责局域网地址那一半。若整份重写，用户填好的云托管环境 ID 会被悄悄抹掉，
+ * 表现是小程序突然改回用域名访问、并在正式版上报「不在以下 request 合法域名
+ * 列表中」——查起来会以为是域名配置问题。
+ */
 function writeLocalConfig(apiBaseUrl) {
   const body = apiBaseUrl
     ? `export const localApiBaseUrl = "${apiBaseUrl}";\n`
@@ -121,9 +129,22 @@ function writeLocalConfig(apiBaseUrl) {
       `// 真机调试：手机与电脑需要连接同一个局域网（同一 WiFi）。\n` +
       `// 发布上线前请运行 \`npm run miniapp:lan:clear\` 清空此地址，\n` +
       `// 并用 \`npm run validate:miniapp:release\` 确认没有本机地址残留。\n` +
+      `//\n` +
+      `// cloudEnvId 留空表示走局域网 HTTP；填上云托管环境 ID 就走 wx.cloud.callContainer。\n` +
+      `export const cloudEnvId = ${JSON.stringify(readCloudEnvId())};\n` +
       body,
     "utf8"
   );
+}
+
+/** 读取当前文件里的 cloudEnvId，用于原样保留。 */
+function readCloudEnvId() {
+  try {
+    const content = readFileSync(targetFile, "utf8");
+    return /cloudEnvId\s*=\s*"([^"]*)"/.exec(content)?.[1] ?? "";
+  } catch {
+    return "";
+  }
 }
 
 function readCurrentConfig() {

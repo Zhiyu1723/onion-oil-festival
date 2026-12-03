@@ -31,6 +31,14 @@ export interface AuthService {
    * `anonymousId` 是设备上已有的临时身份，用于把历史数据迁移到新身份。
    */
   login(code: string, anonymousId: string | null): Promise<LoginIdentity>;
+  /**
+   * 用已知的 openid 直接建立身份。
+   *
+   * 云托管模式下 openid 由云托管注入到请求头（`X-WX-OPENID`），服务端不需要
+   * 再拿 code 去 `code2Session` 换，所以这条路既省一次网络往返，也不再需要
+   * AppSecret。`anonymousId` 的用途与 `login` 相同。
+   */
+  identify(openid: string, anonymousId: string | null): Promise<string>;
   /** 用会话令牌解析出用户 ID；令牌无效或过期时返回 null。 */
   resolveToken(token: string): Promise<string | null>;
   /** 清理过期会话，返回删除条数。 */
@@ -192,6 +200,17 @@ export function createAuthService(
   return {
     wechatEnabled,
     appIdSuffix,
+
+    async identify(openid, anonymousId) {
+      if (!openid) {
+        throw new Error("没有可用的 openid");
+      }
+      const userId = await upsertUser(openid);
+      if (anonymousId) {
+        await migrateAnonymousData(userId, anonymousId);
+      }
+      return userId;
+    },
 
     async login(code, anonymousId) {
       if (wechatEnabled) {

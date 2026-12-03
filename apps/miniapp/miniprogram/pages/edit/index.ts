@@ -1,16 +1,12 @@
 import { resolveAssetUrl } from "../../config";
 import type { ItemType } from "../../types";
-import { getItem, updateItem, uploadImage } from "../../utils/api";
+import { getItem, updateItem, uploadPickedImage } from "../../utils/api";
 import {
   CATEGORIES,
   dateValueOf,
   timeValueOf
 } from "../../utils/catalog";
-import {
-  pickImages,
-  prepareImageDataUrl,
-  type ImageSource
-} from "../../utils/image";
+import { pickImages, type ImageSource } from "../../utils/image";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "保存没有完成，请稍后再试";
@@ -138,9 +134,8 @@ Page({
       wx.showLoading({ title: "正在上传…" });
       const added: string[] = [];
       for (const path of paths) {
-        const dataUrl = await prepareImageDataUrl(path);
-        const uploaded = await uploadImage(dataUrl);
-        added.push(uploaded.url);
+        const url = await uploadPickedImage(path);
+        added.push(url);
       }
       wx.hideLoading();
 

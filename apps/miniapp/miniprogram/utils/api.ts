@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from "../config";
+import { getApiBaseUrl, getCloudEnvId, useCloudContainer } from "../config";
 import type {
   CreateItemInput,
   ItemDetail,
@@ -15,6 +15,7 @@ import {
   renewSession
 } from "./session";
 import { describeRequestFailure } from "./request-failure";
+import { prepareImageDataUrl, prepareImageFile } from "./image";
 
 interface ApiErrorBody {
   error?: {
@@ -22,6 +23,14 @@ interface ApiErrorBody {
     message?: string;
   };
 }
+
+/**
+ * 云托管服务名，与在控制台创建服务时填的名称一致。
+ *
+ * `wx.cloud.callContainer` 靠这个头把请求路由到正确的服务，填错会返回
+ * 「服务不存在」，而不是任何跟业务有关的报错，所以单独提出来放在显眼处。
+ */
+export const CLOUD_SERVICE_NAME = "guixun-api";
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "DELETE";
@@ -101,11 +110,60 @@ export function currentUserId(): string {
   return getOrCreateAnonymousId();
 }
 
+/**
+ * 走云托管调用服务。
+ *
+ * 与原 `wx.request` 相比的差别：
+ *
+ * - **不需要配置服务器域名**，也不需要 HTTPS 证书；
+ * - 云托管会自动在请求头里带上 `X-WX-OPENID`，服务端据此识别用户，
+ *   所以不必先 `wx.login`、也没有令牌要带；
+ * - 请求体上限 100 KiB、响应体上限 1000 KiB、超时最长 15 秒。
+ *   图片因此不走这条通道（见 `uploadPickedImage`，改由小程序直传对象存储）。
+ */
+function sendCloudRequest<T>(
+  path: string,
+  options: RequestOptions
+): Promise<{ statusCode: number; data: T & ApiErrorBody }> {
+  const header: Record<string, string> = {
+    // 服务名在云托管控制台创建服务时指定，与 apps/api 的部署名一致。
+    "X-WX-SERVICE": CLOUD_SERVICE_NAME
+  };
+  if (options.data !== undefined) {
+    header["content-type"] = "application/json";
+  }
+
+  return new Promise((resolve, reject) => {
+    // callContainer 没有泛型参数（返回的 data 是 any），所以这里显式标注
+    // 回调参数类型并在取出后断言，保持与 HTTP 分支一致的返回形状。
+    wx.cloud.callContainer({
+      config: { env: getCloudEnvId() },
+      path,
+      method: options.method ?? "GET",
+      data: options.data,
+      header,
+      success(response: ICloud.CallContainerResult) {
+        resolve({
+          statusCode: response.statusCode,
+          data: response.data as T & ApiErrorBody
+        });
+      },
+      fail(error: WechatMiniprogram.GeneralCallbackResult) {
+        reject(new ApiError(describeRequestFailure(error?.errMsg)));
+      }
+    });
+  });
+}
+
 function sendRequest<T>(
   path: string,
   options: RequestOptions,
   token: string
 ): Promise<{ statusCode: number; data: T & ApiErrorBody }> {
+  if (useCloudContainer()) {
+    return sendCloudRequest<T>(path, options);
+  }
+
   // 这里不需要（也无法）为无请求体的请求指定 content-type：wx.request 在
   // 缺省时会自动补上 `content-type: application/json` 并带 `content-length: 0`。
   // 服务端已针对这种「声明了 JSON 但内容为空」的请求做了容错，
@@ -198,6 +256,65 @@ export function uploadImage(dataUrl: string): Promise<{ url: string }> {
     method: "POST",
     data: { dataUrl }
   });
+}
+
+/**
+ * 把本地临时图片文件直传对象存储，返回可长期引用的图片地址。
+ *
+ * 为什么不让后端中转：`callContainer` 的请求体上限是 **100 KiB**，而一张
+ * 压缩后的照片转成 base64 通常有好几百 KiB，走 API 必然失败。云托管对象存储
+ * 支持小程序直传（`wx.cloud.uploadFile`），图片完全不经过 API 通道，
+ * 既绕开限制，也省掉一次中转。
+ *
+ * 返回的 `cloud://` 文件 ID 直接可以塞进 `<image src>`，不需要换临时链接。
+ */
+function uploadImageToCloud(filePath: string): Promise<string> {
+  // 路径不能以 `/` 开头；用日期分目录，便于在控制台按时间翻找。
+  const extension = /\.(jpg|jpeg|png|webp)$/i.exec(filePath)?.[1] ?? "jpg";
+  const cloudPath = `items/${new Date().toISOString().slice(0, 10)}/${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 10)}.${extension.toLowerCase()}`;
+
+  return new Promise((resolve, reject) => {
+    wx.cloud.uploadFile({
+      cloudPath,
+      filePath,
+      config: { env: getCloudEnvId() },
+      success(result) {
+        if (!result.fileID) {
+          reject(new ApiError("图片上传没有返回文件 ID"));
+          return;
+        }
+        resolve(result.fileID);
+      },
+      fail(error) {
+        reject(new ApiError(describeRequestFailure(error?.errMsg)));
+      }
+    });
+  });
+}
+
+/**
+ * 上传一张已挑选的图片，返回持久化后的图片地址。
+ *
+ * 两种模式分别对应两种存储：云托管直传对象存储，局域网调试仍走原来的
+ * 「读成 base64 → 发给后端存磁盘」。两个分支的返回值同为字符串地址，
+ * 页面不需要关心用的是哪条路。
+ */
+export async function uploadPickedImage(path: string): Promise<string> {
+  if (useCloudContainer()) {
+    const { filePath, mime } = await prepareImageFile(path);
+    // 直传不经过后端，格式校验只能在这里做：识别不出格式就不上传，
+    // 免得在对象存储里留下一张打不开的图。
+    if (!mime) {
+      throw new ApiError("无法识别这张图片的格式，请换一张 JPG、PNG 或 WebP 图片");
+    }
+    return await uploadImageToCloud(filePath);
+  }
+
+  const dataUrl = await prepareImageDataUrl(path);
+  const uploaded = await uploadImage(dataUrl);
+  return uploaded.url;
 }
 
 export function createItem(input: CreateItemInput): Promise<ItemDetail> {

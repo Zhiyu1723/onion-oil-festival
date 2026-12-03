@@ -389,8 +389,43 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
   });
 
   const database = wrap(pool);
-  await database.exec(SCHEMA);
+  await execSchemaWithRetry(database);
   return database;
+}
+
+/**
+ * 云托管 MySQL 是 Serverless 的：闲置一段时间会自动暂停，恢复期间**首个**
+ * 连接会被拒绝，报 `CynosDB serverless instance is resuming, please try
+ * connecting again.`。它只影响第一个连接，稍后重试即可成功。
+ *
+ * 这个错误出现在建表这一步（`exec` 是第一个真正访问数据库的操作），
+ * 所以在这里重试。不重试的话，容器启动会直接失败、服务起不来，
+ * 而错误信息看起来像是数据库连不上，很容易被当成配置写错。
+ */
+const SERVERLESS_RESUMING_HINTS = [
+  "is resuming",
+  "resuming, please try connecting again"
+];
+
+function isServerlessResuming(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return SERVERLESS_RESUMING_HINTS.some((hint) => message.includes(hint));
+}
+
+async function execSchemaWithRetry(database: AppDatabase): Promise<void> {
+  const maxAttempts = 5;
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await database.exec(SCHEMA);
+      return;
+    } catch (error) {
+      if (attempt >= maxAttempts || !isServerlessResuming(error)) {
+        throw error;
+      }
+      // 线性退避：数据库恢复通常在几秒内完成。
+      await new Promise((resolve) => setTimeout(resolve, 1_000 * attempt));
+    }
+  }
 }
 
 /**

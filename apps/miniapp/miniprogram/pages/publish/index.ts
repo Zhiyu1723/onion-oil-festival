@@ -1,15 +1,11 @@
 import type { ItemType } from "../../types";
-import { createItem, uploadImage } from "../../utils/api";
+import { createItem, uploadPickedImage } from "../../utils/api";
 import {
   CATEGORIES,
   currentTimeValue,
   todayDateValue
 } from "../../utils/catalog";
-import {
-  pickImages,
-  prepareImageDataUrl,
-  type ImageSource
-} from "../../utils/image";
+import { pickImages, type ImageSource } from "../../utils/image";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发布没有完成，请稍后再试";
@@ -152,9 +148,8 @@ Page({
         this.setData({
           progress: `正在上传图片 ${index + 1}/${this.data.images.length}`
         });
-        const dataUrl = await prepareImageDataUrl(this.data.images[index]);
-        const uploaded = await uploadImage(dataUrl);
-        imageUrls.push(uploaded.url);
+        const url = await uploadPickedImage(this.data.images[index]);
+        imageUrls.push(url);
       }
 
       this.setData({ progress: "正在发布公开信息…" });

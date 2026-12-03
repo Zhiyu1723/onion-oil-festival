@@ -469,6 +469,25 @@ const LAN_ALLOWED = new Set([
  */
 const CONFIG_SOURCE = path.join(sourceRoot, "config.ts");
 
+/** config.local.ts：两种模式（云托管 / 局域网）的配置都在这里。 */
+const LOCAL_CONFIG_SOURCE = path.join(sourceRoot, "config.local.ts");
+
+/**
+ * 当前是否走云托管模式。
+ *
+ * 判据是 `config.local.ts` 里 `cloudEnvId` 非空。云托管模式下小程序用
+ * `wx.cloud.callContainer` 访问服务：不需要域名、不需要 HTTPS 证书，
+ * 也不需要在后台配置服务器域名，因此「本机地址」「占位域名」都不再是问题。
+ */
+function usesCloudContainer() {
+  if (!existsSync(LOCAL_CONFIG_SOURCE)) {
+    return false;
+  }
+  const content = readFileSync(LOCAL_CONFIG_SOURCE, "utf8");
+  const match = /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(content);
+  return Boolean(match?.[1]?.trim());
+}
+
 for (const filePath of allFiles) {
   if (!/\.(?:ts|json|wxml|wxss|js)$/.test(filePath)) {
     continue;
@@ -480,8 +499,18 @@ for (const filePath of allFiles) {
   const content = readFileSync(filePath, "utf8");
 
   // 占位域名：体验版与正式版都无法使用，必须替换。
-  if (content.includes("replace-with-your-api.example.com")) {
-    warnReleaseOnly(filePath, "仍在使用占位 API 域名 replace-with-your-api.example.com，发布前必须替换为真实 HTTPS 域名");
+  //
+  // 但云托管模式下根本不用域名（走 wx.cloud.callContainer，连服务器域名都不用
+  // 配置），此时占位域名只是一个不会被读取的默认值，不该再算发布阻塞项。
+  if (
+    content.includes("replace-with-your-api.example.com") &&
+    !usesCloudContainer()
+  ) {
+    warnReleaseOnly(
+      filePath,
+      "仍在使用占位 API 域名 replace-with-your-api.example.com，发布前必须替换为真实 HTTPS 域名，" +
+        "或在 config.local.ts 里填入云托管环境 ID（cloudEnvId）改走 wx.cloud.callContainer"
+    );
   }
 
   if (filePath === CONFIG_SOURCE) {
@@ -525,8 +554,6 @@ for (const filePath of allFiles) {
  * 因此判据改成「有没有值」，而不是「值看起来像不像本机地址」：
  * 只要 `localApiBaseUrl` 非空，`npm run miniapp:lan:clear` 就没执行过。
  */
-const LOCAL_CONFIG_SOURCE = path.join(sourceRoot, "config.local.ts");
-
 if (existsSync(LOCAL_CONFIG_SOURCE)) {
   const content = readFileSync(LOCAL_CONFIG_SOURCE, "utf8");
   const match = /export\s+const\s+localApiBaseUrl\s*=\s*["']([^"']*)["']/.exec(
@@ -543,6 +570,20 @@ if (existsSync(LOCAL_CONFIG_SOURCE)) {
     warnReleaseOnly(
       LOCAL_CONFIG_SOURCE,
       `localApiBaseUrl 仍为 "${value}"，会被编译进小程序包；发布前必须运行 npm run miniapp:lan:clear 清空`
+    );
+  }
+
+  // 云托管环境 ID：填上之后小程序走 wx.cloud.callContainer，此时那个
+  // 局域网地址不会被用到，也就不再是发布阻塞项。
+  const cloudMatch = /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(
+    content
+  );
+  const cloudValue = cloudMatch?.[1]?.trim() ?? "";
+  if (cloudValue && value) {
+    warn(
+      LOCAL_CONFIG_SOURCE,
+      "cloudEnvId 与 localApiBaseUrl 同时非空：云托管模式下 localApiBaseUrl 不会生效，" +
+        "但会被编译进包；建议运行 npm run miniapp:lan:clear 清掉，避免以后误判请求地址"
     );
   }
 }

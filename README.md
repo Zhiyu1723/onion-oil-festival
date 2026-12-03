@@ -16,17 +16,20 @@
 
 ## 技术栈
 
-- Node.js 24（SQLite 使用 Node 内置的 `node:sqlite`）
+- Node.js 24
 - Fastify 5
+- MySQL 8.0 / MariaDB 11（本地开发用免安装 MariaDB，见下文）
 - React 19、Vite 8、TypeScript
 - 原生微信小程序、WXML、WXSS、TypeScript
 - npm workspaces
 
 ## 本地运行
 
-需要先安装 Node.js 24 或更高版本。
+需要先安装 Node.js 24 或更高版本，以及一个本地数据库。
 
 ```powershell
+npm run db:setup    # 首次：下载免安装 MariaDB（约 93 MB，解压到 .devtools/）
+npm run db:start    # 启动数据库（127.0.0.1:3307）
 npm install
 npm run dev
 ```
@@ -37,6 +40,15 @@ npm run dev
 - API：<http://127.0.0.1:3001>
 
 开发模式下 Vite 会把 `/api` 和 `/uploads` 代理到 API 服务。
+
+数据库相关的常用命令：
+
+```powershell
+npm run db:status   # 查看运行状态与账号连通性
+npm run db:stop     # 停止
+```
+
+> 端口用 3307 而不是默认的 3306，是为了给将来可能安装的系统 MySQL 让位。
 
 只想起后端（例如给手机真机调试、或要用管理后台）时用：
 
@@ -49,7 +61,7 @@ npm run serve
 
 ## 微信小程序
 
-小程序源码位于 `apps/miniapp`，复用现有 Fastify API、SQLite 数据库和 AI 匹配逻辑。
+小程序源码位于 `apps/miniapp`，复用现有 Fastify API、数据库和 AI 匹配逻辑。
 
 1. 启动 API：`npm run dev -w @guixun/api`（默认监听 `0.0.0.0:3001`，真机需要）
 2. 打开微信开发者工具，选择“导入项目”
@@ -57,39 +69,61 @@ npm run serve
 4. 本地调试可使用测试号；正式发布前在开发者工具中替换为自己的 AppID
 5. 在“详情 → 本地设置”中勾选“不校验合法域名”，开发版才能访问 HTTP 地址
 
+小程序有两种访问后端的方式，由 `apps/miniapp/miniprogram/config.local.ts`
+里的两个常量决定（**同一时间只用一个**）：
+
+| 常量 | 用途 |
+|---|---|
+| `cloudEnvId` | 云托管环境 ID。填上后走 `wx.cloud.callContainer`：不需要域名、HTTPS 证书，也不需要在后台配置服务器域名。体验版/正式版用这个 |
+| `localApiBaseUrl` | 局域网地址。只用于开发版真机调试 |
+
 **真机调试**：手机上的 `127.0.0.1` 指向手机自身，需要先写入电脑的局域网地址：
 
 ```powershell
 npm run miniapp:lan        # 探测本机局域网 IP 并写入，同时验证连通性
-npm run miniapp:lan:clear  # 发布前清空，避免体验版继续指向局域网 IP
+npm run miniapp:lan:clear  # 发布前清空（会保留 cloudEnvId）
 ```
 
 校园网常启用客户端隔离（如 `Tsinghua-Secure`），此时同一 WiFi 下的设备无法互相访问，
 需改用手机热点或普通路由器。完整排查步骤见 `apps/miniapp/README.md`。
 
-更完整的导入、域名和限制说明见 `apps/miniapp/README.md`。
+正式版部署到云托管的步骤见 [docs/deploy-cloudrun.md](docs/deploy-cloudrun.md)。
 
 ## 登录身份与访客门禁
 
 平台默认**要求访客登录**：除认证接口、健康检查、静态资源和管理后台之外的所有接口
 在未登录时一律返回 401。门禁规则采用「默认拒绝」，将来新增的接口自动受保护。
 
-登录方式**只有微信登录**，并且是**静默**的：小程序启动时调 `wx.login` 换
-`code2Session`，用户不需要做任何操作，因此**小程序里没有登录页**。
-所有请求带 `Authorization: Bearer <token>`，有效期 30 天并支持静默重登。
+登录方式**只有微信登录**，并且是**静默**的：用户不需要做任何操作，
+因此**小程序里没有登录页**。身份有两种来源，由运行模式决定：
 
-服务端有两种模式，由环境变量自动切换，客户端与门禁代码都无需改动：
+| 运行模式 | 身份来源 | 是否需要 `WX_APPSECRET` |
+|---|---|---|
+| 云托管（正式版） | 云托管在请求头注入 `X-WX-OPENID` | **不需要** |
+| 局域网调试 | `wx.login` → `code2Session` 换 openid | 需要 |
 
-| `WX_APPSECRET` | 说明 |
-|---|---|
-| 已配置 | 调用微信 `code2Session` 换取真实 `openid`——**真正的微信登录** |
-| 未配置（当前） | 开发模式：由设备临时 ID 派生稳定身份。**不校验真实微信身份，任何设备都能拿到会话**，仅适合本地开发 |
+云托管模式下服务端直接从请求头拿到 openid，省掉一次网络往返，也不再依赖
+AppSecret。**这个头必须配合 `X-WX-SOURCE` 一起校验**：只看 `X-WX-OPENID`
+的话，任何能访问服务的人都能伪造一个 openid 冒充别人。官方文档明确说明
+「如需保证调用来源是微信生态端，请判断 `X-WX-SOURCE` 头部是否存在」，
+所以「该头存在」就是可信判据。
 
-`AppSecret` 只由服务端读取，不会下发到小程序或浏览器。
+局域网模式仍走 `wx.login`：所有请求带 `Authorization: Bearer <token>`，
+有效期 30 天并支持静默重登。未配置 `WX_APPSECRET` 时会退化成开发模式
+（由设备临时 ID 派生稳定身份，**不校验真实微信身份**），仅适合本地开发。
 
 > 门禁的判定细节：`x-user-id`（接入登录前的临时设备身份）**不算已登录**。
 > 那个请求头是客户端随便填的，用它判门禁等于没有门禁——伪造一个头部就能读到全库数据。
 > 它现在只用于数据归属，不用于鉴权。
+
+## 部署到微信云托管
+
+正式版部署在微信云托管上，**不需要 ICP 备案、不需要域名、不需要 HTTPS 证书，
+也不需要在小程序后台配置服务器域名**。完整操作步骤（含控制台配置、
+环境变量清单和上线前检查清单）见 [docs/deploy-cloudrun.md](docs/deploy-cloudrun.md)。
+
+图片在云托管模式下由小程序**直传对象存储**（`wx.cloud.uploadFile`）：
+`callContainer` 的请求体上限是 100 KiB，图片走 API 通道必然失败。
 
 ## 可选 AI 语义匹配
 
@@ -117,10 +151,18 @@ OPENAI_TIMEOUT_MS=12000
 ## 检查与构建
 
 ```powershell
-npm run test
+npm run test        # 含「数据库调用是否都加了 await」的静态检查
 npm run typecheck
 npm run build
 ```
+
+`npm test` 需要本地数据库已启动（`npm run db:start`）。测试会为每个测试文件
+新建一个独立库（`lf_test_*`），因此不会互相干扰，也不会污染 `lost_and_found`。
+
+> 静态检查 `scripts/check-await.mjs` 存在的原因：数据访问层从同步的
+> `node:sqlite` 迁到了异步的 `mysql2`，而**漏加 `await` 不会报错**——
+> 丢弃的 Promise 和 `.map()` 里返回的 Promise 都能通过类型检查。
+> 症状是「删除返回 200 但记录还在」这类离原因很远的错误，所以用脚本兜住。
 
 生产式单端口运行：
 
@@ -129,30 +171,38 @@ npm run build
 npm start
 ```
 
-构建后由 Fastify 同时提供 API、上传文件和 `apps/web/dist` 中的前端页面，默认地址为 <http://127.0.0.1:3001>。
+构建后由 Fastify 同时提供 API、上传文件和 `apps/web/dist` 中的前端页面，
+默认地址为 <http://127.0.0.1:3001>。
+
+容器化部署（微信云托管）用仓库根目录的 `Dockerfile`，配置说明见其文件头注释。
 
 ## 数据与图片
 
-- SQLite 数据库：`apps/api/data/lost-and-found.sqlite`
-- 上传图片目录：`apps/api/uploads/`
+- MySQL 数据库：库名 `lost_and_found`（本地开发在 `127.0.0.1:3307`，
+  数据文件在 `.devtools/mariadb-data/`）
+- 上传图片目录（局域网模式）：`apps/api/uploads/`
+- 云托管模式下图片存对象存储，不落容器磁盘——**云托管不支持挂载硬盘**
 - 支持 PNG、JPEG、WebP；单张图片压缩后不得超过 1.5 MB
 - 每次发布最多关联三张图片，当前 Web 表单只提供一张图片入口
 - **启用门禁（默认）时不会自动写入演示数据**，数据库从空开始
 - 关闭门禁（`LOGIN_REQUIRED=0`）后重启，若表为空则会写入演示数据
 
-> 注意数据库位置由**启动时的工作目录**决定（`apps/api/data/`）。
-> 请用 `npm run dev` 或 `npm run serve` 启动；不要从仓库根目录直接跑 `tsx src/index.ts`，
-> 那会连到另一个空库 `./data/`，表现为「数据不见了」。
+数据库连接由环境变量决定（`MYSQL_ADDRESS` / `MYSQL_USERNAME` /
+`MYSQL_PASSWORD` / `MYSQL_DATABASE`），本地默认值见 `scripts/dev-mysql.mjs`。
+
+> 注意上传目录位置由**启动时的工作目录**决定（`apps/api/uploads/`）。
+> 请用 `npm run dev` 或 `npm run serve` 启动；不要从仓库根目录直接跑
+> `tsx src/index.ts`，那会用另一个工作目录，表现为「上传的图片找不到」。
 
 ## 身份与边界
 
-平台的身份以服务端会话（`Authorization: Bearer <token>`，30 天）为准，
-由微信 `openid` 派生并绑定。
+平台的身份以服务端会话（`Authorization: Bearer <token>`，30 天）或云托管注入的
+openid 头为准。
 
 - 门禁默认开启，未登录无法读写任何业务数据
-- 配好 `WX_APPSECRET`（真实微信登录）后，同一微信号可在不同设备上恢复到同一身份，
+- 云托管模式下身份直接来自 `X-WX-OPENID`，同一微信号可在不同设备上恢复到同一身份，
   自己的发布与申请不会丢
-- **未配 `WX_APPSECRET` 时（当前）是开发模式**：身份由设备临时 ID 派生，
+- 局域网模式下若未配 `WX_APPSECRET`，身份由设备临时 ID 派生，
   清除小程序数据或更换设备后**无法恢复**
 - 没有密码找回、站内聊天、实时通知和地图功能
 - 不提供物品保管、归属核验、交接见证或纠纷处理
