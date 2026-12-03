@@ -147,23 +147,26 @@ function findCli() {
  * 我们不在这里跑校验，而是复用 `validate-miniapp.mjs`。
  *
  * 理由是「哪些项能带着上传」这个判断只能有一处，复制一份出来迟早会走样。
+ *
+ * `--ack-manual` 透传下去：那类「只能在微信后台人工核对」的前提（如基础库
+ * 最低版本）脚本永远验证不了，没有出口的话 `--release` 会永久阻塞上传，
+ * 人被逼着绕过整个校验脚本——那才是真正危险的做法。
  */
 function runValidation() {
   console.log("① 上传前校验（按「仅开发版」放行本机地址与占位域名）…");
+  const args = [path.resolve("scripts", "validate-miniapp.mjs"), "--release", "--develop-upload"];
+  if (process.argv.includes("--ack-manual")) {
+    args.push("--ack-manual");
+    console.log("   （已带 --ack-manual：后端人工核对项不算阻塞，但仍会打印）");
+  }
   try {
-    execFileSync(
-      process.execPath,
-      [
-        path.resolve("scripts", "validate-miniapp.mjs"),
-        "--release",
-        "--develop-upload"
-      ],
-      { stdio: "inherit" }
-    );
+    execFileSync(process.execPath, args, { stdio: "inherit" });
   } catch {
     console.error(
       "\n校验未通过，已中止上传。\n" +
-        "请先处理上面的失败项（结构性问题不能带着上传）。"
+        "请先处理上面的失败项（结构性问题不能带着上传）。\n" +
+        "若失败项只有「基础库最低版本设置」这类脚本查不到的项，去后台确认后\n" +
+        "加 --ack-manual 重新上传。"
     );
     process.exit(1);
   }

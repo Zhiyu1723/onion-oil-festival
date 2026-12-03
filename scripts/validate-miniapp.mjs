@@ -22,6 +22,20 @@ const strict = process.argv.includes("--release");
  */
 const developUpload = process.argv.includes("--develop-upload");
 
+/**
+ * 确认「某项只能在微信后台人工核对」已经做过。
+ *
+ * 有些前提压根不在项目文件里——比如后台的「基础库最低版本设置」，脚本无论
+ * 怎么写都查不到。这类项只能由人去后台确认，而脚本能做的只是**记得提醒**。
+ *
+ * 若不提供这个开关，这类项在 `--release` 下会永久阻塞上传：无论代码多正确，
+ * 校验都过不去，人只能绕过整个校验脚本（那才是真正危险的——结构性问题也会
+ * 被一起绕过）。所以给它一个显式出口，并让确认过的事实仍然打印出来。
+ *
+ * 注意它**只**能放行人工项；脚本能自己验证的检查一律不受影响。
+ */
+const acknowledgedManualChecks = process.argv.includes("--ack-manual");
+
 if (developUpload && !strict) {
   console.error(
     "--develop-upload 需要与 --release 一起使用，否则该开关不起作用。"
@@ -50,6 +64,26 @@ function warnReleaseOnly(locator, message) {
   const text = `${path.relative(projectRoot, locator)}: ${message}`;
   if (developUpload) {
     developNotes.push(text);
+    return;
+  }
+  warnings.push(text);
+}
+
+/**
+ * 记录一项「只能人工在微信后台核对」的前提。
+ *
+ * 与 `warn` 的区别：这类项脚本**无论如何都验证不了**，所以它有一个显式的
+ * 人工确认出口（`--ack-manual`）；`warn` 则始终按校验结果处理，不给人情余地。
+ *
+ * 确认后仍然打印（归入 `manualNotes`），因为「已经确认过」这件事在下一次
+ * 发布或换人接手时同样需要知道。
+ */
+const manualNotes = [];
+
+function noteManual(locator, message) {
+  const text = `${path.relative(projectRoot, locator)}: ${message}`;
+  if (acknowledgedManualChecks) {
+    manualNotes.push(text);
     return;
   }
   warnings.push(text);
@@ -627,7 +661,7 @@ if (usesCloudContainer()) {
     );
   } else if (String(libVersion ?? "").trim() === "latest") {
     // 本地用 latest 是安全的，但后台上限必须人工确认一次。
-    warn(
+    noteManual(
       path.join(projectRoot, "project.config.json"),
       "云托管模式下请确认「小程序管理后台 → 设置 → 功能设置 → 基础库最低版本设置」" +
         "已设为 2.23.0 及以上（该设置不在项目文件里，脚本无法自动检查）"
@@ -671,5 +705,17 @@ if (developNotes.length > 0) {
   console.warn(
     "开发版不要求 HTTPS，也不需要配置合法域名，因此带着本机地址上传可以真机联调；\n" +
       "但体验版/正式版会因缺少合法 HTTPS 域名而无法请求接口。"
+  );
+}
+
+if (manualNotes.length > 0) {
+  console.warn(
+    `\n以下 ${manualNotes.length} 项**脚本无法验证**，已按人工确认放行（--ack-manual）：`
+  );
+  for (const note of manualNotes) {
+    console.warn(`- ${note}`);
+  }
+  console.warn(
+    "若其实还没做，真机上会以「调不通云托管」的形式暴露，且报错与业务无关。"
   );
 }
