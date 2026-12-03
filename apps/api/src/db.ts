@@ -129,6 +129,11 @@ function createStatement(executor: Pool | PoolConnection, sql: string): Statemen
 }
 
 function wrap(executor: Pool | PoolConnection): AppDatabase {
+  // 关闭要幂等：`buildServer` 注册的 onClose 会关连接池，测试可能也会显式
+  // 关一次。第二次关闭会抛 "Can't add new command when connection is in
+  // closed state"，而它发生在清理阶段，很容易被当成测试本身失败。
+  let closed = false;
+
   return {
     prepare: (sql) => createStatement(executor, sql),
     async exec(sql) {
@@ -154,6 +159,10 @@ function wrap(executor: Pool | PoolConnection): AppDatabase {
       }
     },
     async close() {
+      if (closed) {
+        return;
+      }
+      closed = true;
       await (executor as Pool).end();
     },
     pool: executor as Pool
@@ -357,7 +366,9 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
     port: config.port,
     user: config.user,
     password: config.password,
-    database: config.database,
+    // 空字符串表示「不指定默认库」：建库这类操作用得上
+    // （业务账号通常没有 `mysql` 系统库的权限，不能拿它当中转）。
+    database: config.database || undefined,
     waitForConnections: true,
     connectionLimit: 10,
     // 云托管 MySQL 是 Serverless 的，闲置会自动暂停，恢复首个连接会失败。
@@ -369,7 +380,12 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
     bigNumberStrings: false,
     // 时间统一按 UTC 存储（与原先 ISO 8601 字符串一致），避免容器时区影响。
     timezone: "Z",
-    charset: "utf8mb4_general_ci"
+    charset: "utf8mb4_general_ci",
+    // schema 是一个多语句脚本（5 个 CREATE TABLE + 索引），
+    // 必须显式开启多语句，否则 mysql2 会把它当成**单条**语句发送，
+    // 服务端在第二条 CREATE TABLE 处报 1064 语法错误——
+    // 报错位置看起来像「第二条建表语句写错了」，实际原因在这里。
+    multipleStatements: true
   });
 
   const database = wrap(pool);

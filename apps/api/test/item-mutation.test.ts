@@ -1,20 +1,22 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildServer } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
 const ONE_PIXEL_PNG =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
-function workspace() {
+async function workspace() {
   const root = mkdtempSync(path.join(os.tmpdir(), "guixun-edit-"));
+  const testDatabase = await createTestDatabase({ label: "item_mutation" });
   return {
     root,
     uploadsDir: path.join(root, "uploads"),
     options: {
-      databasePath: ":memory:",
+      database: testDatabase.database,
       uploadsDir: path.join(root, "uploads"),
       webDistDir: path.join(root, "web"),
       seed: true
@@ -47,7 +49,7 @@ async function uploadImage(
 }
 
 test("编辑信息：发布者可改字段与图片，非发布者被拒", async (context) => {
-  const space = workspace();
+  const space = await workspace();
   const app = await buildServer(space.options);
   context.after(async () => {
     await app.close();
@@ -151,7 +153,7 @@ test("编辑信息：发布者可改字段与图片，非发布者被拒", async
 });
 
 test("删除信息：发布者可删除，申请级联清除，非发布者被拒", async (context) => {
-  const space = workspace();
+  const space = await workspace();
   const app = await buildServer(space.options);
   context.after(async () => {
     await app.close();
@@ -246,7 +248,7 @@ test("删除信息：发布者可删除，申请级联清除，非发布者被�
 });
 
 test("空 JSON 请求体：返回 400 而不是 500", async (context) => {
-  const space = workspace();
+  const space = await workspace();
   const app = await buildServer(space.options);
   context.after(async () => {
     await app.close();

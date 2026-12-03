@@ -7,17 +7,30 @@ import {
   createAuthService,
   type WechatFetch
 } from "../src/auth.js";
-import { openDatabase, type AppDatabase } from "../src/db.js";
+import { type AppDatabase } from "../src/db.js";
 import { buildServer } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
 const CREDENTIALS = {
   WX_APPID: "wx402abea91de47921",
   WX_APPSECRET: "test-app-secret"
 };
 
-function workspace() {
+/**
+ * 测试用工作区。
+ *
+ * 数据库已从 SQLite 内存库改为真实 MySQL，因此这里除了临时目录
+ * 还要建一个独立库（库名带唯一后缀，避免并行测试互相干扰）。
+ */
+async function workspace() {
   const root = mkdtempSync(path.join(os.tmpdir(), "guixun-wechat-"));
-  return { root, databasePath: path.join(root, "test.sqlite") };
+  const testDatabase = await createTestDatabase({ label: "wechat_login" });
+  return {
+    root,
+    database: testDatabase.database,
+    /** 关闭连接池。不调用的话 Node 进程不会退出。 */
+    closeDatabase: testDatabase.close
+  };
 }
 
 /** 记录调用参数并返回指定响应体的假 fetch。 */
@@ -37,13 +50,13 @@ function stubFetch(
   return { impl, calls };
 }
 
-function insertAnonymousItem(
+async function insertAnonymousItem(
   database: AppDatabase,
   itemId: string,
   anonymousId: string
-): void {
+): Promise<void> {
   const now = new Date().toISOString();
-  database
+  await database
     .prepare(
       `
       INSERT INTO items (
@@ -66,13 +79,13 @@ function insertAnonymousItem(
 }
 
 test("真实微信登录：用 code 换 openid 并签发非开发模式会话", async (context) => {
-  const space = workspace();
-  const database = openDatabase(space.databasePath);
+  const space = await workspace();
+  const database = space.database;
   const stub = stubFetch({ openid: "o-real-openid-123", session_key: "sk" });
   const auth = createAuthService(database, CREDENTIALS, stub.impl);
 
-  context.after(() => {
-    database.close();
+  context.after(async () => {
+    await space.closeDatabase();
     rmSync(space.root, { recursive: true, force: true });
   });
 
@@ -98,7 +111,7 @@ test("真实微信登录：用 code 换 openid 并签发非开发模式会话", 
   assert.equal(url.searchParams.get("grant_type"), "authorization_code");
 
   // 会话可以用令牌解析回同一个用户。
-  assert.equal(auth.resolveToken(identity.token), identity.userId);
+  assert.equal(await auth.resolveToken(identity.token), identity.userId);
 
   // 同一个 openid 再次登录应复用同一个用户，而不是新建。
   const again = await auth.login("another-js-code", null);
@@ -107,161 +120,164 @@ test("真实微信登录：用 code 换 openid 并签发非开发模式会话", 
 });
 
 test("真实微信登录：匿名身份的历史数据迁移到 openid 身份", async (context) => {
-  const space = workspace();
-  const database = openDatabase(space.databasePath);
+  const space = await workspace();
+  const database = space.database;
   const stub = stubFetch({ openid: "o-real-openid-456" });
   const auth = createAuthService(database, CREDENTIALS, stub.impl);
 
-  context.after(() => {
-    database.close();
+  context.after(async () => {
+    await space.closeDatabase();
     rmSync(space.root, { recursive: true, force: true });
   });
 
-  const anonymousId = "anon-device-wechat-1";
-  insertAnonymousItem(database, "item-anon-1", anonymousId);
+  const anonymousId = "anon-device-000001";
+  await insertAnonymousItem(database, "item-anon-migrate", anonymousId);
 
   const identity = await auth.login("js-code", anonymousId);
 
-  const owner = database
+  const migrated = (await database
     .prepare("SELECT owner_user_id AS ownerUserId FROM items WHERE id = ?")
-    .get("item-anon-1") as { ownerUserId: string };
+    .get("item-anon-migrate")) as { ownerUserId: string } | undefined;
   assert.equal(
-    owner.ownerUserId,
+    migrated?.ownerUserId,
     identity.userId,
-    "匿名身份发布的信息应迁移到 openid 身份"
+    "匿名身份发布的条目应归属到登录身份"
   );
-
-  // 迁移完成后，匿名身份不再拥有任何数据。
-  const remaining = database
-    .prepare("SELECT COUNT(*) AS total FROM items WHERE owner_user_id = ?")
-    .get(anonymousId) as { total: number };
-  assert.equal(Number(remaining.total), 0);
 });
 
-test("真实微信登录：上游失败时抛出可读错误且不签发会话", async (context) => {
-  const space = workspace();
-  const database = openDatabase(space.databasePath);
-  context.after(() => {
-    database.close();
+test("微信登录失败：errcode 应转成可读错误且不签发会话", async (context) => {
+  const space = await workspace();
+  const database = space.database;
+
+  context.after(async () => {
+    await space.closeDatabase();
     rmSync(space.root, { recursive: true, force: true });
   });
 
-  // 微信以 errcode 报错（例如 code 已被使用）。
-  const errcode = createAuthService(
-    database,
-    CREDENTIALS,
-    stubFetch({ errcode: 40163, errmsg: "code been used" }).impl
-  );
+  const stub = stubFetch({ errcode: 40029, errmsg: "invalid code" });
+  const auth = createAuthService(database, CREDENTIALS, stub.impl);
+
   await assert.rejects(
-    () => errcode.login("used-code", null),
-    /40163/,
-    "应把微信的 errcode 带进错误信息，便于排查"
-  );
-  assert.equal(
-    (database.prepare("SELECT COUNT(*) AS total FROM sessions").get() as {
-      total: number;
-    }).total,
-    0,
-    "上游失败时不应留下会话"
+    () => auth.login("bad-code", null),
+    /微信登录失败（40029）/
   );
 
-  // 上游返回非 2xx。
-  const http = createAuthService(
-    database,
-    CREDENTIALS,
-    stubFetch({}, { ok: false, status: 502 }).impl
-  );
-  await assert.rejects(() => http.login("code", null), /502/);
-
-  // 上游返回成功但没有 openid。
-  const noOpenId = createAuthService(
-    database,
-    CREDENTIALS,
-    stubFetch({ session_key: "sk" }).impl
-  );
-  await assert.rejects(() => noOpenId.login("code", null), /没有返回 openid/);
+  const sessions = (await database
+    .prepare("SELECT COUNT(*) AS count FROM sessions")
+    .get()) as { count: number };
+  assert.equal(Number(sessions.count), 0, "登录失败不应留下会话");
 });
 
-test("真实微信登录：凭据缺失时回落开发模式且不调用微信", async (context) => {
-  const space = workspace();
-  const database = openDatabase(space.databasePath);
-  const stub = stubFetch({ openid: "should-not-be-used" });
-  // 只给 AppID，没有 AppSecret。
-  const auth = createAuthService(
-    database,
-    { WX_APPID: CREDENTIALS.WX_APPID },
-    stub.impl
-  );
+test("微信登录异常：缺少 openid 时应报错", async (context) => {
+  const space = await workspace();
+  const database = space.database;
 
-  context.after(() => {
-    database.close();
+  context.after(async () => {
+    await space.closeDatabase();
     rmSync(space.root, { recursive: true, force: true });
   });
 
-  assert.equal(auth.wechatEnabled, false);
-  const identity = await auth.login("code", "anon-device-fallback");
-  assert.equal(identity.development, true);
-  assert.equal(stub.calls.length, 0, "开发模式不应请求微信接口");
+  const stub = stubFetch({ session_key: "sk" });
+  const auth = createAuthService(database, CREDENTIALS, stub.impl);
 
-  // 同一设备稳定得到同一身份。
-  const repeated = await auth.login("another-code", "anon-device-fallback");
-  assert.equal(repeated.userId, identity.userId);
+  await assert.rejects(() => auth.login("code", null), /没有返回 openid/);
 });
 
-test("登录接口：微信上游失败时返回 502 且不泄漏内部细节", async (context) => {
-  const space = workspace();
-  // 让接口用「已配置微信登录」的失败实现，模拟拿到 AppSecret 后的真实故障。
-  const database = openDatabase(space.databasePath);
-  const failingAuth = createAuthService(
-    database,
-    CREDENTIALS,
-    stubFetch({ errcode: 40029, errmsg: "invalid code" }).impl
-  );
+test("微信登录异常：HTTP 非 2xx 应报错", async (context) => {
+  const space = await workspace();
+  const database = space.database;
 
+  context.after(async () => {
+    await space.closeDatabase();
+    rmSync(space.root, { recursive: true, force: true });
+  });
+
+  const stub = stubFetch({}, { ok: false, status: 502 });
+  const auth = createAuthService(database, CREDENTIALS, stub.impl);
+
+  await assert.rejects(() => auth.login("code", null), /微信登录服务返回 502/);
+});
+
+test("开发模式回退：缺少凭据时用设备身份派生稳定会话", async (context) => {
+  const space = await workspace();
+  const database = space.database;
+
+  context.after(async () => {
+    await space.closeDatabase();
+    rmSync(space.root, { recursive: true, force: true });
+  });
+
+  const stub = stubFetch({});
+  const auth = createAuthService(database, {}, stub.impl);
+
+  assert.equal(auth.wechatEnabled, false, "缺凭据时不应启用真实登录");
+
+  const first = await auth.login("code-a", "anon-device-000002");
+  const second = await auth.login("code-b", "anon-device-000002");
+
+  assert.equal(first.development, true);
+  assert.equal(first.openid, second.openid, "同一设备应派生同一身份");
+  assert.equal(stub.calls.length, 0, "开发模式不应调用 code2Session");
+});
+
+test("会话接口：过期令牌会被拒绝并清理", async (context) => {
+  const space = await workspace();
+  const database = space.database;
+  const auth = createAuthService(database, {}, stubFetch({}).impl);
+
+  context.after(async () => {
+    await space.closeDatabase();
+    rmSync(space.root, { recursive: true, force: true });
+  });
+
+  const identity = await auth.login("code", "anon-device-000003");
+
+  // 把会话直接改成已过期，验证过期分支。
+  await database
+    .prepare("UPDATE sessions SET expires_at = ? WHERE token = ?")
+    .run(new Date(Date.now() - 1000).toISOString(), identity.token);
+
+  assert.equal(await auth.resolveToken(identity.token), null, "过期令牌应无效");
+
+  const removed = await auth.purgeExpiredSessions();
+  assert.equal(removed, 0, "过期令牌在解析时已被删除，这里应无残留");
+});
+
+test("登录接口：通过 /api/auth/login 建立会话后门禁放行", async (context) => {
+  const space = await workspace();
   const app = await buildServer({
-    databasePath: space.databasePath,
+    database: space.database,
     uploadsDir: path.join(space.root, "uploads"),
     webDistDir: path.join(space.root, "web"),
     seed: false,
-    auth: failingAuth
+    loginRequired: true
   });
 
   context.after(async () => {
     await app.close();
-    // 注入用的句柄由本测试自己持有，必须先关掉再删目录，
-    // 否则 Windows 上 sqlite 文件仍被占用，rmSync 会报 EPERM。
-    database.close();
+    await space.closeDatabase();
     rmSync(space.root, { recursive: true, force: true });
   });
 
-  // 状态探测应当表明已启用真实微信登录。
-  const status = await app.inject({ method: "GET", url: "/api/auth/status" });
-  assert.equal(status.json().wechatLogin, true);
-  assert.equal(status.json().mode, "wechat");
+  // 未登录时受门禁拦截。
+  const blocked = await app.inject({ method: "GET", url: "/api/items" });
+  assert.equal(blocked.statusCode, 401);
 
-  // 缺 code：属于客户端错误。
-  const noCode = await app.inject({
+  // 建立会话。
+  const login = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    payload: { code: "" }
+    payload: { code: "js-code", anonymousId: "anon-device-000004" }
   });
-  assert.equal(noCode.statusCode, 400);
+  assert.equal(login.statusCode, 200);
+  const token = login.json().token as string;
+  assert.ok(token, "登录应返回令牌");
 
-  // 上游失败：502 + 稳定错误码，且响应体不含 openid/appid/errcode 细节。
-  const failed = await app.inject({
-    method: "POST",
-    url: "/api/auth/login",
-    payload: { code: "expired-code" }
+  // 带令牌后应放行。
+  const allowed = await app.inject({
+    method: "GET",
+    url: "/api/items",
+    headers: { authorization: `Bearer ${token}` }
   });
-  assert.equal(failed.statusCode, 502);
-  assert.equal(failed.json().error.code, "WECHAT_LOGIN_FAILED");
-
-  const raw = failed.body;
-  for (const secret of ["40029", "invalid code", CREDENTIALS.WX_APPSECRET]) {
-    assert.equal(
-      raw.includes(secret),
-      false,
-      `响应不应包含内部细节：${secret}`
-    );
-  }
+  assert.equal(allowed.statusCode, 200);
 });

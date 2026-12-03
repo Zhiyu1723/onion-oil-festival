@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildServer, describeLogin, readLoginRequired } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
 /**
  * 登录门禁的**接口级**验证。
@@ -13,8 +14,9 @@ import { buildServer, describeLogin, readLoginRequired } from "../src/server.js"
  */
 async function makeApp(options: { loginRequired?: boolean } = {}) {
   const root = mkdtempSync(path.join(os.tmpdir(), "guixun-login-"));
+  const testDatabase = await createTestDatabase({ label: "login_gate" });
   const app = await buildServer({
-    databasePath: ":memory:",
+    database: testDatabase.database,
     uploadsDir: path.join(root, "uploads"),
     webDistDir: path.join(root, "web"),
     seed: options.loginRequired === false,

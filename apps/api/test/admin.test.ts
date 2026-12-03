@@ -1,10 +1,11 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createAdminAuthService } from "../src/admin-auth.js";
 import { buildServer } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
 const ADMIN_TOKEN = "test-admin-token-1234567890";
 
@@ -14,8 +15,9 @@ const ADMIN_TOKEN = "test-admin-token-1234567890";
  */
 async function makeApp(adminToken: string | null = ADMIN_TOKEN) {
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "guixun-admin-"));
+  const testDatabase = await createTestDatabase({ label: "admin" });
   const app = await buildServer({
-    databasePath: ":memory:",
+    database: testDatabase.database,
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,

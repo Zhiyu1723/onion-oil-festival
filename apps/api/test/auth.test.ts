@@ -1,16 +1,18 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { buildServer } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
-function temporaryWorkspace() {
+async function temporaryWorkspace() {
   const root = mkdtempSync(path.join(os.tmpdir(), "guixun-auth-"));
+  const testDatabase = await createTestDatabase({ label: "auth" });
   return {
     root,
     options: {
-      databasePath: ":memory:",
+      database: testDatabase.database,
       uploadsDir: path.join(root, "uploads"),
       webDistDir: path.join(root, "web"),
       seed: true,
@@ -23,7 +25,7 @@ function temporaryWorkspace() {
 }
 
 test("登录会话：签发令牌、Bearer 鉴权、过期与无效令牌被拒", async (context) => {
-  const workspace = temporaryWorkspace();
+  const workspace = await temporaryWorkspace();
   const app = await buildServer(workspace.options);
 
   context.after(async () => {
@@ -108,7 +110,7 @@ test("登录会话：签发令牌、Bearer 鉴权、过期与无效令牌被拒"
 });
 
 test("匿名身份迁移：登录后历史发布归属到正式身份且不丢失", async (context) => {
-  const workspace = temporaryWorkspace();
+  const workspace = await temporaryWorkspace();
   const app = await buildServer(workspace.options);
 
   context.after(async () => {

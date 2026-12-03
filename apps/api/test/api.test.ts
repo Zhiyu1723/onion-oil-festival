@@ -1,15 +1,17 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import type { AiService } from "../src/ai.js";
 import { buildServer } from "../src/server.js";
+import { createTestDatabase } from "./helpers/test-database.js";
 
 test("失物招领闭环：发布、检索、申请、联系与关闭", async (context) => {
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "guixun-api-"));
+  const testDatabase = await createTestDatabase({ label: "api_flow" });
   const app = await buildServer({
-    databasePath: ":memory:",
+    database: testDatabase.database,
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,
@@ -195,6 +197,7 @@ test("失物招领闭环：发布、检索、申请、联系与关闭", async (c
 
 test("模糊搜索与自动匹配：支持近似文本且只推荐相反类型", async (context) => {
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "guixun-match-"));
+  const testDatabase = await createTestDatabase({ label: "api_match" });
   const disabledAi: AiService = {
     enabled: false,
     model: null,
@@ -203,7 +206,7 @@ test("模糊搜索与自动匹配：支持近似文本且只推荐相反类型",
     }
   };
   const app = await buildServer({
-    databasePath: ":memory:",
+    database: testDatabase.database,
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,
@@ -321,6 +324,7 @@ test("模糊搜索与自动匹配：支持近似文本且只推荐相反类型",
 
 test("AI 重排与失败降级：密钥不进入响应", async (context) => {
   const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "guixun-ai-"));
+  const testDatabase = await createTestDatabase({ label: "api_ai" });
   let shouldFail = false;
   const secretMarker = "sk-test-must-not-leak";
   const fakeAi: AiService & { apiKey: string } = {
@@ -344,7 +348,7 @@ test("AI 重排与失败降级：密钥不进入响应", async (context) => {
     }
   };
   const app = await buildServer({
-    databasePath: ":memory:",
+    database: testDatabase.database,
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,

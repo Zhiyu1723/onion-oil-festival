@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -594,8 +594,11 @@ async function readItemDetail(
  * 管理页的职责就是处理别人的条目，所以不能套用「仅发布者可见」的过滤——
  * 否则管理页看不到联系方式，也就无法联系失主。
  */
-function adminItemDetail(database: AppDatabase, itemId: string) {
-  return readItemDetail(database, itemId, null, true);
+async function adminItemDetail(
+  database: AppDatabase,
+  itemId: string
+): Promise<ItemDetail | undefined> {
+  return await readItemDetail(database, itemId, null, true);
 }
 
 export async function buildServer(
@@ -772,7 +775,7 @@ export async function buildServer(
         // 是否要求先登录才能使用平台。
         required: loginRequired,
         // 当前请求是否已带着有效会话（不把临时设备身份算作已登录）。
-        authenticated: hasVisitorSession(request, auth),
+        authenticated: await hasVisitorSession(request, auth),
         message: describeLogin(loginRequired, auth.wechatEnabled)
       }
     };
@@ -1154,9 +1157,11 @@ export async function buildServer(
 
     const id = randomUUID();
     const now = new Date().toISOString();
-    database.exec("BEGIN");
-    try {
-      await database
+
+    // 用 transaction() 而不是手工 exec("BEGIN")：
+    // 连接池下 BEGIN 与后续语句可能落在不同连接上，事务会完全失效。
+    await database.transaction(async (tx) => {
+      await tx
         .prepare(
           `
           INSERT INTO items (
@@ -1179,15 +1184,14 @@ export async function buildServer(
           now
         );
 
-      const insertImage = database.prepare(
+      const insertImage = tx.prepare(
         "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
       );
-      imageUrls.forEach((url, index) => insertImage.run(id, url, index));
-      database.exec("COMMIT");
-    } catch (error) {
-      database.exec("ROLLBACK");
-      throw error;
-    }
+      // 不能用 forEach：它不会等待异步的 run()，写入会被丢弃。
+      for (const [index, url] of imageUrls.entries()) {
+        await insertImage.run(id, url, index);
+      }
+    });
 
     return reply.code(201).send(await itemDetail(database, id, userId));
   });
@@ -1227,9 +1231,11 @@ export async function buildServer(
 
     const claimId = randomUUID();
     const now = new Date().toISOString();
-    database.exec("BEGIN");
-    try {
-      await database
+
+    // 申请与「把条目标记为已联系」必须一起成功，否则会出现
+    // 有条目状态被改却没有对应申请的脏数据。
+    await database.transaction(async (tx) => {
+      await tx
         .prepare(
           `
           INSERT INTO claims (
@@ -1239,16 +1245,12 @@ export async function buildServer(
           `
         )
         .run(claimId, itemId, userId, description, contact, now, now);
-      await database
+      await tx
         .prepare(
           "UPDATE items SET status = 'contacted', updated_at = ? WHERE id = ? AND status = 'open'"
         )
         .run(now, itemId);
-      database.exec("COMMIT");
-    } catch (error) {
-      database.exec("ROLLBACK");
-      throw error;
-    }
+    });
 
     return reply.code(201).send({
       id: claimId,
@@ -1305,14 +1307,19 @@ export async function buildServer(
       `
     );
 
-    return {
-      items: rows.map((row) => ({
+    // 这里的 all() 是异步的，所以必须用 Promise.all 等所有查询完成。
+    // 若直接把 `claimsStatement.all(row.id)` 放进 map 的返回值，
+    // `claims` 会变成一串 Promise 对象而不是申请列表。
+    const items = await Promise.all(
+      rows.map(async (row) => ({
         ...row,
         claimCount: Number(row.claimCount),
         isOwner: true,
-        claims: claimsStatement.all(row.id)
+        claims: await claimsStatement.all(row.id)
       }))
-    };
+    );
+
+    return { items };
   });
 
   app.get("/api/me/claims", async (request) => {
@@ -1399,9 +1406,11 @@ export async function buildServer(
       .all(id) as Array<{ url: string }>;
 
     const now = new Date().toISOString();
-    database.exec("BEGIN");
-    try {
-      await database
+
+    // 更新字段 + 重建图片列表必须原子：否则中途失败会留下
+    // 「字段改了、图片却空了」的半截状态。
+    await database.transaction(async (tx) => {
+      await tx
         .prepare(
           `
           UPDATE items
@@ -1422,16 +1431,15 @@ export async function buildServer(
           id
         );
 
-      database.prepare("DELETE FROM item_images WHERE item_id = ?").run(id);
-      const insertImage = database.prepare(
+      await tx.prepare("DELETE FROM item_images WHERE item_id = ?").run(id);
+      const insertImage = tx.prepare(
         "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
       );
-      imageUrls.forEach((url, index) => insertImage.run(id, url, index));
-      database.exec("COMMIT");
-    } catch (error) {
-      database.exec("ROLLBACK");
-      throw error;
-    }
+      // 不能用 forEach：它不会等待异步的 run()。
+      for (const [index, url] of imageUrls.entries()) {
+        await insertImage.run(id, url, index);
+      }
+    });
 
     // 事务提交后再清理被移除的图片文件，避免回滚后文件已丢失。
     const kept = new Set(imageUrls);
@@ -1468,7 +1476,7 @@ export async function buildServer(
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
       .all(id) as Array<{ url: string }>;
 
-    database.prepare("DELETE FROM items WHERE id = ?").run(id);
+    await database.prepare("DELETE FROM items WHERE id = ?").run(id);
 
     for (const image of images) {
       const stillReferenced = await database
@@ -1828,7 +1836,7 @@ export async function buildServer(
       .all(id) as Array<{ url: string }>;
 
     // claims 通过外键级联删除。
-    database.prepare("DELETE FROM items WHERE id = ?").run(id);
+    await database.prepare("DELETE FROM items WHERE id = ?").run(id);
 
     for (const image of images) {
       const stillReferenced = await database
@@ -1881,7 +1889,7 @@ export async function buildServer(
     if (!exists) {
       throw new ApiError(404, "没有找到这条认领申请", "NOT_FOUND");
     }
-    database.prepare("UPDATE claims SET status = 'contacted' WHERE id = ?").run(id);
+    await database.prepare("UPDATE claims SET status = 'contacted' WHERE id = ?").run(id);
     return { ok: true };
   });
 
