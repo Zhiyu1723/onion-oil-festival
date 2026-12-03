@@ -121,9 +121,43 @@ OPENAI_MODEL=gpt-4.1-mini
 
 **方式 A：控制台直接上传代码包**
 
-「服务管理 → 部署发布 → 上传代码包」。注意代码包大小限制是 **2 MiB**——
-本项目源码远小于这个值，但要确认没有把 `node_modules`、`.devtools` 打进去
-（`.dockerignore` 已经排除，但打包时要确保它生效）。
+用脚本打包，不要手动压缩：
+
+```powershell
+npm run pack:cloudrun                        # 生成 dist-cloudrun/guixun-api-<时间>.zip
+node scripts/verify-cloudrun-pack.mjs <zip>  # 校验包结构
+```
+
+然后在「服务管理 → 部署发布 → 上传代码包」上传。构建配置填：
+
+| 项 | 值 |
+|---|---|
+| 构建目录 | `/` |
+| Dockerfile 路径 | `Dockerfile` |
+| 监听端口 | `80` |
+
+脚本按**白名单**收 15 个文件（约 270 KB，压缩后约 80 KB，上限 2 MiB）。
+用白名单而不是排除法是有意的：白名单写错只是构建失败，黑名单写错是泄密
+——仓库根目录的 `.env` 含数据库密码与管理口令，**绝不能上传**。
+
+> **为什么不能手动压缩（实测踩过的坑）**
+>
+> 用 Windows 的「发送到压缩文件夹」或 `Compress-Archive` 打包，会把 `\`
+> 直接写进 zip 条目名，日志里出现：
+>
+> ```
+> warning: code.zip appears to use backslashes as path separators
+> ```
+>
+> 云托管的解压步骤以 `set -eo pipefail` 运行，`unzip` 因这类不合规条目返回
+> 非 0 就**立即中断整个脚本**，于是日志里只有 `inflating:` 行、**没有**
+> `ZIP package extracted.`，最后只报一句笼统的
+> `check_build_image : fail` —— 看起来像构建失败，其实卡在解压，跟 Dockerfile
+> 完全无关。同理，**文件名含中文等非 ASCII 字符也会触发**（编码不是 UTF-8
+> 时 unzip 直接失败）。
+>
+> 所以 `pack:cloudrun` 用 .NET 的 `ZipArchive` 显式写入条目名，保证用 `/`
+> 且为 UTF-8；`verify-cloudrun-pack.mjs` 会主动拦截反斜杠与非 ASCII 文件名。
 
 **方式 B：关联 Git 仓库**
 
@@ -132,6 +166,15 @@ OPENAI_MODEL=gpt-4.1-mini
 构建时间通常 2～5 分钟。构建日志里如果看到 `npm ci` 很慢，可以在服务设置里
 加构建参数 `NPM_REGISTRY=https://registry.npmmirror.com`（Dockerfile 里已把
 它作为默认值）。
+
+**构建失败的排查顺序**
+
+1. 日志里有没有 `ZIP package extracted.`？**没有** → 问题在包，不在 Dockerfile，
+   回去看有没有反斜杠/非 ASCII 文件名告警。
+2. 有没有 `[ErrorCode]:` 或 `cnb api request failed`？有 → 平台侧构建服务异常，
+   隔几分钟重试，连续失败就去云开发社区提工单（附环境 ID、服务名、版本号、
+   完整日志）。
+3. 前两条都不成立，才去找 Dockerfile 层面的报错。
 
 ---
 
@@ -239,22 +282,35 @@ npm run validate:miniapp:release   # 确认没有本机地址残留
 
 ## 三、上线前检查清单
 
-按顺序过一遍：
+按顺序过一遍。**当前进度**（2026-12-03）用 ✅ / ⬜ 标出，方便接手的人一眼看出走到哪：
 
-- [ ] 云托管环境已创建，环境 ID 已填入 `config.local.ts` 的 `cloudEnvId`
+- [x] 云托管环境已创建 —— 环境 ID `prod-d4gxo2fnv6d5a0618`
+      （环境名称填的 `prod`，系统追加 `d4gxo2fnv6d5a0618`）
+- [x] 环境 ID 已填进 `config.local.ts` 的 `cloudEnvId`（`npm run miniapp:cloud` 写入，
+      同时已清空 `localApiBaseUrl`）
+- [x] `npm run test:miniapp` 通过（断言云托管模式下 `wx.request` 调用数为 0）
+- [x] `npm test` 全绿（94 项 API + 3 项小程序通道）
+- [ ] **控制台：创建服务，服务名必须是 `guixun-api`**
+      （项目里 `CLOUD_SERVICE_NAME` 常量。服务名创建后**不可改**，填错要重建）
+- [ ] **控制台：创建 MySQL**，把 `MYSQL_ADDRESS` / `MYSQL_USERNAME` / `MYSQL_PASSWORD`
+      配到服务上。建表不需要手工执行——服务启动时会自动建（见 `execSchemaWithRetry`）
+- [ ] **控制台：开通对象存储**，把存储桶名填进 `COS_BUCKET`
+      （不填则图片回落容器本地磁盘，而容器磁盘是临时的，重启即丢）
+- [ ] **控制台：开启「开放接口服务」**
+      （不开的话上传图片取不到临时密钥；且**开通后必须重新发一个新版本**才生效）
+- [ ] **控制台：服务开启「内网访问」、关闭「公网访问」**
+      （`callContainer` 只能走内网；只走内网也不产生公网流量费）
 - [ ] **小程序管理后台 → 设置 → 功能设置 → 基础库最低版本设置 ≥ 2.23.0**
       （低了 `callContainer` 不存在，报错与业务无关，很难查）
-- [ ] MySQL 已创建，三个 `MYSQL_*` 环境变量已配到服务上
-- [ ] 服务名与控制台一致（默认 `guixun-api`）
 - [ ] 监听端口为 `80`，与 Dockerfile 的 `ENV PORT` 一致
-- [ ] `npm run miniapp:cloud -- --env <环境ID>` 已执行（会顺手清空 `localApiBaseUrl`）
-- [ ] `npm run test:miniapp` 通过（断言云托管模式下 `wx.request` 调用数为 0）
 - [ ] `npm run validate:miniapp:release` 无阻塞项
-- [ ] `npm test` 全绿（77 项）
-- [ ] 部署后访问 `/api/health` 返回 `{"ok":true,...}`
+- [ ] 部署后访问 `/api/health` 返回 `{"ok":true,...}`，且 `storage` 字段是 `cos`
 - [ ] 在小程序里走通一次「发布 → 检索 → 申请 → 联系」
 - [ ] 后端日志时间是北京时间（验证 tzdata 生效）
 - [ ] 上传一张图片，确认 `<image>` 能显示出来
+
+> 提醒：环境创建后空着不部署也没关系，但**30 天内没有任何请求会被冻结**。
+> 另外首个环境的 3 个月免费额度**删掉就永久失去**，别为了重来而删环境。
 
 ### 上线后仍待处理（不影响先跑起来）
 

@@ -140,28 +140,37 @@ function main() {
   rmSync(outPath, { force: true });
   rmSync(`${outPath}.tmp`, { recursive: true, force: true });
 
-  // Compress-Archive 需要真实文件路径；用临时目录把白名单文件摆成
-  // 「第一层就是仓库根」的形状，再整体压缩。
-  const staging = `${outPath}.tmp`;
-  mkdirSync(staging, { recursive: true });
-  for (const file of files) {
-    const target = path.join(staging, file);
-    mkdirSync(path.dirname(target), { recursive: true });
-    execFileSync("cmd", ["/c", "copy", "/y", path.join(repoRoot, file), target], {
-      stdio: "ignore"
-    });
+  // 用 .NET 的 ZipArchive **显式写入条目名**，而不是把文件摊到临时目录再
+  // 交给 Compress-Archive。
+  //
+  // 原因：Compress-Archive 会把 Windows 的 `\` 直接写进 zip 条目名。虽然
+  // 大多数解压工具能容忍，但 Linux 下的 unzip 会报
+  // 「appears to use backslashes as path separators」，在云托管构建日志里
+  // 表现为一堆噪声，且个别工具会因此认不出目录结构。zip 规范要求 `/`。
+  //
+  // 另外这样也不用 staging 目录，代码更短。
+  const psScript = `
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$zipPath = ${psLiteral(outPath)}
+if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+$zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+try {
+  $entries = @(
+${files.map((file) => `    @{ Name = ${psLiteral(file)}; Source = ${psLiteral(path.join(repoRoot, file))} }`).join(",\n")}
+  )
+  foreach ($entry in $entries) {
+    # 条目名恒用 '/' 分隔，符合 zip 规范。
+    $name = $entry.Name -replace '\\\\', '/'
+    $created = $zip.CreateEntry($name, [System.IO.Compression.CompressionLevel]::Optimal)
+    $stream = $created.Open()
+    try {
+      $bytes = [System.IO.File]::ReadAllBytes($entry.Source)
+      $stream.Write($bytes, 0, $bytes.Length)
+    } finally { $stream.Dispose() }
   }
-
-  execFileSync(
-    "powershell",
-    [
-      "-NoProfile",
-      "-Command",
-      `Compress-Archive -Path '${staging}\\*' -DestinationPath '${outPath}' -Force`
-    ],
-    { stdio: "inherit" }
-  );
-  rmSync(staging, { recursive: true, force: true });
+} finally { $zip.Dispose() }
+`;
+  execFileSync("powershell", ["-NoProfile", "-Command", psScript], { stdio: "inherit" });
 
   const zipped = statSync(outPath).size;
   console.log("");
@@ -178,6 +187,11 @@ function main() {
   if (zipped > SIZE_WARN) {
     console.warn("\n⚠ 已接近 2 MiB 上限，若被拒请检查是否混入了多余文件。");
   }
+}
+
+/** 把任意字符串安全地嵌进 PowerShell 单引号字符串（单引号需写成两个）。 */
+function psLiteral(value) {
+  return `'${String(value).replace(/'/g, "''")}'`;
 }
 
 main();
