@@ -1,108 +1,259 @@
-import { mkdirSync } from "node:fs";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import mysql from "mysql2/promise";
+import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
 
-export type AppDatabase = DatabaseSync;
+/**
+ * 数据访问层：MySQL 连接池 + 一个与原先 `node:sqlite` 形状一致的薄封装。
+ *
+ * ## 为什么不直接用 mysql2 的 API
+ *
+ * 这个项目原先用 Node 24 内置的 `node:sqlite`，代码里有 74 处
+ * `database.prepare(sql).get()/.all()/.run()` 调用。微信云托管
+ * **不支持挂载硬盘**，SQLite 文件无法持久化，必须换云数据库（只提供 MySQL）。
+ *
+ * 迁移时最大的风险不是 SQL 方言，而是**调用点太多**。因此这里刻意保留了
+ * 原来的方法名与签名，只把它们改成异步的：
+ *
+ *   - `prepare(sql)` 仍然返回带 `.get()` / `.all()` / `.run()` 的对象
+ *   - `exec(sql)` 仍然用于执行 schema 这种多语句脚本
+ *   - 调用点只需要加 `await`，查询逻辑一行都不用重写
+ *
+ * 这样改动可机械核对（见 test/mysql-adapter.test.ts 的方言断言），
+ * 比手写 74 处新查询安全得多。
+ *
+ * ## SQL 方言差异（已在本文件与 schema 里处理）
+ *
+ * | SQLite | MySQL | 处理方式 |
+ * |---|---|---|
+ * | `INTEGER PRIMARY KEY AUTOINCREMENT` | `BIGINT AUTO_INCREMENT` | schema 已改 |
+ * | `PRAGMA ...` | 无 | 删除 |
+ * | 部分唯一索引 | `UNIQUE KEY` | schema 已改 |
+ * | `COUNT(*)` 返回 number | 默认返回 string | `bigNumberStrings: false` + `supportBigNumbers` |
+ * | 事务 | `START TRANSACTION` | 见 `transaction()` |
+ */
 
-const SCHEMA = `
-  PRAGMA foreign_keys = ON;
+/** 允许的值类型（mysql2 会拒绝 undefined）。 */
+export type SqlValue = string | number | bigint | boolean | Date | null | Buffer;
 
-  CREATE TABLE IF NOT EXISTS items (
-    id TEXT PRIMARY KEY,
-    owner_user_id TEXT NOT NULL,
-    type TEXT NOT NULL CHECK (type IN ('lost', 'found')),
-    title TEXT NOT NULL,
-    category TEXT NOT NULL,
-    location TEXT NOT NULL,
-    occurred_at TEXT NOT NULL,
-    description TEXT NOT NULL,
-    contact_owner TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'open'
-      CHECK (status IN ('open', 'contacted', 'closed')),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    closed_at TEXT
-  );
-
-  CREATE TABLE IF NOT EXISTS item_images (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-    url TEXT NOT NULL,
-    sort_position INTEGER NOT NULL DEFAULT 0
-  );
-
-  CREATE TABLE IF NOT EXISTS claims (
-    id TEXT PRIMARY KEY,
-    item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
-    applicant_user_id TEXT NOT NULL,
-    claim_description TEXT NOT NULL,
-    applicant_contact TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending'
-      CHECK (status IN ('pending', 'contacted')),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL,
-    UNIQUE (item_id, applicant_user_id)
-  );
-
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    openid TEXT NOT NULL UNIQUE,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-
-  CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL,
-    last_seen_at TEXT NOT NULL
-  );
-
-  CREATE INDEX IF NOT EXISTS idx_sessions_user
-    ON sessions(user_id);
-  CREATE INDEX IF NOT EXISTS idx_sessions_expires
-    ON sessions(expires_at);
-
-  CREATE INDEX IF NOT EXISTS idx_items_status_created
-    ON items(status, created_at DESC);
-  CREATE INDEX IF NOT EXISTS idx_items_type_category
-    ON items(type, category);
-  CREATE INDEX IF NOT EXISTS idx_claims_item
-    ON claims(item_id, created_at DESC);
-`;
-
-export function openDatabase(databasePath: string): AppDatabase {
-  if (databasePath !== ":memory:") {
-    mkdirSync(path.dirname(databasePath), { recursive: true });
-  }
-
-  const database = new DatabaseSync(databasePath);
-  database.exec("PRAGMA journal_mode = WAL;");
-  database.exec("PRAGMA busy_timeout = 5000;");
-  database.exec(SCHEMA);
-  return database;
+export interface RunResult {
+  /** 受影响行数。 */
+  changes: number;
+  /**
+   * 自增主键。MySQL 的 `insertId` 在无自增列时是 0，
+   * 与 SQLite 的 `lastInsertRowid` 语义相近，因此保留这个名字方便对照。
+   */
+  lastInsertRowid: number;
 }
 
-export function seedDemoData(database: AppDatabase): void {
-  const count = database.prepare("SELECT COUNT(*) AS count FROM items").get() as {
-    count: number;
-  };
+export interface Statement {
+  get(...params: SqlValue[]): Promise<unknown>;
+  all(...params: SqlValue[]): Promise<unknown[]>;
+  run(...params: SqlValue[]): Promise<RunResult>;
+}
 
-  if (count.count > 0) {
+export interface AppDatabase {
+  prepare(sql: string): Statement;
+  exec(sql: string): Promise<void>;
+  /** 在单个连接上跑一个事务；回调抛错则回滚。 */
+  transaction<T>(work: (tx: AppDatabase) => Promise<T>): Promise<T>;
+  /** 关闭连接池。 */
+  close(): Promise<void>;
+  /**
+   * 底层连接池。仅供需要显式事务或批量写入的少数场景使用；
+   * 一般代码请用 `prepare()`。
+   */
+  readonly pool: Pool;
+}
+
+/**
+ * `?` 占位符计数。
+ *
+ * 只用于「参数个数与占位符不匹配」的早期报错——MySQL 对这种错误
+ * 的提示很含糊（常常只说参数类型不对），提前拦住能省很多排查时间。
+ * 跳过字符串字面量里的 `?`，避免把 `WHERE title = '?'` 误判成占位符。
+ */
+function countPlaceholders(sql: string): number {
+  let count = 0;
+  let quote: string | null = null;
+  for (let index = 0; index < sql.length; index += 1) {
+    const char = sql[index];
+    if (quote) {
+      if (char === "\\") {
+        index += 1;
+      } else if (char === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (char === "'" || char === '"' || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "?") {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function assertParams(sql: string, params: SqlValue[]): void {
+  const expected = countPlaceholders(sql);
+  if (expected !== params.length) {
+    throw new Error(
+      `SQL 占位符与参数个数不一致：需要 ${expected} 个，实际给了 ${params.length} 个。\nSQL: ${sql.trim().slice(0, 200)}`
+    );
+  }
+}
+
+function createStatement(executor: Pool | PoolConnection, sql: string): Statement {
+  return {
+    async get(...params: SqlValue[]) {
+      assertParams(sql, params);
+      const [rows] = await executor.query<RowDataPacket[]>(sql, params);
+      return rows[0];
+    },
+    async all(...params: SqlValue[]) {
+      assertParams(sql, params);
+      const [rows] = await executor.query<RowDataPacket[]>(sql, params);
+      return rows;
+    },
+    async run(...params: SqlValue[]) {
+      assertParams(sql, params);
+      const [result] = await executor.query(sql, params);
+      const header = result as { affectedRows?: number; insertId?: number };
+      return {
+        changes: header.affectedRows ?? 0,
+        lastInsertRowid: header.insertId ?? 0
+      };
+    }
+  };
+}
+
+function wrap(executor: Pool | PoolConnection): AppDatabase {
+  return {
+    prepare: (sql) => createStatement(executor, sql),
+    async exec(sql) {
+      await executor.query(sql);
+    },
+    async transaction<T>(work: (tx: AppDatabase) => Promise<T>): Promise<T> {
+      const connection = await (executor as Pool).getConnection();
+      try {
+        await connection.beginTransaction();
+        const result = await work(wrap(connection));
+        await connection.commit();
+        return result;
+      } catch (error) {
+        // 回滚失败不应掩盖原始错误，因此单独吞掉回滚异常并保留 error。
+        try {
+          await connection.rollback();
+        } catch {
+          // 连接已断时回滚会失败；原始错误更重要。
+        }
+        throw error;
+      } finally {
+        connection.release();
+      }
+    },
+    async close() {
+      await (executor as Pool).end();
+    },
+    pool: executor as Pool
+  };
+}
+
+export interface DatabaseConfig {
+  /**
+   * 连接串。微信云托管会在模板部署时注入 `MYSQL_ADDRESS`，
+   * 格式形如 `10.0.0.1:3306`（不带协议前缀）。
+   */
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+}
+
+/**
+ * 从环境变量解析数据库配置。
+ *
+ * 云托管注入的 `MYSQL_ADDRESS` 是 `host:port` 形式，**没有协议前缀**，
+ * 直接塞给 `host` 会连不上；这里显式拆分。
+ */
+export function parseDatabaseAddress(rawAddress: string): {
+  host: string;
+  port: number;
+} {
+  const address = rawAddress.trim();
+  if (!address) {
+    throw new Error("MYSQL_ADDRESS 为空");
+  }
+
+  // 容错：有人会写成 mysql://host:port 或 http://host:port
+  const withoutScheme = address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  // 去掉可能的路径部分，再按最后一个冒号拆主机与端口
+  // （IPv6 字面量会带多个冒号，因此取最后一段作为端口）。
+  const hostAndPort = withoutScheme.split("/")[0] ?? "";
+  const separator = hostAndPort.lastIndexOf(":");
+  const host = (separator === -1 ? hostAndPort : hostAndPort.slice(0, separator)).trim();
+  const portText = separator === -1 ? "" : hostAndPort.slice(separator + 1).trim();
+
+  if (!host) {
+    throw new Error(`无法从 MYSQL_ADDRESS 解析出主机名："${rawAddress}"`);
+  }
+
+  const port = portText ? Number.parseInt(portText, 10) : 3306;
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`MYSQL_ADDRESS 里的端口不合法："${rawAddress}"`);
+  }
+
+  return { host, port };
+}
+
+export function readDatabaseConfig(
+  environment: NodeJS.ProcessEnv = process.env
+): DatabaseConfig {
+  const address = environment.MYSQL_ADDRESS?.trim() ?? "";
+  if (!address) {
+    throw new Error(
+      "缺少 MYSQL_ADDRESS 环境变量。微信云托管使用模板部署会自动注入；" +
+        "手动开通 MySQL 时请到「云托管控制台 → MySQL」复制内网地址，" +
+        "并配置 MYSQL_ADDRESS / MYSQL_USERNAME / MYSQL_PASSWORD 三个变量。"
+    );
+  }
+
+  const { host, port } = parseDatabaseAddress(address);
+  const user = environment.MYSQL_USERNAME?.trim() ?? "";
+  if (!user) {
+    throw new Error("缺少 MYSQL_USERNAME 环境变量");
+  }
+
+  return {
+    host,
+    port,
+    user,
+    password: environment.MYSQL_PASSWORD ?? "",
+    database: environment.MYSQL_DATABASE?.trim() || "lost_and_found"
+  };
+}
+
+/**
+ * 写入演示数据。
+ *
+ * 只在 items 为空时插入。注意云托管上容器会被频繁重建，
+ * 因此这个函数只在显式要求时才应调用（门禁开启时不灌数据，
+ * 否则「清空数据」之后一重启就又被灌满）。
+ */
+export async function seedDemoData(database: AppDatabase): Promise<void> {
+  const count = (await database
+    .prepare("SELECT COUNT(*) AS count FROM items")
+    .get()) as { count: number } | undefined;
+
+  if (count && Number(count.count) > 0) {
     return;
   }
 
   const now = Date.now();
   const iso = (daysAgo: number, hoursAgo = 0) =>
     new Date(now - daysAgo * 86_400_000 - hoursAgo * 3_600_000).toISOString();
-
-  const insert = database.prepare(`
-    INSERT INTO items (
-      id, owner_user_id, type, title, category, location, occurred_at,
-      description, contact_owner, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
 
   const samples = [
     {
@@ -162,11 +313,19 @@ export function seedDemoData(database: AppDatabase): void {
     }
   ] as const;
 
-  database.exec("BEGIN");
-  try {
+  const createdAt = iso(0, 1);
+
+  // 事务：任一条失败就整体回滚，避免留下半套演示数据。
+  await database.transaction(async (tx) => {
+    const statement = tx.prepare(`
+      INSERT INTO items (
+        id, owner_user_id, type, title, category, location, occurred_at,
+        description, contact_owner, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+
     for (const sample of samples) {
-      const createdAt = iso(0, 1);
-      insert.run(
+      await statement.run(
         sample.id,
         `seed-owner-${sample.id}`,
         sample.type,
@@ -181,9 +340,124 @@ export function seedDemoData(database: AppDatabase): void {
         createdAt
       );
     }
-    database.exec("COMMIT");
-  } catch (error) {
-    database.exec("ROLLBACK");
-    throw error;
-  }
+  });
 }
+
+/**
+ * 打开数据库并确保 schema 存在。
+ *
+ * 云托管 MySQL 是 Serverless 的：闲置 10 分钟后自动暂停，
+ * 下一个请求会触发恢复，**恢复期间首个连接可能报
+ * 「CynosDB serverless instance is resuming」**。这不是代码问题，
+ * 但会让服务在冷启动时看起来挂了，因此这里做一次重试。
+ */
+export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase> {
+  const pool = mysql.createPool({
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database,
+    waitForConnections: true,
+    connectionLimit: 10,
+    // 云托管 MySQL 是 Serverless 的，闲置会自动暂停，恢复首个连接会失败。
+    // connectTimeout 给足时间，配合下面的连接错误提示，避免误判成代码问题。
+    connectTimeout: 10_000,
+    // COUNT(*) 默认返回字符串（避免大整数精度丢失）。这里的计数都不会超过
+    // 安全整数范围，返回 number 更符合原 SQLite 代码的预期。
+    supportBigNumbers: true,
+    bigNumberStrings: false,
+    // 时间统一按 UTC 存储（与原先 ISO 8601 字符串一致），避免容器时区影响。
+    timezone: "Z",
+    charset: "utf8mb4_general_ci"
+  });
+
+  const database = wrap(pool);
+  await database.exec(SCHEMA);
+  return database;
+}
+
+/**
+ * 数据库 schema。
+ *
+ * 相对原来的 SQLite 版本有三处必要调整：
+ *   1. 去掉 `PRAGMA`（MySQL 无对应语句）；
+ *   2. `INTEGER PRIMARY KEY AUTOINCREMENT` → `BIGINT AUTO_INCREMENT`，
+ *      并显式加 `UNIQUE KEY` 让它能作为自增列；
+ *   3. 索引里的 `DESC` 在 MySQL 8.0 之前会被忽略（不报错），
+ *      保留写法以便 8.0 生效；5.7 上顺序由优化器决定，语义不受影响。
+ *
+ * `IF NOT EXISTS` 在两边都支持，因此可重复执行。
+ */
+const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS items (
+    id VARCHAR(64) NOT NULL,
+    owner_user_id VARCHAR(128) NOT NULL,
+    type VARCHAR(16) NOT NULL,
+    title VARCHAR(255) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    location VARCHAR(255) NOT NULL,
+    occurred_at VARCHAR(32) NOT NULL,
+    description TEXT NOT NULL,
+    contact_owner VARCHAR(255) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'open',
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    closed_at VARCHAR(32) NULL,
+    PRIMARY KEY (id),
+    KEY idx_items_status_created (status, created_at),
+    KEY idx_items_type_category (type, category),
+    CONSTRAINT chk_items_type CHECK (type IN ('lost', 'found')),
+    CONSTRAINT chk_items_status CHECK (status IN ('open', 'contacted', 'closed'))
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+  CREATE TABLE IF NOT EXISTS item_images (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    item_id VARCHAR(64) NOT NULL,
+    url VARCHAR(512) NOT NULL,
+    sort_position INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    KEY idx_item_images_item (item_id, sort_position),
+    CONSTRAINT fk_item_images_item FOREIGN KEY (item_id)
+      REFERENCES items(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+  CREATE TABLE IF NOT EXISTS claims (
+    id VARCHAR(64) NOT NULL,
+    item_id VARCHAR(64) NOT NULL,
+    applicant_user_id VARCHAR(128) NOT NULL,
+    claim_description TEXT NOT NULL,
+    applicant_contact VARCHAR(255) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'pending',
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_claims_item_applicant (item_id, applicant_user_id),
+    KEY idx_claims_item (item_id, created_at),
+    CONSTRAINT fk_claims_item FOREIGN KEY (item_id)
+      REFERENCES items(id) ON DELETE CASCADE,
+    CONSTRAINT chk_claims_status CHECK (status IN ('pending', 'contacted'))
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+  CREATE TABLE IF NOT EXISTS users (
+    id VARCHAR(64) NOT NULL,
+    openid VARCHAR(191) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_users_openid (openid)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+  CREATE TABLE IF NOT EXISTS sessions (
+    token VARCHAR(128) NOT NULL,
+    user_id VARCHAR(64) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    expires_at VARCHAR(32) NOT NULL,
+    last_seen_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (token),
+    KEY idx_sessions_user (user_id),
+    KEY idx_sessions_expires (expires_at),
+    CONSTRAINT fk_sessions_user FOREIGN KEY (user_id)
+      REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+`;

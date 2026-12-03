@@ -29,7 +29,12 @@ import {
   type AuthService,
   type LoginIdentity
 } from "./auth.js";
-import { openDatabase, seedDemoData, type AppDatabase } from "./db.js";
+import {
+  openDatabase,
+  readDatabaseConfig,
+  seedDemoData,
+  type AppDatabase
+} from "./db.js";
 import {
   rankFuzzySearch,
   rankPossibleMatches,
@@ -67,7 +72,13 @@ function isApiRequest(url: string): boolean {
  * 而不必依赖 `process.env`（多测试并行时会互相干扰）。
  */
 export interface BuildServerOptions {
-  databasePath?: string;
+  /**
+   * 已打开的数据库实例。传入时不再自行创建连接池。
+   *
+   * 这里收的是实例而不是路径：MySQL 连接池必须异步创建，
+   * 无法放进同步的选项对象。测试通过它注入连到测试库的实例。
+   */
+  database?: AppDatabase;
   uploadsDir?: string;
   webDistDir?: string;
   seed?: boolean;
@@ -99,6 +110,12 @@ interface UploadInput {
   dataUrl?: unknown;
 }
 
+/**
+ * 从数据库读出的条目行。
+ *
+ * `isOwner` 是 SQL 里的 `CASE WHEN ... THEN 1 ELSE 0 END`，
+ * 因此是 **number**（SQLite/MySQL 都不返回布尔）。
+ */
 interface PublicItemRow {
   id: string;
   type: "lost" | "found";
@@ -115,6 +132,18 @@ interface PublicItemRow {
   claimCount: number;
   isOwner: number;
 }
+
+/**
+ * 对外返回的详情。与行类型的差异：
+ *   - `isOwner` 已转成真正的布尔，客户端不必再判 0/1；
+ *   - 多出 `ownerContact`（仅发布者/管理页可见）与 `images` 图片列表。
+ */
+type ItemDetail = Omit<PublicItemRow, "isOwner" | "claimCount"> & {
+  claimCount: number;
+  isOwner: boolean;
+  ownerContact: string | null;
+  images: string[];
+};
 
 interface AiResponseMetadata {
   configured: boolean;
@@ -238,16 +267,16 @@ interface OwnedItemRow {
  * 载入物品并确认当前用户是发布者。
  * 「不存在」返回 404，「不是我的」返回 403，避免用 403 泄漏 id 是否存在。
  */
-function requireOwnedItem(
+async function requireOwnedItem(
   database: AppDatabase,
   itemId: string,
   userId: string
-): OwnedItemRow {
-  const item = database
+): Promise<OwnedItemRow> {
+  const item = (await database
     .prepare(
       "SELECT id, owner_user_id AS ownerUserId, status, title FROM items WHERE id = ?"
     )
-    .get(itemId) as OwnedItemRow | undefined;
+    .get(itemId)) as OwnedItemRow | undefined;
 
   if (!item) {
     throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
@@ -270,24 +299,24 @@ function resolveUserId(
   request: FastifyRequest,
   auth: AuthService,
   required: true
-): string;
+): Promise<string>;
 function resolveUserId(
   request: FastifyRequest,
   auth: AuthService,
   required?: false
-): string | null;
-function resolveUserId(
+): Promise<string | null>;
+async function resolveUserId(
   request: FastifyRequest,
   auth: AuthService,
   required = false
-): string | null {
+): Promise<string | null> {
   const authorization = request.headers.authorization;
   if (typeof authorization === "string" && authorization.startsWith("Bearer ")) {
     const token = authorization.slice("Bearer ".length).trim();
     if (!token) {
       throw new ApiError(401, "登录状态无效，请重新进入小程序", "UNAUTHORIZED");
     }
-    const userId = auth.resolveToken(token);
+    const userId = await auth.resolveToken(token);
     if (!userId) {
       throw new ApiError(401, "登录状态已过期，请重新进入小程序", "SESSION_EXPIRED");
     }
@@ -319,13 +348,16 @@ function resolveUserId(
  * 客户端可以随便填。如果用它判门禁，任何人伪造一个头部
  * 就能读到全库数据，门禁完全等于没有。
  */
-function hasVisitorSession(request: FastifyRequest, auth: AuthService): boolean {
+async function hasVisitorSession(
+  request: FastifyRequest,
+  auth: AuthService
+): Promise<boolean> {
   const authorization = request.headers.authorization;
   if (typeof authorization !== "string" || !authorization.startsWith("Bearer ")) {
     return false;
   }
   const token = authorization.slice("Bearer ".length).trim();
-  return Boolean(token) && auth.resolveToken(token) !== null;
+  return Boolean(token) && (await auth.resolveToken(token)) !== null;
 }
 
 /**
@@ -334,17 +366,17 @@ function hasVisitorSession(request: FastifyRequest, auth: AuthService): boolean 
  * 有会话用会话身份；没有会话时回落到临时设备身份，
  * 仅供未启用门禁的本地调试与兼容旧数据使用。
  */
-function readVisitorUserId(
+async function readVisitorUserId(
   request: FastifyRequest,
   auth: AuthService
-): string | null {
+): Promise<string | null> {
   const authorization = request.headers.authorization;
   if (typeof authorization === "string" && authorization.startsWith("Bearer ")) {
     const token = authorization.slice("Bearer ".length).trim();
     if (!token) {
       return null;
     }
-    return auth.resolveToken(token);
+    return await auth.resolveToken(token);
   }
 
   const header = request.headers["x-user-id"];
@@ -476,15 +508,14 @@ function attachStaticRoutes(
   });
 }
 
-function itemDetail(
+async function itemDetail(
   database: AppDatabase,
   itemId: string,
   userId: string | null
-) {
+): Promise<ItemDetail | undefined> {
   // 「是否为发布者」只决定联系方式是否可见：公开接口拿不到，发布者本人可以。
   // 管理页不是发布者，所以走 adminItemDetail，不能复用这里的过滤。
-  const detail = readItemDetail(database, itemId, userId);
-  return detail;
+  return await readItemDetail(database, itemId, userId);
 }
 
 /**
@@ -494,13 +525,13 @@ function itemDetail(
  * 抽成独立函数是为了让 `itemDetail`（过滤）与 `adminItemDetail`（不过滤）
  * 共用同一段字段映射，避免两处 SQL 漂移。
  */
-function readItemDetail(
+async function readItemDetail(
   database: AppDatabase,
   itemId: string,
   userId: string | null,
   revealOwnerContact = false
-) {
-  const item = database
+): Promise<ItemDetail | undefined> {
+  const item = (await database
     .prepare(
       `
       SELECT
@@ -527,24 +558,24 @@ function readItemDetail(
       WHERE i.id = ?
       `
     )
-    .get(userId ?? "", itemId) as unknown as PublicItemRow | undefined;
+    .get(userId ?? "", itemId)) as unknown as PublicItemRow | undefined;
 
   if (!item) {
     throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
   }
 
-  const images = database
+  const images = (await database
     .prepare(
       "SELECT url FROM item_images WHERE item_id = ? ORDER BY sort_position, id"
     )
-    .all(itemId) as Array<{ url: string }>;
+    .all(itemId)) as Array<{ url: string }>;
 
   // 联系方式只在请求者本人是发布者时返回，公开访问拿不到。
   let ownerContact: string | null = null;
   if (revealOwnerContact || asBoolean(item.isOwner)) {
-    const owner = database
+    const owner = (await database
       .prepare("SELECT contact_owner AS contactOwner FROM items WHERE id = ?")
-      .get(itemId) as { contactOwner: string } | undefined;
+      .get(itemId)) as { contactOwner: string } | undefined;
     ownerContact = owner?.contactOwner ?? null;
   }
 
@@ -570,14 +601,12 @@ function adminItemDetail(database: AppDatabase, itemId: string) {
 export async function buildServer(
   options: BuildServerOptions = {}
 ): Promise<FastifyInstance> {
-  const databasePath =
-    options.databasePath ??
-    path.resolve(process.cwd(), "data", "lost-and-found.sqlite");
   const uploadsDir =
     options.uploadsDir ?? path.resolve(process.cwd(), "uploads");
   const webDistDir =
     options.webDistDir ?? path.resolve(import.meta.dirname, "../../web/dist");
-  const database = openDatabase(databasePath);
+  const database =
+    options.database ?? (await openDatabase(readDatabaseConfig(process.env)));
   const ai = options.ai ?? createAiService();
   const auth = options.auth ?? createAuthService(database);
   const adminAuth = options.adminAuth ?? createAdminAuthService();
@@ -589,9 +618,9 @@ export async function buildServer(
   // 一重启就会被重新灌满演示条目——用户以为清干净了，其实没有。
   // 需要演示数据时显式传 seed: true。
   if (options.seed ?? !loginRequired) {
-    seedDemoData(database);
+    await seedDemoData(database);
   }
-  auth.purgeExpiredSessions();
+  await auth.purgeExpiredSessions();
 
   const app = Fastify({
     logger: options.logger ?? false,
@@ -639,7 +668,7 @@ export async function buildServer(
   >();
 
   app.addHook("onClose", async () => {
-    database.close();
+    await database.close();
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -713,7 +742,7 @@ export async function buildServer(
       // 认证接口本身必须放行，否则永远登不进去。
       return;
     }
-    if (hasVisitorSession(request, auth)) {
+    if (await hasVisitorSession(request, auth)) {
       return;
     }
     throw new ApiError(
@@ -794,7 +823,7 @@ export async function buildServer(
 
   app.get("/api/items", async (request) => {
     const query = request.query as Record<string, string | undefined>;
-    const userId = resolveUserId(request, auth);
+    const userId = await resolveUserId(request, auth);
     const keyword = query.q?.trim() ?? "";
     const conditions: string[] = [];
     const params: Array<string | number> = [userId ?? ""];
@@ -826,7 +855,7 @@ export async function buildServer(
     const where = conditions.length
       ? `WHERE ${conditions.join(" AND ")}`
       : "";
-    const rows = database
+    const rows = await database
       .prepare(
         `
         SELECT
@@ -937,10 +966,13 @@ export async function buildServer(
   app.get("/api/items/:id/matches", async (request) => {
     const { id } = request.params as { id: string };
     const query = request.query as Record<string, string | undefined>;
-    const userId = resolveUserId(request, auth);
-    const sourceDetail = itemDetail(database, id, userId);
+    const userId = await resolveUserId(request, auth);
+    const sourceDetail = await itemDetail(database, id, userId);
+    if (!sourceDetail) {
+      throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
+    }
     const source = aiCandidate(sourceDetail);
-    const candidates = database
+    const candidates = await database
       .prepare(
         `
         SELECT
@@ -1070,12 +1102,12 @@ export async function buildServer(
 
   app.get("/api/items/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const userId = resolveUserId(request, auth);
-    return itemDetail(database, id, userId);
+    const userId = await resolveUserId(request, auth);
+    return await itemDetail(database, id, userId);
   });
 
   app.post("/api/uploads", async (request) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     enforceRate(`upload:${userId}`, 12, 10 * 60_000);
 
     const { dataUrl } = request.body as UploadInput;
@@ -1107,7 +1139,7 @@ export async function buildServer(
   });
 
   app.post("/api/items", async (request, reply) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     enforceRate(`create-item:${userId}`, 6, 10 * 60_000);
     const body = (request.body ?? {}) as ItemInput;
 
@@ -1124,7 +1156,7 @@ export async function buildServer(
     const now = new Date().toISOString();
     database.exec("BEGIN");
     try {
-      database
+      await database
         .prepare(
           `
           INSERT INTO items (
@@ -1157,18 +1189,18 @@ export async function buildServer(
       throw error;
     }
 
-    return reply.code(201).send(itemDetail(database, id, userId));
+    return reply.code(201).send(await itemDetail(database, id, userId));
   });
 
   app.post("/api/items/:id/claims", async (request, reply) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     enforceRate(`create-claim:${userId}`, 8, 10 * 60_000);
     const { id: itemId } = request.params as { id: string };
     const body = (request.body ?? {}) as ClaimInput;
     const description = requireText(body.description, "物品特征说明", 8, 500);
     const contact = requireText(body.contact, "联系方式", 3, 100);
 
-    const item = database
+    const item = await database
       .prepare("SELECT owner_user_id AS ownerUserId, status FROM items WHERE id = ?")
       .get(itemId) as
       | { ownerUserId: string; status: "open" | "contacted" | "closed" }
@@ -1184,7 +1216,7 @@ export async function buildServer(
       throw new ApiError(409, "这条信息已经关闭");
     }
 
-    const existing = database
+    const existing = await database
       .prepare(
         "SELECT id FROM claims WHERE item_id = ? AND applicant_user_id = ?"
       )
@@ -1197,7 +1229,7 @@ export async function buildServer(
     const now = new Date().toISOString();
     database.exec("BEGIN");
     try {
-      database
+      await database
         .prepare(
           `
           INSERT INTO claims (
@@ -1207,7 +1239,7 @@ export async function buildServer(
           `
         )
         .run(claimId, itemId, userId, description, contact, now, now);
-      database
+      await database
         .prepare(
           "UPDATE items SET status = 'contacted', updated_at = ? WHERE id = ? AND status = 'open'"
         )
@@ -1227,8 +1259,8 @@ export async function buildServer(
   });
 
   app.get("/api/me/items", async (request) => {
-    const userId = resolveUserId(request, auth, true);
-    const rows = database
+    const userId = await resolveUserId(request, auth, true);
+    const rows = await database
       .prepare(
         `
         SELECT
@@ -1284,8 +1316,8 @@ export async function buildServer(
   });
 
   app.get("/api/me/claims", async (request) => {
-    const userId = resolveUserId(request, auth, true);
-    const claims = database
+    const userId = await resolveUserId(request, auth, true);
+    const claims = await database
       .prepare(
         `
         SELECT
@@ -1310,9 +1342,9 @@ export async function buildServer(
   });
 
   app.post("/api/me/claims/:id/contacted", async (request) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     const { id } = request.params as { id: string };
-    const claim = database
+    const claim = await database
       .prepare(
         `
         SELECT c.id, c.item_id AS itemId
@@ -1328,12 +1360,12 @@ export async function buildServer(
     }
 
     const now = new Date().toISOString();
-    database
+    await database
       .prepare(
         "UPDATE claims SET status = 'contacted', updated_at = ? WHERE id = ?"
       )
       .run(now, id);
-    database
+    await database
       .prepare(
         "UPDATE items SET status = 'contacted', updated_at = ? WHERE id = ? AND status = 'open'"
       )
@@ -1347,10 +1379,10 @@ export async function buildServer(
    * 已关闭的信息也允许修改，便于纠正错别字后再重新发布。
    */
   app.put("/api/items/:id", async (request) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     enforceRate(`update-item:${userId}`, 20, 10 * 60_000);
     const { id } = request.params as { id: string };
-    requireOwnedItem(database, id, userId);
+    await requireOwnedItem(database, id, userId);
     const body = (request.body ?? {}) as ItemInput;
 
     const type = parseItemType(body.type);
@@ -1362,14 +1394,14 @@ export async function buildServer(
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
 
-    const previousImages = database
+    const previousImages = await database
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
       .all(id) as Array<{ url: string }>;
 
     const now = new Date().toISOString();
     database.exec("BEGIN");
     try {
-      database
+      await database
         .prepare(
           `
           UPDATE items
@@ -1408,7 +1440,7 @@ export async function buildServer(
         continue;
       }
       // 同一张图片可能被其他信息引用，仍有引用时不要删除。
-      const stillReferenced = database
+      const stillReferenced = await database
         .prepare("SELECT 1 AS ok FROM item_images WHERE url = ? LIMIT 1")
         .get(image.url);
       if (stillReferenced) {
@@ -1422,24 +1454,24 @@ export async function buildServer(
       }
     }
 
-    return itemDetail(database, id, userId);
+    return await itemDetail(database, id, userId);
   });
 
   /** 删除自己发布的信息。认领申请随外键级联删除。 */
   app.delete("/api/items/:id", async (request) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     enforceRate(`delete-item:${userId}`, 20, 10 * 60_000);
     const { id } = request.params as { id: string };
-    requireOwnedItem(database, id, userId);
+    await requireOwnedItem(database, id, userId);
 
-    const images = database
+    const images = await database
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
       .all(id) as Array<{ url: string }>;
 
     database.prepare("DELETE FROM items WHERE id = ?").run(id);
 
     for (const image of images) {
-      const stillReferenced = database
+      const stillReferenced = await database
         .prepare("SELECT 1 AS ok FROM item_images WHERE url = ? LIMIT 1")
         .get(image.url);
       if (stillReferenced) {
@@ -1457,13 +1489,13 @@ export async function buildServer(
   });
 
   app.post("/api/items/:id/close", async (request) => {
-    const userId = resolveUserId(request, auth, true);
+    const userId = await resolveUserId(request, auth, true);
     const { id } = request.params as { id: string };
-    const item = requireOwnedItem(database, id, userId);
+    const item = await requireOwnedItem(database, id, userId);
 
     if (item.status !== "closed") {
       const now = new Date().toISOString();
-      database
+      await database
         .prepare(
           "UPDATE items SET status = 'closed', closed_at = ?, updated_at = ? WHERE id = ?"
         )
@@ -1543,28 +1575,46 @@ export async function buildServer(
 
   /** 概览统计。 */
   app.get("/api/admin/stats", async () => {
-    const one = (sql: string): number =>
-      Number((database.prepare(sql).get() as { c: number }).c);
+    const one = async (sql: string): Promise<number> => {
+      const row = (await database.prepare(sql).get()) as { c: number } | undefined;
+      return Number(row?.c ?? 0);
+    };
+
+    // 这些查询互相独立，并发发出即可；连接池会各自分配连接。
+    const [
+      total,
+      open,
+      contacted,
+      closed,
+      lost,
+      found,
+      claimTotal,
+      claimPending,
+      users,
+      images
+    ] = await Promise.all([
+      one("SELECT COUNT(*) c FROM items"),
+      one("SELECT COUNT(*) c FROM items WHERE status = 'open'"),
+      one("SELECT COUNT(*) c FROM items WHERE status = 'contacted'"),
+      one("SELECT COUNT(*) c FROM items WHERE status = 'closed'"),
+      one("SELECT COUNT(*) c FROM items WHERE type = 'lost'"),
+      one("SELECT COUNT(*) c FROM items WHERE type = 'found'"),
+      one("SELECT COUNT(*) c FROM claims"),
+      one("SELECT COUNT(*) c FROM claims WHERE status <> 'contacted'"),
+      one("SELECT COUNT(*) c FROM users"),
+      one("SELECT COUNT(*) c FROM item_images")
+    ]);
+
+    const latest = (await database
+      .prepare("SELECT MAX(created_at) m FROM items")
+      .get()) as { m: string | null } | undefined;
 
     return {
-      items: {
-        total: one("SELECT COUNT(*) c FROM items"),
-        open: one("SELECT COUNT(*) c FROM items WHERE status = 'open'"),
-        contacted: one("SELECT COUNT(*) c FROM items WHERE status = 'contacted'"),
-        closed: one("SELECT COUNT(*) c FROM items WHERE status = 'closed'"),
-        lost: one("SELECT COUNT(*) c FROM items WHERE type = 'lost'"),
-        found: one("SELECT COUNT(*) c FROM items WHERE type = 'found'")
-      },
-      claims: {
-        total: one("SELECT COUNT(*) c FROM claims"),
-        pending: one("SELECT COUNT(*) c FROM claims WHERE status <> 'contacted'")
-      },
-      users: one("SELECT COUNT(*) c FROM users"),
-      images: one("SELECT COUNT(*) c FROM item_images"),
-      latestCreatedAt:
-        (database.prepare("SELECT MAX(created_at) m FROM items").get() as {
-          m: string | null;
-        }).m ?? null
+      items: { total, open, contacted, closed, lost, found },
+      claims: { total: claimTotal, pending: claimPending },
+      users,
+      images,
+      latestCreatedAt: latest?.m ?? null
     };
   });
 
@@ -1609,7 +1659,7 @@ export async function buildServer(
     }
     const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
 
-    const rows = database
+    const rows = await database
       .prepare(
         `
         SELECT
@@ -1652,9 +1702,9 @@ export async function buildServer(
   /** 单条详情（管理视角：含联系方式与全部认领申请）。 */
   app.get("/api/admin/items/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const detail = adminItemDetail(database, id);
+    const detail = await adminItemDetail(database, id);
 
-    const claims = database
+    const claims = await database
       .prepare(
         `
         SELECT id,
@@ -1675,7 +1725,7 @@ export async function buildServer(
   /** 管理页编辑：可改内容，也可直接改状态。 */
   app.put("/api/admin/items/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const exists = database
+    const exists = await database
       .prepare("SELECT status FROM items WHERE id = ?")
       .get(id) as { status: string } | undefined;
     if (!exists) {
@@ -1703,7 +1753,7 @@ export async function buildServer(
     // 状态与 closed_at 必须一起维护，否则「重开」后会留下关闭时间。
     const closedAt = status === "closed" ? (exists.status === "closed" ? null : now) : null;
 
-    database
+    await database
       .prepare(
         `
         UPDATE items
@@ -1729,18 +1779,18 @@ export async function buildServer(
 
     // 非关闭状态要显式清掉关闭时间。
     if (status !== "closed") {
-      database
+      await database
         .prepare("UPDATE items SET closed_at = NULL WHERE id = ?")
         .run(id);
     }
 
-    return adminItemDetail(database, id);
+    return await adminItemDetail(database, id);
   });
 
   /** 管理页关闭 / 重开。 */
   app.post("/api/admin/items/:id/status", async (request) => {
     const { id } = request.params as { id: string };
-    const exists = database
+    const exists = await database
       .prepare("SELECT 1 AS ok FROM items WHERE id = ?")
       .get(id);
     if (!exists) {
@@ -1754,7 +1804,7 @@ export async function buildServer(
     }
 
     const now = new Date().toISOString();
-    database
+    await database
       .prepare(
         "UPDATE items SET status = ?, closed_at = ?, updated_at = ? WHERE id = ?"
       )
@@ -1766,14 +1816,14 @@ export async function buildServer(
   /** 管理页删除：可删除任意条目（普通接口只能删自己的）。 */
   app.delete("/api/admin/items/:id", async (request) => {
     const { id } = request.params as { id: string };
-    const exists = database
+    const exists = await database
       .prepare("SELECT 1 AS ok FROM items WHERE id = ?")
       .get(id);
     if (!exists) {
       throw new ApiError(404, "没有找到这条信息", "NOT_FOUND");
     }
 
-    const images = database
+    const images = await database
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
       .all(id) as Array<{ url: string }>;
 
@@ -1781,7 +1831,7 @@ export async function buildServer(
     database.prepare("DELETE FROM items WHERE id = ?").run(id);
 
     for (const image of images) {
-      const stillReferenced = database
+      const stillReferenced = await database
         .prepare("SELECT 1 AS ok FROM item_images WHERE url = ? LIMIT 1")
         .get(image.url);
       if (stillReferenced) {
@@ -1800,7 +1850,7 @@ export async function buildServer(
 
   /** 管理页查看全部认领申请（含联系方式）。 */
   app.get("/api/admin/claims", async () => {
-    const claims = database
+    const claims = await database
       .prepare(
         `
         SELECT
@@ -1825,7 +1875,7 @@ export async function buildServer(
   /** 标记认领已联系。 */
   app.post("/api/admin/claims/:id/contacted", async (request) => {
     const { id } = request.params as { id: string };
-    const exists = database
+    const exists = await database
       .prepare("SELECT 1 AS ok FROM claims WHERE id = ?")
       .get(id);
     if (!exists) {
@@ -1843,7 +1893,7 @@ export async function buildServer(
       throw new ApiError(401, "管理口令无效，请重新登录", "ADMIN_UNAUTHORIZED");
     }
 
-    const rows = database
+    const rows = await database
       .prepare(
         `
         SELECT

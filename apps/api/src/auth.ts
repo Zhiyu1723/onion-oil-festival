@@ -32,9 +32,9 @@ export interface AuthService {
    */
   login(code: string, anonymousId: string | null): Promise<LoginIdentity>;
   /** 用会话令牌解析出用户 ID；令牌无效或过期时返回 null。 */
-  resolveToken(token: string): string | null;
+  resolveToken(token: string): Promise<string | null>;
   /** 清理过期会话，返回删除条数。 */
-  purgeExpiredSessions(): number;
+  purgeExpiredSessions(): Promise<number>;
 }
 
 export function isValidLegacyUserId(value: string): boolean {
@@ -99,17 +99,17 @@ export function createAuthService(
   const wechatEnabled = Boolean(appId && appSecret);
   const appIdSuffix = appId.length >= 4 ? appId.slice(-4) : null;
 
-  function upsertUser(openid: string): string {
-    const existing = database
+  async function upsertUser(openid: string): Promise<string> {
+    const existing = (await database
       .prepare("SELECT id FROM users WHERE openid = ?")
-      .get(openid) as { id: string } | undefined;
+      .get(openid)) as { id: string } | undefined;
     if (existing) {
       return existing.id;
     }
 
     const id = randomUUID();
     const now = isoTimestamp();
-    database
+    await database
       .prepare(
         "INSERT INTO users (id, openid, created_at, updated_at) VALUES (?, ?, ?, ?)"
       )
@@ -117,11 +117,13 @@ export function createAuthService(
     return id;
   }
 
-  function issueSession(userId: string): { token: string; expiresAt: string } {
+  async function issueSession(
+    userId: string
+  ): Promise<{ token: string; expiresAt: string }> {
     const token = createToken();
     const now = isoTimestamp();
     const expiresAt = isoTimestamp(SESSION_TTL_MS);
-    database
+    await database
       .prepare(
         `
         INSERT INTO sessions (token, user_id, created_at, expires_at, last_seen_at)
@@ -136,24 +138,25 @@ export function createAuthService(
    * 把匿名身份名下的历史数据迁移到正式身份。
    * 只在目标身份尚未拥有同名数据时执行，避免覆盖。
    */
-  function migrateAnonymousData(userId: string, anonymousId: string): void {
+  async function migrateAnonymousData(
+    userId: string,
+    anonymousId: string
+  ): Promise<void> {
     if (!isValidLegacyUserId(anonymousId) || anonymousId === userId) {
       return;
     }
 
-    const alreadyMigrated = database
+    const alreadyMigrated = (await database
       .prepare("SELECT id FROM users WHERE id = ?")
-      .get(anonymousId) as { id: string } | undefined;
+      .get(anonymousId)) as { id: string } | undefined;
     if (alreadyMigrated) {
       return;
     }
 
-    database
-      .prepare(
-        "UPDATE items SET owner_user_id = ? WHERE owner_user_id = ?"
-      )
+    await database
+      .prepare("UPDATE items SET owner_user_id = ? WHERE owner_user_id = ?")
       .run(userId, anonymousId);
-    database
+    await database
       .prepare(
         "UPDATE claims SET applicant_user_id = ? WHERE applicant_user_id = ?"
       )
@@ -193,11 +196,11 @@ export function createAuthService(
     async login(code, anonymousId) {
       if (wechatEnabled) {
         const openid = await exchangeCodeForOpenId(code);
-        const userId = upsertUser(openid);
+        const userId = await upsertUser(openid);
         if (anonymousId) {
-          migrateAnonymousData(userId, anonymousId);
+          await migrateAnonymousData(userId, anonymousId);
         }
-        const session = issueSession(userId);
+        const session = await issueSession(userId);
         return {
           userId,
           openid,
@@ -210,11 +213,11 @@ export function createAuthService(
       // 用设备临时 ID 派生一个稳定身份，让整条会话链路可以完整联调。
       const seed = anonymousId?.trim() || code;
       const openid = developmentOpenId(seed);
-      const userId = upsertUser(openid);
+      const userId = await upsertUser(openid);
       if (anonymousId) {
-        migrateAnonymousData(userId, anonymousId);
+        await migrateAnonymousData(userId, anonymousId);
       }
-      const session = issueSession(userId);
+      const session = await issueSession(userId);
       return {
         userId,
         openid,
@@ -223,29 +226,29 @@ export function createAuthService(
       };
     },
 
-    resolveToken(token) {
-      const row = database
+    async resolveToken(token) {
+      const row = (await database
         .prepare(
           "SELECT user_id AS userId, expires_at AS expiresAt FROM sessions WHERE token = ?"
         )
-        .get(token) as { userId: string; expiresAt: string } | undefined;
+        .get(token)) as { userId: string; expiresAt: string } | undefined;
 
       if (!row) {
         return null;
       }
       if (new Date(row.expiresAt).getTime() <= Date.now()) {
-        database.prepare("DELETE FROM sessions WHERE token = ?").run(token);
+        await database.prepare("DELETE FROM sessions WHERE token = ?").run(token);
         return null;
       }
 
-      database
+      await database
         .prepare("UPDATE sessions SET last_seen_at = ? WHERE token = ?")
         .run(isoTimestamp(), token);
       return row.userId;
     },
 
-    purgeExpiredSessions() {
-      const result = database
+    async purgeExpiredSessions() {
+      const result = await database
         .prepare("DELETE FROM sessions WHERE expires_at <= ?")
         .run(isoTimestamp());
       return Number(result.changes);
