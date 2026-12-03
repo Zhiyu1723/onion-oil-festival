@@ -23,6 +23,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { describeAddressFreshness } from "./lib/lan-address.mjs";
 
 const projectRoot = path.resolve("apps/miniapp");
 const cliCandidates = [
@@ -203,12 +204,48 @@ function ensureLoggedIn(cli) {
   console.log("   ✓ 已登录");
 }
 
+/**
+ * 上传前确认「包里的 API 地址」还是本机当前地址。
+ *
+ * 域名模式下这个地址是电脑的局域网 IP，由 DHCP 分配，换 WiFi 后会变。
+ * 地址过期时上传出来的版本连不上 API，而报错信息指向的是域名或网络，
+ * 跟「IP 变了」毫无关系，很难查到。所以宁可在这里提前说清楚。
+ *
+ * 只警告不中止：地址过期仍可能是有意为之（比如给别的网段打包）。
+ */
+function warnStaleApiAddress() {
+  const localConfigPath = path.join(
+    projectRoot,
+    "miniprogram",
+    "config.local.ts"
+  );
+  if (!existsSync(localConfigPath)) {
+    return;
+  }
+  const content = readFileSync(localConfigPath, "utf8");
+  const cloudValue =
+    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ?? "";
+  const localValue =
+    /export\s+const\s+localApiBaseUrl\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ??
+    "";
+
+  const freshness = describeAddressFreshness({
+    // 云托管模式下真正生效的是环境 ID，不是这个地址；此时不需要比对。
+    apiBaseUrl: localValue,
+    usesCloudContainer: Boolean(cloudValue.trim())
+  });
+  if (freshness) {
+    console.log(`  ${freshness}\n`);
+  }
+}
+
 function main() {
   const cli = findCli();
   const version = readArg("version") || defaultVersion();
   const desc = readArg("desc") || defaultDescription();
 
   runValidation();
+  warnStaleApiAddress();
   ensureLoggedIn(cli);
 
   const projectConfig = JSON.parse(

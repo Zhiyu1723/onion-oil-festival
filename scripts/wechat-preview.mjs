@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { describeAddressFreshness } from "./lib/lan-address.mjs";
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = path.resolve(scriptDirectory, "..");
@@ -75,6 +76,30 @@ if (!cli) {
 const { url, source } = configuredApiBaseUrl();
 console.log(`即将打进预览包的 API 地址：${url}`);
 console.log(`  来源：${source}`);
+
+// 地址新鲜度：域名模式下 API 地址是电脑的局域网 IP，而它是 DHCP 分配的，
+// 换 WiFi 后会变。地址过期时预览包连不上，但报错信息不会提到「IP 变了」，
+// 所以在上传前就比对一次。
+{
+  const localConfigPath = path.join(
+    projectPath,
+    "miniprogram",
+    "config.local.ts"
+  );
+  const localConfig = existsSync(localConfigPath)
+    ? readFileSync(localConfigPath, "utf8")
+    : "";
+  const cloudValue =
+    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(localConfig)?.[1] ??
+    "";
+  const freshness = describeAddressFreshness({
+    apiBaseUrl: url,
+    usesCloudContainer: Boolean(cloudValue.trim())
+  });
+  if (freshness) {
+    console.log(`  ${freshness}`);
+  }
+}
 
 if (/^http:\/\//i.test(url)) {
   console.log("");
