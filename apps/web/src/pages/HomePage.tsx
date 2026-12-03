@@ -134,14 +134,17 @@ export function HomePage() {
       <section className="hero" data-layout="hero">
         <div className="shell hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">校园失物招领 · 统一信息板</p>
-            <h1>
-              丢了，别只在
+            <p className="eyebrow eyebrow--academy">
+              <span className="academy-glyph">水木书院</span>
+              <span>从游节 · 校园失物招领信息板</span>
+            </p>
+            <h1 aria-label="“宝贝回家”——沐沐寻物">
+              “宝贝回家”
               <br />
-              群里问。
+              <span className="hero-name-secondary">沐沐寻物</span>
             </h1>
             <p className="hero-lead" data-role="hero-subtext">
-              把寻物与招领集中到一张公开信息板。留下一条清晰线索，让下一位看见的人更容易回应。
+              沐沐寻物把分散的寻物与招领信息集中到一张公开信息板。留下一条清晰线索，让下一位看见的人更容易回应。
             </p>
             <div className="hero-actions">
               <Link className="button button--primary" to="/publish">
@@ -163,23 +166,34 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="hero-poster" aria-label="平台说明">
-            <div className="poster-tab poster-tab--lost">
-              <span>寻</span>
-              <p>丢了东西</p>
-              <small>说明线索与遗失地点</small>
+          <div className="hero-visual">
+            <div className="hero-poster" aria-label="平台说明">
+              <div className="poster-tab poster-tab--lost">
+                <span>寻</span>
+                <p>丢了东西</p>
+                <small>说明线索与遗失地点</small>
+              </div>
+              <div className="poster-seam" aria-hidden="true" />
+              <div className="poster-tab poster-tab--found">
+                <span>招</span>
+                <p>拾到东西</p>
+                <small>描述特征并等待回应</small>
+              </div>
+              <p className="poster-note">
+                <span className="poster-school">宝贝回家 · 沐沐寻物</span>
+                联系方式默认隐藏
+                <br />
+                由发布者查看申请后联系
+              </p>
             </div>
-            <div className="poster-seam" aria-hidden="true" />
-            <div className="poster-tab poster-tab--found">
-              <span>招</span>
-              <p>拾到东西</p>
-              <small>描述特征并等待回应</small>
-            </div>
-            <p className="poster-note">
-              联系方式默认隐藏
-              <br />
-              由发布者查看申请后联系
-            </p>
+            <figure className="hero-mascot">
+              <img
+                src="/mascot-mumu.png"
+                alt="抱着篮球的沐沐寻物吉祥物"
+                width="436"
+                height="366"
+              />
+            </figure>
           </div>
         </div>
       </section>

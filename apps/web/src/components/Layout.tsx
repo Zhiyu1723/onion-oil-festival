@@ -18,13 +18,17 @@ export function Layout() {
       </a>
       <header className="site-header">
         <div className="shell header-inner">
-          <Link className="brand" to="/" aria-label="归寻首页">
+          <Link
+            className="brand"
+            to="/"
+            aria-label="“宝贝回家”——沐沐寻物"
+          >
             <span className="brand-seal" aria-hidden="true">
-              归
+              <img src="/shuimu-emblem-official.png" alt="" />
             </span>
             <span>
-              <strong>归寻</strong>
-              <small>校园失物招领信息板</small>
+              <strong>宝贝回家</strong>
+              <small>沐沐寻物 · 水木书院失物招领信息板</small>
             </span>
           </Link>
           <nav
@@ -47,7 +51,9 @@ export function Layout() {
 
       <footer className="site-footer">
         <div className="shell footer-inner">
-          <p>归寻只提供信息发布与联系渠道。</p>
+          <p>
+            “宝贝回家”——沐沐寻物 · 水木书院从游节　|　只提供信息发布与联系渠道。
+          </p>
           <p>不保管物品，不判断归属，不参与线下交接与纠纷处理。</p>
         </div>
       </footer>

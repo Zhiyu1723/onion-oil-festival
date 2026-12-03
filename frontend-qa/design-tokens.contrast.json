@@ -1,98 +1,98 @@
 {
   "pairs": [
     {
-      "fg": "#18352e",
-      "bg": "#f5efe3",
+      "fg": "#2f223c",
+      "bg": "#f6f1fa",
       "role": "body",
       "label": "正文 / 页面底色"
     },
     {
-      "fg": "#4c5f56",
-      "bg": "#f5efe3",
+      "fg": "#635471",
+      "bg": "#f6f1fa",
       "role": "body",
       "label": "次级正文 / 页面底色"
     },
     {
-      "fg": "#18352e",
-      "bg": "#fffaf0",
+      "fg": "#2f223c",
+      "bg": "#fefcff",
       "role": "body",
       "label": "正文 / 抬升纸面"
     },
     {
-      "fg": "#4c5f56",
-      "bg": "#fffaf0",
+      "fg": "#635471",
+      "bg": "#fefcff",
       "role": "body",
       "label": "次级正文 / 抬升纸面"
     },
     {
-      "fg": "#4c5f56",
-      "bg": "#e8deca",
+      "fg": "#635471",
+      "bg": "#ece3f4",
       "role": "body",
       "label": "次级正文 / 深纸面"
     },
     {
-      "fg": "#fffaf0",
-      "bg": "#18352e",
+      "fg": "#fefcff",
+      "bg": "#2f223c",
       "role": "body",
       "label": "反白文字 / 深墨"
     },
     {
-      "fg": "#fffaf0",
-      "bg": "#1f4c3f",
+      "fg": "#fefcff",
+      "bg": "#6510ad",
       "role": "body",
-      "label": "主按钮文字 / 深绿"
+      "label": "主按钮文字 / 深紫"
     },
     {
-      "fg": "#1f4c3f",
-      "bg": "#f5efe3",
+      "fg": "#6510ad",
+      "bg": "#f6f1fa",
       "role": "body",
-      "label": "链接 / 页面底色"
+      "label": "链接 / 淡紫页面底色"
     },
     {
-      "fg": "#18352e",
-      "bg": "#f2d59e",
+      "fg": "#2f223c",
+      "bg": "#f3ddbd",
       "role": "body",
       "label": "寻物票签正文 / 琥珀纸"
     },
     {
-      "fg": "#18352e",
-      "bg": "#d8e5dc",
+      "fg": "#2f223c",
+      "bg": "#eadff4",
       "role": "body",
-      "label": "招领票签正文 / 浅绿纸"
+      "label": "招领票签正文 / 浅紫纸"
     },
     {
-      "fg": "#1e5a42",
-      "bg": "#edf5ee",
+      "fg": "#29634a",
+      "bg": "#eaf2ec",
       "role": "body",
       "label": "开放状态 / 状态底"
     },
     {
-      "fg": "#5b3306",
-      "bg": "#fff1d7",
+      "fg": "#5c340d",
+      "bg": "#fff1d9",
       "role": "body",
       "label": "已联系状态 / 状态底"
     },
     {
-      "fg": "#625b51",
-      "bg": "#ede8df",
+      "fg": "#5f5669",
+      "bg": "#ece7ef",
       "role": "body",
       "label": "已关闭状态 / 状态底"
     },
     {
-      "fg": "#702b20",
-      "bg": "#f0d8d1",
+      "fg": "#713229",
+      "bg": "#f3dedb",
       "role": "body",
       "label": "错误说明 / 浅锈红"
     },
     {
-      "fg": "#6e281c",
-      "bg": "#fae8e2",
+      "fg": "#7a2f26",
+      "bg": "#fbe9e5",
       "role": "body",
       "label": "表单错误 / 错误提示底"
     },
     {
-      "fg": "#18452f",
-      "bg": "#e7f2e8",
+      "fg": "#24513b",
+      "bg": "#e7f2e9",
       "role": "body",
       "label": "表单成功 / 成功提示底"
     },
@@ -103,26 +103,26 @@
       "label": "表单提醒 / 提醒底"
     },
     {
-      "fg": "#746f64",
-      "bg": "#fffdf7",
+      "fg": "#746b7f",
+      "bg": "#fbf8ff",
       "role": "body",
       "label": "输入占位符 / 输入框底色"
     },
     {
-      "fg": "#e5ded1",
-      "bg": "#18352e",
+      "fg": "#ece5f1",
+      "bg": "#2f223c",
       "role": "body",
       "label": "页脚正文 / 深墨"
     },
     {
-      "fg": "#8a7c66",
-      "bg": "#fffaf0",
+      "fg": "#8d789e",
+      "bg": "#fefcff",
       "role": "ui",
       "label": "输入框边框 / 抬升纸面"
     },
     {
-      "fg": "#087264",
-      "bg": "#f5efe3",
+      "fg": "#7d37b2",
+      "bg": "#f6f1fa",
       "role": "ui",
       "label": "键盘焦点环 / 页面底色"
     }

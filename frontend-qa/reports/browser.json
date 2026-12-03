@@ -51,7 +51,7 @@
       "failures": [],
       "warnings": [],
       "screenshot": "frontend-qa\\browser\\mobile.png",
-      "screenshot_sha256": "sha256:65b3af13ceee6a5e45f03c8d5285657ba29776910916718dd189540bbaa7cf3c"
+      "screenshot_sha256": "sha256:c13b0accd4e8e9ae5ff65e997f1735a1df3c010358c41243c4375df73e308d82"
     },
     {
       "viewport": "tablet",
@@ -101,7 +101,7 @@
       "failures": [],
       "warnings": [],
       "screenshot": "frontend-qa\\browser\\tablet.png",
-      "screenshot_sha256": "sha256:cf8982cdc1c32eabfd53b1320dd2855039f6ca36e1cf507f1096e882fbf12f0b"
+      "screenshot_sha256": "sha256:135de7ff30fb809054a3d629ac0f50cd41bc573575132eab2db2da6a3fdd2feb"
     },
     {
       "viewport": "desktop",
@@ -151,7 +151,7 @@
       "failures": [],
       "warnings": [],
       "screenshot": "frontend-qa\\browser\\desktop.png",
-      "screenshot_sha256": "sha256:335f9b045cb57b2b5375b61276270d44da6ce2716cec1d3922df2453d2fb14df"
+      "screenshot_sha256": "sha256:376dc00f157c5d902f46112c9a094887b341d31d1b6a3a7e2a0028182d91ea85"
     }
   ],
   "runtime_errors": [],

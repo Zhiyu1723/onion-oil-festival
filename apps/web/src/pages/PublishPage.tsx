@@ -305,7 +305,7 @@ export function PublishPage() {
             </li>
           </ol>
           <div className="guide-note">
-            归寻不保管物品，也不判断物品归属。双方需自行完成联系和交接。
+            “宝贝回家”——沐沐寻物不保管物品，也不判断物品归属。双方需自行完成联系和交接。
           </div>
         </aside>
       </div>
