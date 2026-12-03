@@ -12,7 +12,9 @@ test("失物招领闭环：发布、检索、申请、联系与关闭", async (c
     databasePath: ":memory:",
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
-    seed: true
+    seed: true,
+    // 业务闭环用例与访客门禁无关；门禁由 gate.test.ts 单独覆盖。
+    identityRequired: false
   });
 
   context.after(async () => {
@@ -205,6 +207,8 @@ test("模糊搜索与自动匹配：支持近似文本且只推荐相反类型",
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,
+    // 业务闭环用例与访客门禁无关；门禁由 gate.test.ts 单独覆盖。
+    identityRequired: false,
     ai: disabledAi
   });
 
@@ -344,6 +348,8 @@ test("AI 重排与失败降级：密钥不进入响应", async (context) => {
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,
+    // 业务闭环用例与访客门禁无关；门禁由 gate.test.ts 单独覆盖。
+    identityRequired: false,
     ai: fakeAi
   });
 

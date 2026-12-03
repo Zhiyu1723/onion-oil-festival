@@ -13,7 +13,11 @@ function temporaryWorkspace() {
       databasePath: ":memory:",
       uploadsDir: path.join(root, "uploads"),
       webDistDir: path.join(root, "web"),
-      seed: true
+      seed: true,
+      // 这些用例验证的是令牌与会话本身，与访客门禁无关；
+      // 开着门禁会把「过期令牌」一律提前拦成 IDENTITY_REQUIRED，
+      // 掩盖真正要断言的 SESSION_EXPIRED。
+      identityRequired: false
     }
   };
 }

@@ -202,6 +202,28 @@ function describeToken() {
   return { token, tooShort: false };
 }
 
+/**
+ * 门禁状态。
+ *
+ * 判定逻辑必须与服务端一致（见 server.ts 的 readIdentityRequired），
+ * 否则横幅会告诉你「门禁已开启」而实际没有——那比不显示更糟。
+ */
+function describeGate() {
+  const raw = (process.env.IDENTITY_REQUIRED ?? fileEnv.IDENTITY_REQUIRED ?? "")
+    .trim()
+    .toLowerCase();
+  const required = raw === "" || !["0", "false", "no", "off"].includes(raw);
+
+  const provider = (process.env.IDENTITY_PROVIDER ?? fileEnv.IDENTITY_PROVIDER ?? "")
+    .trim()
+    .toLowerCase();
+
+  return {
+    required,
+    provider: provider === "tsinghua-cas" || provider === "tsinghua" ? "tsinghua-cas" : "development"
+  };
+}
+
 async function printBanner() {
   const candidates = listLanAddresses();
   const reachable = [];
@@ -251,6 +273,18 @@ async function printBanner() {
     console.log(`    ${BOLD}${tokenInfo.token}${RESET}`);
     console.log(`    ${DIM}粘贴到管理页的输入框即可。别发到群里。${RESET}`);
   }
+
+  console.log("");
+  console.log(`  ${BOLD}访客门禁${RESET}`);
+  const gate = describeGate();
+  if (!gate.required) {
+    console.log(`    ${YELLOW}已关闭${RESET}${DIM}（IDENTITY_REQUIRED=0）——任何人都能直接读写数据${RESET}`);
+  } else if (gate.provider === "tsinghua-cas") {
+    console.log(`    ${GREEN}已开启${RESET}  身份来源：${BOLD}清华大学用户电子身份服务系统${RESET}`);
+  } else {
+    console.log(`    ${GREEN}已开启${RESET}  身份来源：${BOLD}本地开发身份${RESET}${DIM}（不校验真实校园身份）${RESET}`);
+  }
+  console.log(`    ${DIM}未登录访问接口会返回 401；管理后台走上面的口令，不受影响${RESET}`);
 
   console.log("");
   console.log(`  ${BOLD}手机真机调试${RESET}${DIM}（小程序需要 API 地址）${RESET}`);

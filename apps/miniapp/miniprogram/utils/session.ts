@@ -61,6 +61,27 @@ export function clearSession(): void {
   }
 }
 
+/**
+ * 保存通过身份认证（清华 CAS / 本地开发身份）拿到的会话。
+ *
+ * 与 `performLogin` 里那段写入逻辑分开，是因为身份认证的令牌不由
+ * `wx.login` 产生，走的是另一条链路；两处共用同一组存储键，
+ * 这样 `ensureSession()` 之后仍然认得这个令牌。
+ */
+export function storeSession(token: string, expiresAt: string): void {
+  try {
+    wx.setStorageSync(TOKEN_KEY, token);
+    wx.setStorageSync(EXPIRES_KEY, expiresAt);
+  } catch {
+    // 存储失败时令牌仍在本轮内存中使用，只是下次启动需要重新登录。
+  }
+}
+
+/** 当前是否已有可用会话（不发起任何网络请求）。 */
+export function hasSession(): boolean {
+  return hasValidToken();
+}
+
 /** 会话是否仍然有效（带 5 分钟提前量，避免边界过期）。 */
 function hasValidToken(): boolean {
   const token = readSessionToken();

@@ -1,3 +1,4 @@
+import { ensureIdentityAccess } from "../../app";
 import type {
   AiMatchMetadata,
   ItemFilters,
@@ -57,7 +58,16 @@ Page({
   },
 
   onShow() {
-    void this.loadItems(false);
+    // 先过门禁再拉数据。
+    //
+    // 顺序很重要：如果先发 listItems，未登录时一定会拿到 401，
+    // 页面会先闪一次「请求失败」再跳登录页。先确认放行再请求，
+    // 用户看到的就是一次干净的跳转。
+    void ensureIdentityAccess({ force: true }).then((allowed) => {
+      if (allowed) {
+        void this.loadItems(false);
+      }
+    });
   },
 
   onPullDownRefresh() {
