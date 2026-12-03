@@ -12,10 +12,9 @@
 }
 
 .app-tabbar__inner {
-  display: grid;
+  display: flex;
   max-width: 760rpx;
   margin: 0 auto;
-  grid-template-columns: repeat(3, 1fr);
 }
 
 .app-tabbar__item {
@@ -25,10 +24,17 @@
   justify-content: center;
   border-radius: 8rpx;
   color: var(--ink-soft);
+  flex: 1;
   flex-direction: column;
   font-size: 20rpx;
   font-weight: 700;
-  gap: 2rpx;
+}
+
+/* 图标与标签的间距用 margin 而不是 flex 的 `gap`：
+   旧版 Android WebView（Chrome < 84）会忽略 `gap`，这里会变成零间距，
+   正好表现为「图标和文字挤在一起、看着没对齐」。margin 到处都支持。 */
+.app-tabbar__item .app-tabbar__glyph {
+  margin-bottom: 2rpx;
 }
 
 .app-tabbar__item.is-active {
@@ -40,8 +46,11 @@
   color: var(--accent);
 }
 
+/* 图标单独写死行高，并省略宋体系字体族。
+   原来的 "Songti SC", STSong, SimSun 在安卓上都不存在，会落到 generic
+   `serif`——衬线的行高与基线度量和黑体差很多，同一行里的图标与文字
+   因此对不齐（安卓上尤其明显）。改用与正文一致的无衬线，度量才一致。 */
 .app-tabbar__glyph {
-  font-family: "Songti SC", STSong, SimSun, serif;
   font-size: 30rpx;
-  line-height: 1.1;
+  line-height: 1;
 }

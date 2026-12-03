@@ -18,6 +18,11 @@ page {
   --success-soft: #eaf2ec;
   --danger: #953b34;
   --danger-soft: #f3dedb;
+  /* 标题/字形图标/数字用的衬线族。
+     注意平台差异：iOS 上有 "Songti SC"（宋体）能出衬线效果；安卓上
+     Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
+     收拢成一个变量，是为了需要按平台调整时只改这一处，而不是散落 21 处。 */
+  --font-display: "Songti SC", STSong, SimSun, serif;
   min-height: 100%;
   color: var(--ink);
   background-color: var(--paper);
@@ -84,7 +89,7 @@ textarea {
 }
 
 .section-title {
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 42rpx;
   font-weight: 700;
   line-height: 1.2;

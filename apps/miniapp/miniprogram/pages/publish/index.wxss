@@ -10,7 +10,7 @@
   display: block;
   max-width: 620rpx;
   margin-top: 12rpx;
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 52rpx;
   font-weight: 700;
   line-height: 1.2;
@@ -60,7 +60,7 @@
 }
 
 .type-choice__glyph {
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 42rpx;
   line-height: 1.1;
 }
@@ -141,7 +141,7 @@
 
 .photo-action__glyph {
   color: var(--accent);
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 28rpx;
   font-weight: 700;
 }

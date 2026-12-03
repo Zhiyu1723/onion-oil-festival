@@ -52,7 +52,7 @@
 }
 
 .hero__name {
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 38rpx;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -84,7 +84,7 @@
   display: flex;
   max-width: 580rpx;
   margin-top: 24rpx;
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 58rpx;
   font-weight: 700;
   line-height: 1.14;
@@ -137,7 +137,7 @@
 }
 
 .search-card__label > text:last-child {
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 30rpx;
   font-weight: 700;
 }
@@ -159,7 +159,7 @@
   justify-content: center;
   border-right: 1rpx solid var(--line);
   color: var(--accent);
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 34rpx;
 }
 
@@ -301,7 +301,7 @@
   display: block;
   margin-bottom: 10rpx;
   color: var(--ink);
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 32rpx;
   font-weight: 700;
 }

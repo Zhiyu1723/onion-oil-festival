@@ -32,7 +32,7 @@
 }
 
 .item-card__glyph {
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 54rpx;
   font-weight: 700;
   line-height: 1;
@@ -100,7 +100,7 @@
 
 .item-card__title {
   display: block;
-  font-family: "Songti SC", STSong, SimSun, serif;
+  font-family: var(--font-display);
   font-size: 34rpx;
   font-weight: 700;
   line-height: 1.35;
