@@ -18,4 +18,11 @@ evidence/browser-qa/
 evidence/render-review/
 # 云托管代码包产物（npm run pack:cloudrun 生成），每次内容不同，不入库。
 dist-cloudrun/
+# 真机预览二维码与本机运行截图：含体验版入口，且每次不同，不该入库。
+# 它们目前是未跟踪文件，这条规则是为了防止 `git add .` 顺手把它们提交上去。
+preview-qr*
+wechat-runtime.png
+# 对比度自检的中间产物（由脚本生成，可随时重跑）。
+apps/miniapp/qa-contrast.json
+apps/miniapp/qa-contrast-tokens.json
 .DS_Store
