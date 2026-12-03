@@ -203,25 +203,21 @@ function describeToken() {
 }
 
 /**
- * 门禁状态。
+ * 登录门禁状态。
  *
- * 判定逻辑必须与服务端一致（见 server.ts 的 readIdentityRequired），
+ * 判定逻辑必须与服务端一致（见 server.ts 的 readLoginRequired），
  * 否则横幅会告诉你「门禁已开启」而实际没有——那比不显示更糟。
  */
-function describeGate() {
-  const raw = (process.env.IDENTITY_REQUIRED ?? fileEnv.IDENTITY_REQUIRED ?? "")
+function describeLogin() {
+  const raw = (process.env.LOGIN_REQUIRED ?? fileEnv.LOGIN_REQUIRED ?? "")
     .trim()
     .toLowerCase();
   const required = raw === "" || !["0", "false", "no", "off"].includes(raw);
 
-  const provider = (process.env.IDENTITY_PROVIDER ?? fileEnv.IDENTITY_PROVIDER ?? "")
-    .trim()
-    .toLowerCase();
+  // 服务端是否具备真实的微信登录能力：缺 AppSecret 时会退化成设备级本地会话。
+  const appSecret = (process.env.WX_APPSECRET ?? fileEnv.WX_APPSECRET ?? "").trim();
 
-  return {
-    required,
-    provider: provider === "tsinghua-cas" || provider === "tsinghua" ? "tsinghua-cas" : "development"
-  };
+  return { required, wechatLogin: appSecret.length > 0 };
 }
 
 async function printBanner() {
@@ -275,14 +271,15 @@ async function printBanner() {
   }
 
   console.log("");
-  console.log(`  ${BOLD}访客门禁${RESET}`);
-  const gate = describeGate();
+  console.log(`  ${BOLD}登录门禁${RESET}`);
+  const gate = describeLogin();
   if (!gate.required) {
-    console.log(`    ${YELLOW}已关闭${RESET}${DIM}（IDENTITY_REQUIRED=0）——任何人都能直接读写数据${RESET}`);
-  } else if (gate.provider === "tsinghua-cas") {
-    console.log(`    ${GREEN}已开启${RESET}  身份来源：${BOLD}清华大学用户电子身份服务系统${RESET}`);
+    console.log(`    ${YELLOW}已关闭${RESET}${DIM}（LOGIN_REQUIRED=0）——任何人都能直接读写数据${RESET}`);
+  } else if (gate.wechatLogin) {
+    console.log(`    ${GREEN}已开启${RESET}  登录方式：${BOLD}微信登录${RESET}${DIM}（wx.login 静默完成，真实 openid）${RESET}`);
   } else {
-    console.log(`    ${GREEN}已开启${RESET}  身份来源：${BOLD}本地开发身份${RESET}${DIM}（不校验真实校园身份）${RESET}`);
+    console.log(`    ${GREEN}已开启${RESET}  登录方式：${BOLD}开发模式本地会话${RESET}`);
+    console.log(`    ${YELLOW}⚠ 缺少 WX_APPSECRET，当前不校验真实微信身份${RESET}${DIM}——任何设备都能拿到会话，仅适合本地开发${RESET}`);
   }
   console.log(`    ${DIM}未登录访问接口会返回 401；管理后台走上面的口令，不受影响${RESET}`);
 

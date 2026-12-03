@@ -31,14 +31,6 @@ export interface AuthService {
    * `anonymousId` 是设备上已有的临时身份，用于把历史数据迁移到新身份。
    */
   login(code: string, anonymousId: string | null): Promise<LoginIdentity>;
-  /**
-   * 用一个**已经在校验阶段确认过**的外部身份签发会话。
-   *
-   * 与 `login` 的分工：`login` 负责向微信换取身份，这里负责「身份已经可信，
-   * 只差发会话」。清华 CAS 的票据校验发生在 `identity.ts`，
-   * 校验通过后走这条路，避免把两种完全不同的凭据协议塞进同一个函数。
-   */
-  loginWithIdentity(openid: string, anonymousId: string | null): LoginIdentity;
   /** 用会话令牌解析出用户 ID；令牌无效或过期时返回 null。 */
   resolveToken(token: string): string | null;
   /** 清理过期会话，返回删除条数。 */
@@ -231,26 +223,8 @@ export function createAuthService(
       };
     },
 
-    loginWithIdentity(openid, anonymousId) {
-      const normalized = openid.trim();
-      if (!normalized) {
-        throw new Error("身份提供者没有给出可用的用户标识");
-      }
-      const userId = upsertUser(normalized);
-      if (anonymousId) {
-        migrateAnonymousData(userId, anonymousId);
-      }
-      const session = issueSession(userId);
-      return {
-        userId,
-        openid: normalized,
-        // 不是开发模式的本地身份，而是真实提供者签发的身份。
-        development: false,
-        ...session
-      };
-    },
-
-    resolveToken(token) {      const row = database
+    resolveToken(token) {
+      const row = database
         .prepare(
           "SELECT user_id AS userId, expires_at AS expiresAt FROM sessions WHERE token = ?"
         )

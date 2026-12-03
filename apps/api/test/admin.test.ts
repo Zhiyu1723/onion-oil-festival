@@ -1,4 +1,4 @@
-import assert from "node:assert/strict";
+﻿import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -19,10 +19,8 @@ async function makeApp(adminToken: string | null = ADMIN_TOKEN) {
     uploadsDir: path.join(temporaryRoot, "uploads"),
     webDistDir: path.join(temporaryRoot, "web"),
     seed: true,
-    // 这些用例验证的是管理后台，与访客门禁无关；门禁由 gate.test.ts
-    // 和 identity-api.test.ts 单独覆盖。开着门禁会把这些请求一律变成 401，
-    // 让真正的回归信号被淹没。
-    identityRequired: false,
+    // 这些用例验证的是管理后台，与登录门禁无关；门禁由 login-gate.test.ts 单独覆盖。
+    loginRequired: false,
     adminAuth: createAdminAuthService(
       adminToken === null ? {} : { ADMIN_TOKEN: adminToken }
     )

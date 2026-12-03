@@ -30,13 +30,6 @@ import {
   type LoginIdentity
 } from "./auth.js";
 import { openDatabase, seedDemoData, type AppDatabase } from "./db.js";
-import { decideGate } from "./gate.js";
-import {
-  createIdentityProvider,
-  type AuthorizationStart,
-  type IdentityProvider,
-  type VisitorIdentity
-} from "./identity.js";
 import {
   rankFuzzySearch,
   rankPossibleMatches,
@@ -53,6 +46,22 @@ const CATEGORIES = new Set([
   "其他"
 ]);
 
+/** 管理后台走独立的 `ADMIN_TOKEN`，不受登录门禁约束。 */
+const ADMIN_PREFIX = "/api/admin/";
+
+/** 认证相关的接口本身必须放行，否则永远登不进去。 */
+const LOGIN_EXEMPT_PREFIXES = ["/api/auth/", "/api/health"] as const;
+
+/**
+ * 是否是 API 请求。
+ *
+ * 只有 API 才受门禁约束；静态页面与上传的图片要能匿名加载，
+ * 否则「请先登录」这个提示本身都渲染不出来。
+ */
+function isApiRequest(url: string): boolean {
+  return url.startsWith("/api/");
+}
+
 /**
  * 导出是为了让测试能直接注入 `adminAuth`，
  * 而不必依赖 `process.env`（多测试并行时会互相干扰）。
@@ -66,10 +75,8 @@ export interface BuildServerOptions {
   ai?: AiService;
   auth?: AuthService;
   adminAuth?: AdminAuthService;
-  /** 身份提供者。测试可直接注入，避免依赖 process.env。 */
-  identityProvider?: IdentityProvider;
-  /** 是否要求访客必须通过身份认证。缺省读 IDENTITY_REQUIRED。 */
-  identityRequired?: boolean;
+  /** 是否要求访客必须先建立微信会话。缺省读 LOGIN_REQUIRED。 */
+  loginRequired?: boolean;
 }
 
 interface ItemInput {
@@ -311,7 +318,6 @@ function resolveUserId(
  * 这一点很关键：`x-user-id` 是接入登录前的临时设备身份，
  * 客户端可以随便填。如果用它判门禁，任何人伪造一个头部
  * 就能读到全库数据，门禁完全等于没有。
- * （这个漏洞是被 identity-api.test.ts 抓出来的。）
  */
 function hasVisitorSession(request: FastifyRequest, auth: AuthService): boolean {
   const authorization = request.headers.authorization;
@@ -349,55 +355,19 @@ function readVisitorUserId(
   return userId;
 }
 
-/**
- * 校验登录完成后要跳回的地址是不是本站。
- *
- * 不做这一步的话，`returnUrl` 就成了**开放重定向**：
- * 任何人都能构造一个指向本站的链接，登录成功后把人送去钓鱼站，
- * 而域名看起来完全可信。因此只接受同源地址。
- */
-export function resolveSafeReturnUrl(
-  returnUrl: unknown,
-  publicOrigin: string
-): string {
-  const fallback = "/";
-  if (typeof returnUrl !== "string" || !returnUrl.trim()) {
-    return fallback;
-  }
-
-  let base: URL;
-  try {
-    base = new URL(publicOrigin);
-  } catch {
-    return fallback;
-  }
-
-  let target: URL;
-  try {
-    target = new URL(returnUrl, base);
-  } catch {
-    return fallback;
-  }
-
-  if (target.origin !== base.origin) {
-    return fallback;
-  }
-  return `${target.pathname}${target.search}`;
-}
-
 function asBoolean(value: unknown): boolean {
   return value === true || value === 1 || value === "1";
 }
 
 /**
- * 是否要求访客登录。
+ * 是否要求访客先登录。
  *
  * 默认**开启**：默认拒绝比默认放行安全——漏配只会让人进不来（立刻发现），
  * 漏关则会让人直接读到全库数据（不会发现）。
  * 只有在明确设置 0/false 时才关闭，用于本地调试。
  */
-export function readIdentityRequired(environment: NodeJS.ProcessEnv): boolean {
-  const raw = environment.IDENTITY_REQUIRED?.trim().toLowerCase();
+export function readLoginRequired(environment: NodeJS.ProcessEnv): boolean {
+  const raw = environment.LOGIN_REQUIRED?.trim().toLowerCase();
   if (raw === undefined || raw === "") {
     return true;
   }
@@ -405,20 +375,17 @@ export function readIdentityRequired(environment: NodeJS.ProcessEnv): boolean {
 }
 
 /** 给状态接口用的一句话说明，便于前端直接展示原因。 */
-export function describeIdentityProvider(
-  provider: Pick<IdentityProvider, "name" | "configured" | "missing">,
-  required: boolean
+export function describeLogin(
+  required: boolean,
+  wechatEnabled: boolean
 ): string {
-  if (!provider.configured) {
-    return `身份提供者 ${provider.name} 配置不完整，缺少：${provider.missing.join("、")}`;
-  }
   if (!required) {
-    return `身份提供者 ${provider.name} 已就绪，但门禁当前已关闭（IDENTITY_REQUIRED=0）`;
+    return "门禁当前已关闭（LOGIN_REQUIRED=0）：任何人都能直接读写数据";
   }
-  if (provider.name === "development") {
-    return "当前使用本地开发身份：不校验真实校园身份，仅用于校内演示";
+  if (!wechatEnabled) {
+    return "已要求登录，但服务端缺少 WX_APPSECRET，当前是开发模式本地会话（不校验真实微信身份）";
   }
-  return "当前使用清华大学用户电子身份服务系统进行登录";
+  return "需通过微信登录后使用；登录由 wx.login 静默完成";
 }
 
 function publicItem(row: PublicItemRow) {
@@ -614,52 +581,14 @@ export async function buildServer(
   const ai = options.ai ?? createAiService();
   const auth = options.auth ?? createAuthService(database);
   const adminAuth = options.adminAuth ?? createAdminAuthService();
-  const identityProvider = options.identityProvider ?? createIdentityProvider();
-  const identityRequired =
-    options.identityRequired ?? readIdentityRequired(process.env);
+  const loginRequired = options.loginRequired ?? readLoginRequired(process.env);
 
-  /**
-   * 已发起但未完成的登录流程。
-   *
-   * 记录 `state → 回跳地址`，用途有两个：
-   *   1. 回调时不接受客户端传来的 returnUrl，只认服务端自己记下的那个，
-   *      彻底断掉「改参数就把人送到别处」这条路；
-   *   2. 校验 state 确实是我们发出去的（防 CSRF），并限制其有效期。
-   */
-  const pendingLogins = new Map<string, { returnUrl: string; expiresAt: number }>();
-  const PENDING_LOGIN_TTL_MS = 10 * 60_000;
-
-  function prunePendingLogins(): void {
-    const now = Date.now();
-    for (const [state, entry] of pendingLogins) {
-      if (entry.expiresAt <= now) {
-        pendingLogins.delete(state);
-      }
-    }
-  }
-
-  /**
-   * 门禁启用却拿不到可用的身份提供者时**拒绝启动**，而不是继续跑。
-   *
-   * 否则会出现最糟的一种情况：服务正常起来、管理页也能开，
-   * 但每个访客都被挡在门外且看不出原因。启动即报错，
-   * 配合下面的提示，能直接把「缺哪个配置」指出来。
-   */
-  if (identityRequired && !identityProvider.configured) {
-    throw new Error(
-      `已启用访客门禁（IDENTITY_REQUIRED=1），但身份提供者 ` +
-        `"${identityProvider.name}" 配置不完整，缺少：` +
-        `${identityProvider.missing.join("、")}。` +
-        `补齐配置后重启；或设 IDENTITY_REQUIRED=0 暂时关闭门禁。`
-    );
-  }
-
-  // 门禁启用时默认不灌演示数据。
+  // 门禁开启时默认不灌演示数据。
   //
   // 原因：seedDemoData 只在 items 为空时插入，所以「清空数据」之后
   // 一重启就会被重新灌满演示条目——用户以为清干净了，其实没有。
   // 需要演示数据时显式传 seed: true。
-  if (options.seed ?? !identityRequired) {
+  if (options.seed ?? !loginRequired) {
     seedDemoData(database);
   }
   auth.purgeExpiredSessions();
@@ -759,178 +688,44 @@ export async function buildServer(
   }));
 
   /**
-   * 访客门禁：未通过身份认证的请求一律拒绝。
+   * 登录门禁：没有微信会话的请求一律拒绝。
    *
-   * 注册在所有路由之前，并按「默认拒绝」判定（见 gate.ts）：
-   * 将来新增的接口会自动受保护，不需要记得回来加一行。
+   * 判定是「默认拒绝」而不是「逐个列出要保护的接口」：
+   * 将来新增一个接口时会自动受保护，不需要记得回来加鉴权——
+   * 漏加一个就等于把整库数据暴露出去。
    */
   app.addHook("preHandler", async (request) => {
-    const decision = decideGate(request, {
-      enabled: identityRequired,
-      isAuthenticated: hasVisitorSession(request, auth)
-    });
-    if (!decision.allowed) {
-      throw new ApiError(
-        decision.status ?? 401,
-        decision.message ?? "请先登录",
-        decision.code ?? "IDENTITY_REQUIRED"
-      );
+    if (!loginRequired) {
+      return;
     }
-  });
-
-  /**
-   * 发起登录。
-   *
-   * 返回 `loginUrl` 而不是直接 302：微信小程序的 `web-view` 需要知道
-   * 要打开哪个地址，无法跟随服务端的重定向。浏览器和 Web 端
-   * 则用 `?redirect=1` 走正常跳转。
-   */
-  app.post("/api/auth/identity/start", async (request, reply) => {
-    const body = (request.body ?? {}) as { returnUrl?: unknown; redirect?: unknown };
-    enforceRate(`identity-start:${request.ip}`, 30, 5 * 60_000);
-
-    const publicOrigin = `${request.protocol}://${request.headers.host ?? "localhost"}`;
-    const returnUrl = resolveSafeReturnUrl(body.returnUrl, publicOrigin);
-
-    let started: AuthorizationStart;
-    try {
-      started = await identityProvider.begin({ returnUrl });
-    } catch (error) {
-      request.log.error({ err: error }, "发起身份认证失败");
-      throw new ApiError(
-        503,
-        "身份认证服务暂时不可用，请稍后重试",
-        "IDENTITY_PROVIDER_UNAVAILABLE"
-      );
+    if (!isApiRequest(request.url)) {
+      // 静态资源与上传的图片不设门禁：页面壳要先能加载出来，
+      // 才轮得到前端去登录。图片本身也不是隐私数据（详情接口仍受保护）。
+      return;
     }
-
-    if (started.kind === "complete") {
-      const session = auth.loginWithIdentity(started.identity.openid, null);
-      return {
-        provider: identityProvider.name,
-        completed: true,
-        token: session.token,
-        userId: session.userId,
-        expiresAt: session.expiresAt,
-        returnUrl
-      };
+    if (request.url.startsWith(ADMIN_PREFIX)) {
+      // 管理后台走独立的 ADMIN_TOKEN。
+      // 若也要求微信会话会死锁：管理员还没登录小程序，
+      // 却连「请输入管理口令」这一步都看不到。
+      return;
     }
-
-    prunePendingLogins();
-    pendingLogins.set(started.state, {
-      returnUrl,
-      expiresAt: Date.now() + PENDING_LOGIN_TTL_MS
-    });
-
-    // 开发身份的跳转地址是相对路径，补全成绝对地址方便小程序直接打开。
-    const loginUrl = started.url.startsWith("http")
-      ? started.url
-      : `${publicOrigin}${started.url}`;
-
-    if (asBoolean(body.redirect)) {
-      return reply.redirect(loginUrl);
+    if (LOGIN_EXEMPT_PREFIXES.some((prefix) => request.url.startsWith(prefix))) {
+      // 认证接口本身必须放行，否则永远登不进去。
+      return;
     }
-
-    return {
-      provider: identityProvider.name,
-      completed: false,
-      state: started.state,
-      loginUrl,
-      returnUrl
-    };
-  });
-
-  /**
-   * 本地开发身份的「学校回调」等价物。
-   *
-   * 真实 CAS 会带着 ticket 跳回我们的 service 地址，这里模拟同一步骤，
-   * 从而让「state 校验 → 票据校验 → 签发会话」这段真正属于我们的逻辑
-   * 可以被完整跑通和测试。它不收集任何凭据。
-   *
-   * 支持两种响应方式，因为两类客户端的需要不同：
-   *   - **GET**：浏览器跳转场景，签发后会 302 到 returnUrl（默认）；
-   *     `?format=json` 时返回令牌，便于脚本联调。
-   *   - **POST**：微信小程序场景。小程序无法跟随服务端重定向拿到最终
-   *     地址，所以由它直接 POST 拿 JSON。
-   *
-   * 只把 POST 暴露给小程序是有意为之：GET 版本留在浏览器里，
-   * 而 state 是一次性的，无论走哪条路都只能消费一次。
-   */
-  const completeIdentityLogin = async (
-    request: FastifyRequest,
-    reply: FastifyReply,
-    payload: { state: string; ticket: string; format: "redirect" | "json" }
-  ) => {
-    const state = payload.state;
-    const entry = pendingLogins.get(state);
-    if (!entry || entry.expiresAt <= Date.now()) {
-      pendingLogins.delete(state);
-      throw new ApiError(400, "登录流程已失效，请重新发起登录", "LOGIN_EXPIRED");
+    if (hasVisitorSession(request, auth)) {
+      return;
     }
-
-    let identity: VisitorIdentity;
-    try {
-      identity = await identityProvider.complete({ state, ticket: payload.ticket });
-    } catch (error) {
-      request.log.warn({ err: error }, "身份校验失败");
-      // 票据错误则这次流程作废，避免用户反复重试同一个坏 state。
-      pendingLogins.delete(state);
-      throw new ApiError(401, "身份校验未通过", "IDENTITY_REJECTED");
-    }
-
-    pendingLogins.delete(state);
-    const session = auth.loginWithIdentity(identity.openid, null);
-
-    if (payload.format === "json") {
-      return {
-        provider: identity.provider,
-        subject: identity.subject,
-        token: session.token,
-        userId: session.userId,
-        expiresAt: session.expiresAt,
-        returnUrl: entry.returnUrl
-      };
-    }
-
-    // 浏览器路径：把令牌放在跳转地址的 hash 里。
-    //
-    // 用 hash 而不是 query：hash 不会进入服务端访问日志和 Referer，
-    // 令牌不会因为一次日志留存而泄漏。前端脚本读取后应立即清除。
-    const separator = entry.returnUrl.includes("?") ? "&" : "?";
-    const target =
-      `${entry.returnUrl}${separator}identity=${encodeURIComponent(identity.provider)}` +
-      `#token=${session.token}`;
-    return reply.redirect(target);
-  };
-
-  app.get("/api/auth/dev/complete", async (request, reply) => {
-    const query = request.query as Record<string, string | undefined>;
-    return completeIdentityLogin(request, reply, {
-      state: query.state?.trim() ?? "",
-      ticket: query.ticket?.trim() ?? "",
-      format: query.format === "json" ? "json" : "redirect"
-    });
-  });
-
-  /**
-   * 小程序用的 JSON 版本。
-   *
-   * POST 而不是 GET：GET 版本留在浏览器跳转路径上，
-   * 分开后小程序不需要处理重定向，浏览器也不受影响。
-   */
-  app.post("/api/auth/dev/complete", async (request, reply) => {
-    const body = (request.body ?? {}) as { state?: unknown; ticket?: unknown };
-    enforceRate(`identity-complete:${request.ip}`, 40, 5 * 60_000);
-    return completeIdentityLogin(request, reply, {
-      state: typeof body.state === "string" ? body.state.trim() : "",
-      ticket: typeof body.ticket === "string" ? body.ticket.trim() : "",
-      format: "json"
-    });
+    throw new ApiError(
+      401,
+      "请先进入小程序完成微信登录",
+      "LOGIN_REQUIRED"
+    );
   });
 
   /**
    * 登录状态探测：小程序启动时先看服务端是否已配置真实微信登录、
-   * 访客门禁是否开启、当前会话是否有效。
+   * 门禁是否开启、当前会话是否有效。
    */
   app.get("/api/auth/status", async (request) => {
     // 以实际生效的 auth 服务为准，而不是重新读一遍 process.env：
@@ -944,15 +739,12 @@ export async function buildServer(
         : auth.appIdSuffix
           ? "已读取 WX_APPID，但缺少 WX_APPSECRET，仍使用开发模式本地会话"
           : "未配置 WX_APPID / WX_APPSECRET，使用开发模式本地会话",
-      identity: {
-        provider: identityProvider.name,
-        configured: identityProvider.configured,
-        missing: identityProvider.missing,
-        // 门禁是否开启：即使提供者可用，也可能被显式关掉。
-        required: identityRequired,
-        // 当前请求是否已经带着有效会话（不把临时设备身份算作已登录）。
+      login: {
+        // 是否要求先登录才能使用平台。
+        required: loginRequired,
+        // 当前请求是否已带着有效会话（不把临时设备身份算作已登录）。
         authenticated: hasVisitorSession(request, auth),
-        message: describeIdentityProvider(identityProvider, identityRequired)
+        message: describeLogin(loginRequired, auth.wechatEnabled)
       }
     };
   });

@@ -1,59 +1,38 @@
-import { fetchAuthStatus } from "./utils/identity";
 import { addPendingResolver, registerPrivacyListener } from "./utils/privacy";
-import { clearSession, readSessionToken } from "./utils/session";
+import { ensureSession, getOrCreateAnonymousId } from "./utils/session";
 
-const LOGIN_PAGE = "/pages/login/index";
-
-/** 登录检查是否正在进行，避免 onLaunch 与页面 onShow 并发发起。 */
-let gateCheck: Promise<boolean> | null = null;
+const LOGIN_RETRY_DELAY_MS = 800;
+const LOGIN_MAX_ATTEMPTS = 2;
 
 /**
- * 检查访客门禁，未登录时跳到登录页。
+ * 启动时建立会话。
  *
- * 返回「是否已放行」。各页面的 `onShow` 也调用它，覆盖一种情况：
- * 用户从登录页返回首页后会话又失效了（例如服务端重启过）。
+ * 登录用的是微信身份（`wx.login` → 服务端 `code2Session`），全程静默，
+ * 用户不需要在界面上做任何操作，因此没有登录页。
  *
- * 之所以不把 `pages/login/index` 放在 `pages` 第一位当首页，
- * 是因为登录成功后要回到首页；用 reLaunch 能保证 tabbar 状态正确，
- * 而把登录页设为首屏会让每次冷启动都先闪一下登录界面。
+ * `anonymousId` 必须在这里就生成并传过去：服务端会用它把此前以匿名方式
+ * 发布的信息迁移到微信身份下。等到登录时才生成会漏掉「首次启动到登录之间」
+ * 这个窗口，用户在登录前发的内容就会留在匿名身份上、之后找不到。
  */
-export function ensureIdentityAccess(options: { force?: boolean } = {}): Promise<boolean> {
-  if (gateCheck && !options.force) {
-    return gateCheck;
+async function bootstrapSession(): Promise<void> {
+  let lastError: unknown = null;
+
+  for (let attempt = 0; attempt < LOGIN_MAX_ATTEMPTS; attempt += 1) {
+    try {
+      await ensureSession();
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt + 1 < LOGIN_MAX_ATTEMPTS) {
+        await new Promise((resolve) => setTimeout(resolve, LOGIN_RETRY_DELAY_MS));
+      }
+    }
   }
 
-  gateCheck = (async () => {
-    const token = readSessionToken();
-
-    let status;
-    try {
-      // 把本地令牌一起发过去，由**服务端**回答是否已认证。
-      // 不能只信本地存的过期时间：令牌可能已被服务端清理（例如重启过、
-      // 或会话被撤销），那种情况下本地时间戳仍然是「未过期」。
-      status = await fetchAuthStatus(token);
-    } catch {
-      // 服务端不可达时不跳登录页：那样用户会看到一个登录按钮，
-      // 点了也只会再次失败。让页面自己展示「连不上服务端」更清楚。
-      return true;
-    }
-
-    if (!status.identity.required) {
-      return true;
-    }
-    if (status.identity.authenticated) {
-      return true;
-    }
-
-    // 门禁开着但服务端不认这个令牌：清掉残留，避免后续请求一直 401。
-    if (token) {
-      clearSession();
-    }
-
-    wx.reLaunch({ url: LOGIN_PAGE });
-    return false;
-  })();
-
-  return gateCheck;
+  // 登录失败不阻断启动：各页面自己的请求会再触发一次登录，
+  // 也会给出「连不上服务端」这类更具体的提示。
+  // 这里只记录，避免把用户卡在白屏上。
+  console.warn("启动时建立会话失败，将在页面请求时重试", lastError);
 }
 
 App({
@@ -72,8 +51,8 @@ App({
       addPendingResolver(resolve, String(eventInfo?.referrer ?? ""));
     });
 
-    // 门禁检查不阻塞启动流程：先让首页画出来，
-    // 未登录时由 reLaunch 切到登录页。
-    void ensureIdentityAccess();
+    // 先把临时身份准备好，再建立会话（迁移历史数据要用到它）。
+    getOrCreateAnonymousId();
+    void bootstrapSession();
   }
 });
