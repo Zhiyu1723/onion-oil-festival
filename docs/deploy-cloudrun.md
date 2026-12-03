@@ -137,28 +137,77 @@ OPENAI_MODEL=gpt-4.1-mini
 
 ## 二、小程序端配置
 
-改一个常量即可切换运行模式：
-
-编辑 `apps/miniapp/miniprogram/config.local.ts`，填入环境 ID：
-
-```ts
-export const cloudEnvId = "prod-1a2b3c4d";   // ← 第 1 步拿到的环境 ID
-export const localApiBaseUrl = "";           // ← 清空，云托管模式不用它
-```
-
-然后清掉局域网地址残留并校验：
+改一个常量即可切换运行模式。用脚本切，不要手改（手改容易漏掉清理局域网地址）：
 
 ```powershell
-npm run miniapp:lan:clear          # 清空 localApiBaseUrl（会保留 cloudEnvId）
+npm run miniapp:cloud -- --env prod-1a2b3c4d   # ← 第 1 步拿到的环境 ID
+```
+
+它会把 `cloudEnvId` 写进 `apps/miniapp/miniprogram/config.local.ts`，
+并**顺手清空** `localApiBaseUrl`——那个值是本机局域网 IP，留在包里等于把内网
+地址写进公开代码。之后校验一遍：
+
+```powershell
 npm run validate:miniapp:release   # 确认没有本机地址残留
 ```
 
+不带参数运行 `npm run miniapp:cloud` 会报告当前处在哪条通道上；
+`--clear` 切回局域网域名模式，`--keep-lan` 保留本机地址（仅本机开发用）。
+
 校验通过后，在微信开发者工具里上传 —— **不需要**配置服务器域名，
-也不需要「不校验合法域名」。
+也不需要「不校验合法域名」。云托管走微信内网通道，**没有域名这个概念**。
 
 `CLOUD_SERVICE_NAME` 在 `apps/miniapp/miniprogram/utils/api.ts`，默认
 `guixun-api`。**如果控制台里服务名不是这个，必须同步改**，否则所有请求都会
 报「服务不存在」，而错误信息看起来跟业务无关，很容易查错方向。
+
+### 为什么必须这样才能消掉「不在以下 request 合法域名列表中」
+
+先说清楚官方规则（[网络 - 使用说明](https://developers.weixin.qq.com/miniprogram/dev/framework/ability/network.html)），
+这里有两条容易混在一起的规定：
+
+1. **非局域网地址**必须配服务器域名，且域名「只支持 `https`」「不能使用 IP 地址或
+   localhost」「必须经过 ICP 备案」。所以 `http://101.5.205.116:3001` 这种
+   地址**根本进不了白名单**——不是我们没配，是规则上不存在这个位置。
+2. **局域网 IP 是例外**：「从基础库 2.4.0 开始，网络接口允许与局域网 IP 通信，
+   但要注意**不允许与本机 IP 通信**」。也就是说局域网地址**压根不需要**进白名单
+   （只要不是手机自己的 IP，例如 `127.0.0.1` 就不行）。
+
+那为什么还会报错？因为**跳过域名校验只在两种情况下生效**：
+开发者工具里，以及手机**开了调试模式**时。文档原文：「此时，在微信开发者工具中
+及手机开启调试模式时，不会进行服务器域名的校验。」
+
+于是结论很清楚：
+
+| 场景 | 局域网 HTTP 能通吗 |
+|---|---|
+| 开发者工具模拟器 | 能（`project.config.json` 里 `urlCheck: false`） |
+| 真机 + 打开调试模式 | 能 |
+| **预览版 / 体验版 / 正式版（未开调试）** | **不能，且无法通过配置解决** |
+
+**预览、体验、正式版一律强制校验**，而局域网地址既不需要配、也没法配。
+所以只要用到这三个版本，就只有一条路：走 `callContainer`。它的优势里官方直接写了
+「无需在小程序后台配置『服务器域名』」和「不耗费任何公网流量，前后端通信走内网」。
+
+云托管也没有公网域名可配——它是微信内网直连。因此**只要还有任何一处请求走
+`wx.request`，这条提示就会一直在**，看起来像是一个永远配不好的设置项。
+判据不是「域名配得对不对」，而是「代码里还有没有用 `wx.request`」。
+
+`npm run test:miniapp` 就是守这一条的：它把 `cloudEnvId` 填上，
+用假的 `wx` 真跑一遍小程序代码，断言 **`wx.request` 的调用次数为 0**。
+健康检查曾经是个漏网之鱼（它固定用 `wx.request`，导致业务全走云托管了、
+它还在报域名错误），现在已修掉并被测试覆盖。
+
+### 云托管还有两个容易漏的前提
+
+1. **基础库最低版本必须 ≥ 2.23.0**。官方原文：「微信小程序基础库版本应该在
+   `2.23.0` 及以上，请务必配套在『小程序管理后台』-『设置』-『功能设置』-
+   『基础库最低版本设置』中，将值设定为 `2.23.0` 及以上。」版本低了
+   `callContainer` 直接不存在。
+2. **`wx.cloud.init()` 必须先执行**，全局一次即可。少了它报的是
+   `Cloud API isn't enabled` 之类与业务无关的错误。我们的 `app.ts`
+   已在 `onLaunch` 里按 `useCloudContainer()` 判断后调用。
+
 
 ---
 
@@ -193,10 +242,13 @@ npm run validate:miniapp:release   # 确认没有本机地址残留
 按顺序过一遍：
 
 - [ ] 云托管环境已创建，环境 ID 已填入 `config.local.ts` 的 `cloudEnvId`
+- [ ] **小程序管理后台 → 设置 → 功能设置 → 基础库最低版本设置 ≥ 2.23.0**
+      （低了 `callContainer` 不存在，报错与业务无关，很难查）
 - [ ] MySQL 已创建，三个 `MYSQL_*` 环境变量已配到服务上
 - [ ] 服务名与控制台一致（默认 `guixun-api`）
 - [ ] 监听端口为 `80`，与 Dockerfile 的 `ENV PORT` 一致
-- [ ] `npm run miniapp:lan:clear` 已执行，`localApiBaseUrl` 为空
+- [ ] `npm run miniapp:cloud -- --env <环境ID>` 已执行（会顺手清空 `localApiBaseUrl`）
+- [ ] `npm run test:miniapp` 通过（断言云托管模式下 `wx.request` 调用数为 0）
 - [ ] `npm run validate:miniapp:release` 无阻塞项
 - [ ] `npm test` 全绿（77 项）
 - [ ] 部署后访问 `/api/health` 返回 `{"ok":true,...}`
@@ -230,12 +282,14 @@ npm run dev           # 起 Web + API
 
 `config.local.ts` 里两个常量**同一时间只用一个**：
 
-| 场景 | `cloudEnvId` | `localApiBaseUrl` |
-|---|---|---|
-| 本机开发 / 真机调试 | 空 | 本机局域网 IP |
-| 体验版 / 正式版 | 环境 ID | 空 |
+| 场景 | `cloudEnvId` | `localApiBaseUrl` | 切换命令 |
+|---|---|---|---|
+| 本机开发 / 真机调试 | 空 | 本机局域网 IP | `npm run miniapp:lan` |
+| 预览 / 体验版 / 正式版 | 环境 ID | 空 | `npm run miniapp:cloud -- --env <环境ID>` |
 
 开发版在开发者工具里仍可勾选「不校验合法域名」访问局域网 HTTP 地址。
+但**预览版和体验版不能**——所以只要用到预览或体验版，就必须切到云托管。
+切过去之后手机不再需要和电脑在同一个 WiFi 下。
 
 ---
 
@@ -260,9 +314,14 @@ npm run dev           # 起 Web + API
 
 ### 请求报「不在以下 request 合法域名列表中」
 
-说明实际走的还是 `wx.request`（域名模式），即 `cloudEnvId` 没生效。
-检查 `config.local.ts` 里 `cloudEnvId` 是否非空，以及 `wx.cloud.init`
-是否成功（启动日志里有「云托管初始化失败」就是 init 失败）。
+**不要**去小程序后台配服务器域名——那条路是死的（IP 和端口永远配不进去，
+云托管也没有域名可配）。这说明代码里还有地方走 `wx.request`：
+
+1. 先确认 `cloudEnvId` 非空：`npm run miniapp:cloud`（不带参数会报告当前模式）。
+2. 再看开发者工具的 Console 里 `wx.cloud.init` 是否失败
+   （启动日志里有「云托管初始化失败」就是 init 失败）。
+3. 都正常却仍报这条，就是**代码里有漏网的 `wx.request`**。
+   跑 `npm run test:miniapp` 定位：它会断言云托管模式下 `wx.request` 调用数为 0。
 
 ### 图片上传失败
 

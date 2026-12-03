@@ -600,6 +600,41 @@ if (typeof appId === "string") {
   }
 }
 
+/**
+ * 云托管要求基础库 ≥ 2.23.0。
+ *
+ * 官方原文：「微信小程序基础库版本应该在 2.23.0 及以上，请务必配套在
+ * 『小程序管理后台』-『设置』-『功能设置』-『基础库最低版本设置』中，
+ * 将值设定为 2.23.0 及以上。」
+ *
+ * 这里只能检查**开发者工具**用的 `libVersion`，后台那个最低版本设置改不了
+ * 项目文件，所以即使这里通过也仍需人工去后台确认——因此提示里写明这一点，
+ * 避免有人看到「本地通过」就以为万事大吉。
+ */
+if (usesCloudContainer()) {
+  const libVersion = projectConfig?.libVersion;
+  const parsed = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(libVersion ?? ""));
+  const tooLow =
+    parsed &&
+    (Number(parsed[1]) < 2 ||
+      (Number(parsed[1]) === 2 && Number(parsed[2]) < 23));
+
+  if (tooLow) {
+    fail(
+      path.join(projectRoot, "project.config.json"),
+      `libVersion 为 "${libVersion}"，低于云托管要求的 2.23.0；` +
+        "低版本下 wx.cloud.callContainer 不存在，报错与业务无关，很难定位"
+    );
+  } else if (String(libVersion ?? "").trim() === "latest") {
+    // 本地用 latest 是安全的，但后台上限必须人工确认一次。
+    warn(
+      path.join(projectRoot, "project.config.json"),
+      "云托管模式下请确认「小程序管理后台 → 设置 → 功能设置 → 基础库最低版本设置」" +
+        "已设为 2.23.0 及以上（该设置不在项目文件里，脚本无法自动检查）"
+    );
+  }
+}
+
 if (failures.length > 0) {
   console.error(`小程序结构检查未通过，共 ${failures.length} 项：`);
   for (const failure of failures) {

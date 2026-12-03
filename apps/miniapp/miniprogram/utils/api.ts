@@ -62,8 +62,47 @@ export interface ApiHealth {
  * 「到底请求了哪个地址」。因此这里把完整 URL 一并返回，而不是只说一句
  * 「网络错误」。刻意不复用 `request()`：它要求先登录，而登录本身也要联网，
  * 会在连不上时给出更难定位的错误。
+ *
+ * **云托管模式下必须走 `callContainer`**（下面单独一个分支）。这是个真实
+ * 踩过的坑：健康检查若固定用 `wx.request`，即使整个业务都走云托管，它仍会
+ * 触发「不在以下 request 合法域名列表中」——因为云托管模式压根没有域名，
+ * 那个地址永远不会被配进白名单。于是「云托管已经配好、业务也通了」的应用
+ * 仍然报域名错误，看起来像是没配好。
  */
 export function checkApiHealth(): Promise<ApiHealth> {
+  if (useCloudContainer()) {
+    // 云托管没有域名可展示，用服务名代替，便于确认路由到了哪个服务。
+    const label = `cloud://${getCloudEnvId()}/${CLOUD_SERVICE_NAME}/api/health`;
+    return new Promise((resolve) => {
+      wx.cloud.callContainer({
+        config: { env: getCloudEnvId() },
+        path: "/api/health",
+        method: "GET",
+        header: { "X-WX-SERVICE": CLOUD_SERVICE_NAME },
+        success(response: ICloud.CallContainerResult) {
+          const reachable =
+            response.statusCode >= 200 && response.statusCode < 300;
+          if (reachable && (response.data as { ok?: boolean })?.ok === true) {
+            resolve({ url: label, ok: true, detail: "连接正常（云托管）" });
+            return;
+          }
+          resolve({
+            url: label,
+            ok: false,
+            detail: `服务端返回 HTTP ${response.statusCode}`
+          });
+        },
+        fail(error: WechatMiniprogram.GeneralCallbackResult) {
+          resolve({
+            url: label,
+            ok: false,
+            detail: describeRequestFailure(error?.errMsg)
+          });
+        }
+      });
+    });
+  }
+
   const url = `${getApiBaseUrl()}/api/health`;
 
   return new Promise((resolve) => {
