@@ -181,8 +181,15 @@
 .search-actions {
   display: flex;
   margin-top: 16rpx;
-  justify-content: flex-end;
-  gap: 14rpx;
+  /* 两个按钮平分整行，而不是向右挤。
+     flex 的 gap 在旧 Android WebView（Chrome < 84）上会被忽略，
+     两个按钮就按原始宽度铺开，一起溢出卡片右边界——
+     真机上实测到过「并排按钮超出边界」正是这个原因。 */
+  justify-content: space-between;
+}
+
+.search-actions .button + .button {
+  margin-left: 14rpx;
 }
 
 .type-tabs {
@@ -234,7 +241,11 @@
   border-radius: 8rpx;
   background: #fbf8ff;
   font-size: 23rpx;
-  gap: 12rpx;
+}
+
+/* 间距用 margin 兜底：flex gap 在旧 Android WebView 上会被忽略 */
+.filter-control > text:last-child {
+  margin-left: 12rpx;
 }
 
 .filter-control__label {
