@@ -166,7 +166,11 @@ async def main() -> int:
 
             await cdp.screenshot(out)
             print(f"  ✓ 截图: {out}")
-            return 0 if heading == "管理后台" and rows > 0 else 1
+            # 判定「管理页是否可用」而不是「库里有没有数据」：
+            # 数据库被清空后行数就是 0，那是正常状态，不该报失败。
+            # 真正要确认的是页面渲染出了管理后台、且没有请求报错。
+            ok = heading == "管理后台" and not api_base
+            return 0 if ok else 1
     finally:
         chrome.terminate()
         for _ in range(20):

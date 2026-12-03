@@ -9,12 +9,50 @@ const warnings = [];
 /** 发布前才需要处理的项；开发期允许存在，因此默认只提示。 */
 const strict = process.argv.includes("--release");
 
+/**
+ * 上传**开发版**时使用。
+ *
+ * 开发版不要求 HTTPS，也不需要在小程序后台配置合法域名，因此
+ * 「trial/release 是占位域名」和「config.local.ts 里留着局域网地址」
+ * 这两项可以带着上传——上传后项目成员在同一局域网内就能真机测试。
+ *
+ * 之所以做成显式开关而不是放宽默认行为：这两项在体验版/正式版里
+ * 是实打实的事故（用户装上就打不开），必须仍然默认拦住。
+ * 开关留在命令行里，"我知道自己在做什么"这件事才有据可查。
+ */
+const developUpload = process.argv.includes("--develop-upload");
+
+if (developUpload && !strict) {
+  console.error(
+    "--develop-upload 需要与 --release 一起使用，否则该开关不起作用。"
+  );
+  process.exit(2);
+}
+
 function fail(locator, message) {
   failures.push(`${path.relative(projectRoot, locator)}: ${message}`);
 }
 
 function warn(locator, message) {
   warnings.push(`${path.relative(projectRoot, locator)}: ${message}`);
+}
+
+/**
+ * 记录一项「只在体验版/正式版才算事故」的提示。
+ *
+ * 带 `--develop-upload` 时不阻塞上传（开发版没有 HTTPS 与域名白名单限制），
+ * 但改为记入 `developNotes` 并在结尾统一列出，避免这类信息被静默吞掉——
+ * 它必须在上传后仍然可见，否则下次正式发布时就想不起来了。
+ */
+const developNotes = [];
+
+function warnReleaseOnly(locator, message) {
+  const text = `${path.relative(projectRoot, locator)}: ${message}`;
+  if (developUpload) {
+    developNotes.push(text);
+    return;
+  }
+  warnings.push(text);
 }
 
 function readJson(filePath) {
@@ -443,7 +481,7 @@ for (const filePath of allFiles) {
 
   // 占位域名：体验版与正式版都无法使用，必须替换。
   if (content.includes("replace-with-your-api.example.com")) {
-    warn(filePath, "仍在使用占位 API 域名 replace-with-your-api.example.com，发布前必须替换为真实 HTTPS 域名");
+    warnReleaseOnly(filePath, "仍在使用占位 API 域名 replace-with-your-api.example.com，发布前必须替换为真实 HTTPS 域名");
   }
 
   if (filePath === CONFIG_SOURCE) {
@@ -502,7 +540,7 @@ if (existsSync(LOCAL_CONFIG_SOURCE)) {
       "无法解析 localApiBaseUrl；该文件会被编译进小程序包，发布前请确认其中没有本机地址"
     );
   } else if (value) {
-    warn(
+    warnReleaseOnly(
       LOCAL_CONFIG_SOURCE,
       `localApiBaseUrl 仍为 "${value}"，会被编译进小程序包；发布前必须运行 npm run miniapp:lan:clear 清空`
     );
@@ -546,3 +584,16 @@ if (warnings.length > 0) {
 console.log(
   `小程序结构检查通过：${appConfig?.pages?.length ?? 0} 个页面，${jsonFiles.length} 个 JSON 配置。`
 );
+
+if (developNotes.length > 0) {
+  console.warn(
+    `\n以下 ${developNotes.length} 项已按「仅上传开发版」放行，**体验版/正式版前必须处理**：`
+  );
+  for (const note of developNotes) {
+    console.warn(`- ${note}`);
+  }
+  console.warn(
+    "开发版不要求 HTTPS，也不需要配置合法域名，因此带着本机地址上传可以真机联调；\n" +
+      "但体验版/正式版会因缺少合法 HTTPS 域名而无法请求接口。"
+  );
+}

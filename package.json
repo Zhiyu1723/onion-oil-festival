@@ -17,6 +17,7 @@
     "test": "npm run test -w @guixun/api && npm run validate:miniapp",
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
     "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
+    "miniapp:upload:dev": "node scripts/upload-miniapp.mjs",
     "wechat:verify": "node scripts/wechat-devtools-verify.mjs",
     "wechat:auto": "node scripts/wechat-devtools-verify.mjs --auto",
     "wechat:runtime": "node scripts/wechat-runtime-check.mjs",
