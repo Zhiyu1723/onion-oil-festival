@@ -7,10 +7,10 @@
     "pages/edit/index"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#f6f1fa",
-    "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "宝贝回家",
-    "backgroundColor": "#f6f1fa",
+    "navigationBarBackgroundColor": "#660874",
+    "navigationBarTextStyle": "white",
+    "navigationBarTitleText": "宝贝回家 · 水木书院",
+    "backgroundColor": "#f7f4fb",
     "backgroundTextStyle": "dark"
   },
   "permission": {

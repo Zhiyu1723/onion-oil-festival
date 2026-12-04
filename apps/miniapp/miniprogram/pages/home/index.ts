@@ -24,6 +24,16 @@ const EMPTY_AI: AiMatchMetadata = {
   message: null
 };
 
+const CAMPUS_LANDMARKS = [
+  "二校门",
+  "一教",
+  "六教",
+  "图书馆",
+  "紫荆操场",
+  "桃李园",
+  "水木书院"
+];
+
 function errorMessage(error: unknown): string {
   return error instanceof Error
     ? error.message
@@ -44,6 +54,7 @@ Page({
   data: {
     filters: { ...EMPTY_FILTERS },
     categories: ["全部类别", ...CATEGORIES],
+    landmarks: CAMPUS_LANDMARKS,
     categoryIndex: 0,
     items: [] as ItemSummary[],
     total: 0,
@@ -129,6 +140,17 @@ Page({
     this.setData(
       {
         "filters.type": type
+      },
+      () => void this.loadItems(false)
+    );
+  },
+
+  selectLandmark(event: WechatMiniprogram.TouchEvent) {
+    const landmark = String(event.currentTarget.dataset.landmark ?? "");
+    const next = this.data.filters.location === landmark ? "" : landmark;
+    this.setData(
+      {
+        "filters.location": next
       },
       () => void this.loadItems(false)
     );

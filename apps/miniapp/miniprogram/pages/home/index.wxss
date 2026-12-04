@@ -1,49 +1,55 @@
 .hero {
   position: relative;
   overflow: hidden;
-  padding: 34rpx 32rpx 160rpx;
-  border-bottom: 2rpx solid var(--line-strong);
-  background:
-    linear-gradient(112deg, rgba(255, 255, 255, 0.36), transparent 42%),
-    var(--paper);
+  padding: 28rpx 32rpx 150rpx;
+  border-bottom: 4rpx solid var(--academy-gold);
+  background: linear-gradient(155deg, #660874 0%, #4e065a 58%, #340740 100%);
+  color: #ffffff;
 }
 
-.hero::after {
+.hero__ripple {
   position: absolute;
-  right: -190rpx;
-  bottom: -240rpx;
-  width: 520rpx;
-  height: 520rpx;
-  border: 2rpx solid rgba(101, 16, 173, 0.1);
+  right: -160rpx;
+  bottom: -200rpx;
+  width: 480rpx;
+  height: 480rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   box-shadow:
-    0 0 0 30rpx rgba(101, 16, 173, 0.03),
-    0 0 0 68rpx rgba(101, 16, 173, 0.018);
-  content: "";
+    0 0 0 36rpx rgba(255, 255, 255, 0.05),
+    0 0 0 76rpx rgba(169, 124, 62, 0.08);
+  pointer-events: none;
 }
 
 .hero__brand {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   gap: 18rpx;
 }
 
 .hero__seal {
-  position: relative;
-  overflow: hidden;
-  width: 76rpx;
-  height: 76rpx;
-  border: 2rpx solid var(--accent);
-  border-radius: 4rpx;
-  background: var(--accent);
+  display: flex;
+  width: 84rpx;
+  height: 84rpx;
+  padding: 6rpx;
+  align-items: center;
+  justify-content: center;
+  border: 2rpx solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 6rpx 18rpx rgba(28, 6, 37, 0.25);
+  flex: none;
 }
 
-.hero__seal image {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: auto;
+.hero__seal-img {
+  width: 100%;
   height: 100%;
+}
+
+.hero__brand-text {
+  min-width: 0;
 }
 
 .hero__name,
@@ -52,8 +58,9 @@
 }
 
 .hero__name {
+  color: #ffffff;
   font-family: var(--font-display);
-  font-size: 38rpx;
+  font-size: 40rpx;
   font-weight: 700;
   letter-spacing: 0.06em;
   line-height: 1.1;
@@ -61,66 +68,82 @@
 
 .hero__subname {
   margin-top: 6rpx;
-  color: var(--ink-soft);
-  font-size: 19rpx;
-  letter-spacing: 0.08em;
+  color: rgba(242, 232, 247, 0.88);
+  font-size: 20rpx;
+  letter-spacing: 0.06em;
 }
 
 .hero__tag {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
-  min-height: 48rpx;
+  min-height: 46rpx;
   align-items: center;
-  margin-top: 54rpx;
-  padding: 4rpx 14rpx;
-  border: 2rpx solid var(--accent);
-  color: var(--accent-deep);
-  background: var(--accent-soft);
-  font-size: 19rpx;
+  margin-top: 38rpx;
+  padding: 4rpx 18rpx;
+  border: 1.5rpx solid rgba(247, 235, 215, 0.45);
+  border-radius: 999rpx;
+  color: #f9e6c4;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 20rpx;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
 .hero__title {
+  position: relative;
+  z-index: 1;
   display: flex;
-  max-width: 580rpx;
-  margin-top: 24rpx;
+  max-width: 560rpx;
+  margin-top: 22rpx;
+  color: #ffffff;
   font-family: var(--font-display);
-  font-size: 58rpx;
+  font-size: 54rpx;
   font-weight: 700;
-  line-height: 1.14;
+  line-height: 1.18;
   flex-direction: column;
 }
 
 .hero__title-accent {
-  color: var(--accent);
+  color: #f8dfa9;
 }
 
 .hero__copy {
+  position: relative;
+  z-index: 1;
   display: block;
-  max-width: 540rpx;
-  margin-top: 22rpx;
-  color: var(--ink-soft);
-  font-size: 24rpx;
+  max-width: 470rpx;
+  margin-top: 18rpx;
+  color: rgba(242, 232, 247, 0.88);
+  font-size: 23rpx;
   line-height: 1.75;
 }
 
-.hero__cta {
+.hero__cta,
+button.hero__cta {
+  position: relative;
+  z-index: 2;
   width: 300rpx;
   margin-top: 28rpx;
+  border: 2rpx solid rgba(248, 223, 169, 0.85);
+  border-radius: 14rpx;
+  color: #480554;
+  background: linear-gradient(135deg, #fffdf8, #f7ebd7);
+  box-shadow: 0 8rpx 22rpx rgba(24, 5, 32, 0.28);
 }
 
 .hero__mascot {
   position: absolute;
   z-index: 1;
-  right: -22rpx;
-  bottom: 20rpx;
-  width: 250rpx;
-  height: 260rpx;
-  filter: drop-shadow(0 14rpx 18rpx rgba(68, 35, 91, 0.14));
+  right: -12rpx;
+  bottom: 72rpx;
+  width: 228rpx;
+  height: 236rpx;
+  filter: drop-shadow(0 14rpx 18rpx rgba(28, 6, 37, 0.28));
 }
 
 .home-content {
-  margin-top: -104rpx;
+  margin-top: -96rpx;
 }
 
 .search-card {
@@ -146,10 +169,10 @@
   display: grid;
   overflow: hidden;
   min-height: 88rpx;
-  border: 2rpx solid var(--line-strong);
-  border-radius: 8rpx;
-  background: #fbf8ff;
-  grid-template-columns: 76rpx minmax(0, 1fr) 96rpx;
+  border: 1.5rpx solid var(--line-strong);
+  border-radius: 14rpx;
+  background: #fcfaff;
+  grid-template-columns: 76rpx minmax(0, 1fr) 112rpx;
 }
 
 .search-box__glyph {
@@ -165,31 +188,44 @@
 
 .search-box__input {
   height: 84rpx;
-  padding: 0 20rpx;
+  padding: 0 18rpx;
 }
 
-.search-box__submit {
+.search-box__submit,
+button.search-box__submit {
   display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 10rpx;
   align-items: center;
   justify-content: center;
+  border-radius: 0;
   color: #ffffff;
-  background: var(--ink);
-  font-size: 24rpx;
+  background: var(--accent);
+  font-size: 25rpx;
   font-weight: 700;
 }
 
 .search-actions {
   display: flex;
   margin-top: 16rpx;
-  /* 两个按钮平分整行，而不是向右挤。
-     flex 的 gap 在旧 Android WebView（Chrome < 84）上会被忽略，
-     两个按钮就按原始宽度铺开，一起溢出卡片右边界——
-     真机上实测到过「并排按钮超出边界」正是这个原因。 */
   justify-content: space-between;
+}
+
+.search-actions .button {
+  flex: 1;
 }
 
 .search-actions .button + .button {
   margin-left: 14rpx;
+}
+
+.button--ai,
+button.button--ai {
+  border-color: rgba(176, 111, 29, 0.35);
+  color: var(--amber-ink);
+  background: linear-gradient(135deg, #fdf3e2, var(--amber-soft));
 }
 
 .type-tabs {
@@ -197,18 +233,76 @@
   margin-top: 20rpx;
   padding: 6rpx;
   border: 1rpx solid var(--line);
+  border-radius: 14rpx;
   background: var(--paper-deep);
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6rpx;
 }
 
-.type-tab {
-  min-height: 72rpx;
+.type-tab,
+button.type-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 70rpx;
+  padding: 0 8rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10rpx;
   color: var(--ink-soft);
-  font-size: 23rpx;
+  font-size: 24rpx;
   font-weight: 700;
 }
 
-.type-tab.is-active {
+.type-tab.is-active,
+button.type-tab.is-active {
+  color: #ffffff;
+  background: var(--accent);
+  box-shadow: 0 4rpx 12rpx rgba(102, 8, 116, 0.22);
+}
+
+.landmark-strip {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx dashed var(--line);
+}
+
+.landmark-strip__label {
+  display: block;
+  margin-bottom: 10rpx;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.landmark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -6rpx 0 0 -10rpx;
+}
+
+.landmark-chip,
+button.landmark-chip {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 52rpx;
+  margin: 6rpx 0 0 10rpx;
+  padding: 0 20rpx;
+  align-items: center;
+  justify-content: center;
+  border: 1rpx solid rgba(102, 8, 116, 0.2);
+  border-radius: 999rpx;
+  color: var(--ink-soft);
+  background: #f8f4fc;
+  font-size: 21rpx;
+  font-weight: 600;
+}
+
+.landmark-chip.is-active,
+button.landmark-chip.is-active {
+  border-color: var(--accent);
   color: #ffffff;
   background: var(--accent);
 }

@@ -27,17 +27,13 @@
 }
 
 .detail-header {
-  padding: 38rpx 32rpx 60rpx;
-  border-bottom: 2rpx solid var(--ink);
-  background:
-    linear-gradient(118deg, rgba(255, 255, 255, 0.34), transparent 55%),
-    var(--amber-soft);
+  padding: 38rpx 32rpx 56rpx;
+  border-bottom: 3rpx solid var(--academy-gold);
+  background: linear-gradient(145deg, #fbf0db 0%, var(--amber-soft) 100%);
 }
 
 .detail-header--found {
-  background:
-    linear-gradient(118deg, rgba(255, 255, 255, 0.34), transparent 55%),
-    var(--accent-soft);
+  background: linear-gradient(145deg, #f8f1fc 0%, var(--accent-soft) 100%);
 }
 
 .detail-header__meta,
@@ -118,9 +114,10 @@
 .image-swiper {
   height: 440rpx;
   margin-bottom: 30rpx;
-  border: 2rpx solid var(--ink);
-  border-radius: 12rpx;
+  border: 1.5rpx solid rgba(102, 8, 116, 0.16);
+  border-radius: 22rpx;
   background: var(--paper-deep);
+  box-shadow: 0 8rpx 26rpx rgba(72, 5, 84, 0.08);
 }
 
 .detail-image {
@@ -173,9 +170,10 @@
 .claim-panel {
   margin-top: 30rpx;
   padding: 28rpx;
-  border: 2rpx solid var(--ink);
-  border-radius: 12rpx;
+  border: 1.5rpx solid rgba(102, 8, 116, 0.16);
+  border-radius: 22rpx;
   background: var(--paper-raised);
+  box-shadow: 0 8rpx 24rpx rgba(72, 5, 84, 0.07);
 }
 
 .owner-panel {

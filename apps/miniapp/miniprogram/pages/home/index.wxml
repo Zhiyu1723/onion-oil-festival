@@ -1,16 +1,17 @@
 <view class="page-wrap">
   <view class="hero">
+    <view class="hero__ripple" aria-hidden="true"></view>
     <view class="hero__brand">
       <view class="hero__seal" aria-hidden="true">
-        <image src="/assets/shuimu-emblem.png" mode="aspectFit" />
+        <image class="hero__seal-img" src="/assets/tsinghua-crest.png" mode="aspectFit" />
       </view>
-      <view>
+      <view class="hero__brand-text">
         <text class="hero__name">宝贝回家</text>
-        <text class="hero__subname">沐沐寻物 · 水木书院</text>
+        <text class="hero__subname">清华大学 · 水木书院 · 沐沐寻物</text>
       </view>
     </view>
 
-    <view class="hero__tag">从游节 · 校园失物招领信息板</view>
+    <view class="hero__tag">从游节 · 水木清华守望相助</view>
     <view class="hero__title">
       <text>让每件丢失的东西</text>
       <text class="hero__title-accent">找到回家的线索</text>
@@ -18,7 +19,7 @@
     <text class="hero__copy">
       把分散的寻物与招领信息集中到一起。只整理公开线索，不判断物品归属。
     </text>
-    <button class="button button--primary hero__cta" bindtap="goPublish">
+    <button class="button hero__cta" bindtap="goPublish">
       发布一条信息
     </button>
     <image
@@ -32,7 +33,7 @@
   <view class="shell home-content">
     <view class="search-card card">
       <view class="search-card__label">
-        <text class="eyebrow">PUBLIC BOARD</text>
+        <text class="eyebrow">TSINGHUA · PUBLIC BOARD</text>
         <text>检索公开信息</text>
       </view>
 
@@ -51,7 +52,7 @@
       </view>
 
       <view class="search-actions">
-        <button class="button button--compact button--secondary" bindtap="runAiSearch">
+        <button class="button button--compact button--ai" bindtap="runAiSearch">
           AI 语义搜索
         </button>
         <button class="button button--compact button--secondary" bindtap="toggleFilters">
@@ -81,6 +82,21 @@
         >
           招领
         </button>
+      </view>
+
+      <view class="landmark-strip">
+        <text class="landmark-strip__label">清华地点</text>
+        <view class="landmark-chips">
+          <button
+            wx:for="{{landmarks}}"
+            wx:key="*this"
+            class="landmark-chip {{filters.location === item ? 'is-active' : ''}}"
+            data-landmark="{{item}}"
+            bindtap="selectLandmark"
+          >
+            {{item}}
+          </button>
+        </view>
       </view>
 
       <view wx:if="{{showFilters}}" class="filter-panel">

@@ -1,25 +1,29 @@
 .publish-hero {
-  padding: 42rpx 32rpx 54rpx;
-  border-bottom: 2rpx solid var(--line-strong);
-  background:
-    linear-gradient(100deg, rgba(255, 255, 255, 0.34), transparent 62%),
-    var(--paper);
+  padding: 38rpx 32rpx 50rpx;
+  border-bottom: 3rpx solid var(--academy-gold);
+  background: linear-gradient(155deg, #660874 0%, #480554 100%);
+  color: #ffffff;
+}
+
+.publish-hero .eyebrow {
+  color: #f8dfa9;
 }
 
 .publish-hero__title {
   display: block;
   max-width: 620rpx;
   margin-top: 12rpx;
+  color: #ffffff;
   font-family: var(--font-display);
-  font-size: 52rpx;
+  font-size: 50rpx;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.22;
 }
 
 .publish-hero__copy {
   display: block;
-  margin-top: 18rpx;
-  color: var(--ink-soft);
+  margin-top: 16rpx;
+  color: rgba(242, 232, 247, 0.88);
   font-size: 23rpx;
   line-height: 1.75;
 }
@@ -38,23 +42,27 @@
   gap: 16rpx;
 }
 
-.type-choice__item {
+.type-choice__item,
+button.type-choice__item {
   display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: 126rpx;
   align-items: center;
   justify-content: center;
   padding: 18rpx;
-  border: 2rpx solid var(--line-strong);
-  border-radius: 8rpx;
-  background: #fbf8ff;
+  border: 1.5rpx solid var(--line-strong);
+  border-radius: 14rpx;
+  background: #fcfaff;
   flex-direction: column;
   font-size: 23rpx;
   font-weight: 700;
   gap: 4rpx;
 }
 
-.type-choice__item.is-selected {
-  border-color: var(--ink);
+.type-choice__item.is-selected,
+button.type-choice__item.is-selected {
+  border: 2rpx solid var(--accent);
   color: var(--accent-deep);
   background: var(--accent-soft);
 }
@@ -101,13 +109,16 @@
   border-radius: 8rpx;
 }
 
-.photo-item__remove {
+.photo-item__remove,
+button.photo-item__remove {
   position: absolute;
   top: -12rpx;
   right: -12rpx;
   display: flex;
   width: 44rpx;
   height: 44rpx;
+  min-width: 0;
+  padding: 0;
   align-items: center;
   justify-content: center;
   border: 2rpx solid #ffffff;
@@ -125,13 +136,17 @@
   gap: 10rpx;
 }
 
-.photo-action {
+.photo-action,
+button.photo-action {
   display: flex;
+  width: 100%;
+  min-width: 0;
   min-height: 76rpx;
+  padding: 0 10rpx;
   align-items: center;
   justify-content: center;
   border: 2rpx dashed var(--line-strong);
-  border-radius: 8rpx;
+  border-radius: 12rpx;
   color: var(--ink-soft);
   background: var(--paper-deep);
   flex-direction: row;

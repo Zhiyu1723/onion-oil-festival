@@ -40,8 +40,8 @@ async function bootstrapSession(): Promise<void> {
 App({
   onLaunch() {
     wx.setNavigationBarColor({
-      frontColor: "#000000",
-      backgroundColor: "#f6f1fa"
+      frontColor: "#ffffff",
+      backgroundColor: "#660874"
     });
 
     // 云托管模式下必须先 init，否则 wx.cloud.callContainer 和

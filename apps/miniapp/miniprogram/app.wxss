@@ -1,23 +1,25 @@
 page {
-  --paper: #f6f1fa;
-  --paper-raised: #fefcff;
-  --paper-deep: #ece3f4;
-  --ink: #2f223c;
-  --ink-soft: #635471;
-  --line: #d3c5df;
-  --line-strong: #8d789e;
-  --accent: #6510ad;
-  --accent-deep: #4b0c77;
-  --accent-soft: #eadff4;
-  --accent-faint: #c19fde;
-  --academy-gold: #a77e45;
-  --amber: #b87422;
-  --amber-soft: #f3ddbd;
-  --amber-ink: #5c340d;
-  --success: #29634a;
-  --success-soft: #eaf2ec;
+  --paper: #f7f4fb;
+  --paper-raised: #ffffff;
+  --paper-deep: #eee7f6;
+  --ink: #24172f;
+  --ink-soft: #5f4f70;
+  --line: #ddd0ea;
+  --line-strong: #9f87b4;
+  --accent: #660874;
+  --accent-deep: #480554;
+  --accent-mid: #7f2592;
+  --accent-soft: #f2e8f7;
+  --accent-faint: #cca8e3;
+  --academy-gold: #a97c3e;
+  --academy-gold-soft: #f7ebd7;
+  --amber: #b06f1d;
+  --amber-soft: #f7e6c9;
+  --amber-ink: #5a340b;
+  --success: #245c44;
+  --success-soft: #e9f3ec;
   --danger: #953b34;
-  --danger-soft: #f3dedb;
+  --danger-soft: #f5dfdc;
   /* 标题/字形图标/数字用的衬线族。
      注意平台差异：iOS 上有 "Songti SC"（宋体）能出衬线效果；安卓上
      Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
@@ -47,13 +49,19 @@ swiper-item {
   box-sizing: border-box;
 }
 
-button {
+/* 覆盖微信 style: "v2" (WeUI) 对 button:not([size='mini']) 注入的默认 184px 宽度与 8px 24px 内边距，
+   避免窄按钮（搜索、分段标签、底部导航）被挤压或横向溢出。 */
+button,
+button:not([size="mini"]) {
+  width: auto;
+  min-width: 0;
   margin: 0;
   padding: 0;
   border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  font-weight: inherit;
   line-height: inherit;
 }
 
@@ -71,8 +79,8 @@ textarea {
   min-height: 100vh;
   /* 老版本 Android WebView 不支持 env()，会导致整条声明被丢弃。
      先写一条普通值兜底，再用 calc() 覆盖。 */
-  padding-bottom: 148rpx;
-  padding-bottom: calc(148rpx + env(safe-area-inset-bottom));
+  padding-bottom: 156rpx;
+  padding-bottom: calc(156rpx + env(safe-area-inset-bottom));
 }
 
 .page-wrap--plain {
@@ -94,57 +102,68 @@ textarea {
 
 .section-title {
   font-family: var(--font-display);
-  font-size: 42rpx;
+  font-size: 40rpx;
   font-weight: 700;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
-.button {
+.button,
+button.button {
   display: flex;
-  min-height: 88rpx;
+  width: 100%;
+  min-height: 86rpx;
   align-items: center;
   justify-content: center;
   padding: 18rpx 28rpx;
-  border: 2rpx solid var(--ink);
-  border-radius: 8rpx;
+  border: 1.5rpx solid rgba(36, 23, 47, 0.22);
+  border-radius: 14rpx;
   font-size: 27rpx;
   font-weight: 700;
 }
 
-.button--primary {
+.button--primary,
+button.button--primary {
   border-color: var(--accent);
   color: #ffffff;
-  background: var(--accent);
+  background: linear-gradient(135deg, var(--accent-mid), var(--accent) 60%, var(--accent-deep));
+  box-shadow: 0 8rpx 20rpx rgba(102, 8, 116, 0.24);
 }
 
-.button--primary[disabled] {
+.button--primary[disabled],
+button.button--primary[disabled] {
   border-color: var(--line-strong);
   background: var(--line-strong);
+  box-shadow: none;
   opacity: 0.7;
 }
 
-.button--secondary {
+.button--secondary,
+button.button--secondary {
+  border-color: rgba(102, 8, 116, 0.22);
   color: var(--accent-deep);
   background: var(--paper-raised);
 }
 
-.button--compact {
-  min-height: 72rpx;
+.button--compact,
+button.button--compact {
+  min-height: 74rpx;
   padding: 10rpx 22rpx;
+  border-radius: 12rpx;
   font-size: 24rpx;
 }
 
-.button--danger {
+.button--danger,
+button.button--danger {
   border-color: var(--danger);
   color: var(--danger);
   background: var(--paper-raised);
 }
 
 .card {
-  border: 2rpx solid var(--ink);
-  border-radius: 12rpx;
+  border: 1.5rpx solid rgba(102, 8, 116, 0.14);
+  border-radius: 22rpx;
   background: var(--paper-raised);
-  box-shadow: 8rpx 8rpx 0 rgba(47, 34, 60, 0.9);
+  box-shadow: 0 8rpx 26rpx rgba(72, 5, 84, 0.08);
 }
 
 .field {
@@ -171,9 +190,9 @@ textarea {
   width: 100%;
   min-height: 88rpx;
   padding: 20rpx 22rpx;
-  border: 2rpx solid var(--line-strong);
-  border-radius: 8rpx;
-  background: #fbf8ff;
+  border: 1.5rpx solid var(--line-strong);
+  border-radius: 14rpx;
+  background: #fcfaff;
   font-size: 28rpx;
 }
 
@@ -188,18 +207,19 @@ textarea {
 
 .empty-state {
   padding: 70rpx 34rpx;
-  border: 2rpx dashed var(--line-strong);
-  border-radius: 12rpx;
+  border: 1.5rpx dashed var(--line-strong);
+  border-radius: 22rpx;
   color: var(--ink-soft);
-  background: rgba(254, 252, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   text-align: center;
 }
 
 .notice {
   padding: 20rpx 22rpx;
-  border: 2rpx dashed var(--line-strong);
+  border: 1.5rpx dashed var(--line-strong);
+  border-radius: 14rpx;
   color: var(--ink-soft);
-  background: rgba(254, 252, 255, 0.72);
+  background: rgba(255, 255, 255, 0.8);
   font-size: 23rpx;
   line-height: 1.7;
 }
@@ -210,8 +230,10 @@ textarea {
   background: var(--danger-soft);
 }
 
-.touch-link {
+.touch-link,
+button.touch-link {
   min-height: 72rpx;
+  padding: 0 10rpx;
   display: inline-flex;
   align-items: center;
   color: var(--accent);
