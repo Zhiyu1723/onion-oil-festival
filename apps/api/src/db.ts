@@ -468,6 +468,26 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
     table: "items",
     column: "longitude",
     definition: "DOUBLE NULL COMMENT 'gcj02 经度，可空'"
+  },
+  {
+    /*
+     * 坐标来源。
+     *
+     * 为什么必须落库而不是每次现算：坐标一旦写进去，
+     * 「它是用户在地图上亲手点的，还是根据地名从字典里估的」
+     * 这个信息就**再也推导不出来**了 —— 两者都只是一对数。
+     *
+     * 而它决定界面敢说多肯定的话：用户选的点可以说「就在这里」，
+     * 字典估算的误差可达百米，只能说「大致在这一带」。
+     * 不存这一列，详情页就只能对两种情况说同一句话，其中必有一句是错的。
+     *
+     * 取值为 'user' / 'dictionary'；老数据为 NULL，
+     * 表示来源不明 —— 界面必须按「不敢断言」来措辞。
+     */
+    table: "items",
+    column: "coordinate_source",
+    definition:
+      "VARCHAR(16) NULL COMMENT 'user=用户选点 dictionary=地名估算 NULL=不明'"
   }
 ];
 
@@ -524,6 +544,9 @@ const SCHEMA = `
     -- （约 1e-14 度，远小于 1 毫米）完全够用，写入也更便宜。
     latitude DOUBLE NULL,
     longitude DOUBLE NULL,
+    -- 坐标来源：见 COLUMN_MIGRATIONS 里同名列的说明。
+    -- 老数据为 NULL = 来源不明，界面据此改用不敢断言的措辞。
+    coordinate_source VARCHAR(16) NULL,
     occurred_at VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
     contact_owner VARCHAR(255) NOT NULL,

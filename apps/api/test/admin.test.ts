@@ -426,3 +426,106 @@ test("CSV 导出可用，且正确转义与防公式注入", async (context) => 
   });
   assert.equal(anonymous.statusCode, 401);
 });
+
+test("CSV 每行的列数与表头一致", async (context) => {
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  /*
+   * 这条断言防的是「加了字段却忘了加列」。
+   *
+   * 之前加坐标来源那一列时，表头与数据行是两处独立修改的代码，
+   * 漏掉一处不会报错，只会让所有列整体错位一格 ——
+   * Excel 里看起来「有数据」，但每个字段都串了位。
+   * 必须按行数一遍。
+   */
+  await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "csv-cols-user-id" },
+    payload: {
+      type: "found",
+      title: "列数核对用的条目",
+      category: "其他",
+      location: "六教",
+      description: "用于核对 CSV 的列数是否与表头一致。",
+      contactOwner: "13800000003",
+      occurredAt: new Date().toISOString(),
+      // 给坐标，顺便覆盖带坐标的行（会多出坐标来源那一列的内容）。
+      latitude: 40.0034,
+      longitude: 116.3288
+    }
+  });
+
+  const response = await app.inject({
+    method: "GET",
+    url: "/api/admin/export.csv",
+    headers: auth
+  });
+  assert.equal(response.statusCode, 200);
+
+  // 去掉 BOM 再按行拆。字段内可能含逗号与换行，所以这里用一个
+  // 够用的 CSV 行解析：逐字符走，遇到引号就进入/退出引号态。
+  const body = response.body.replace(/^\uFEFF/, "");
+  const rows: string[][] = [];
+  let field = "";
+  let row: string[] = [];
+  let inQuotes = false;
+
+  for (let index = 0; index < body.length; index += 1) {
+    const char = body[index];
+    if (inQuotes) {
+      if (char === '"') {
+        if (body[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += char;
+      }
+      continue;
+    }
+    if (char === '"') {
+      inQuotes = true;
+    } else if (char === ",") {
+      row.push(field);
+      field = "";
+    } else if (char === "\r" && body[index + 1] === "\n") {
+      row.push(field);
+      rows.push(row);
+      field = "";
+      row = [];
+      index += 1;
+    } else {
+      field += char;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+
+  assert.ok(rows.length >= 2, "至少应有表头与一条数据");
+  const header = rows[0];
+  assert.ok(header, "应有表头行");
+  assert.ok(header.includes("坐标来源"), "表头应含坐标来源列");
+
+  for (const [index, dataRow] of rows.entries()) {
+    assert.equal(
+      dataRow.length,
+      header.length,
+      `第 ${index + 1} 行的列数(${dataRow.length})与表头(${header.length})不一致：` +
+        `会出现整行错位。该行内容：${JSON.stringify(dataRow)}`
+    );
+  }
+
+  // 带坐标的那条应标成「用户选点」。
+  const dataRow = rows.find((r) => r.includes("列数核对用的条目"));
+  assert.ok(dataRow, "应能找到刚发布的条目");
+  assert.ok(
+    dataRow.includes("用户选点"),
+    `显式给了坐标时应标为「用户选点」，实际：${JSON.stringify(dataRow)}`
+  );
+});

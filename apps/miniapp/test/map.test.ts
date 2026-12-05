@@ -23,7 +23,8 @@ import {
   CAMPUS_CENTER,
   decideMapCenter,
   DEFAULT_MAP_SCALE,
-  describeMapScope
+  describeMapScope,
+  mapNoteFor
 } from "../miniprogram/utils/map.js";
 
 /** 造一个最小可用的条目。 */
@@ -202,5 +203,68 @@ test("dark 选项只影响气泡配色，不影响坐标", () => {
     light.markers[0].callout.bgColor,
     dark.markers[0].callout.bgColor,
     "深色模式的气泡底色应当不同"
+  );
+});
+
+/* ------------------------------------------------------------------ */
+/* mapNoteFor：地图说明的措辞必须与坐标的确定性一致                    */
+/* ------------------------------------------------------------------ */
+
+test("user 来源：敢说「发布者标出的位置」", () => {
+  const { note, hint } = mapNoteFor("user", "六教 A 座三层");
+  assert.match(note, /标出/);
+  // 即便是用户亲手点的，也不能承诺绝对准确 —— 物品可能已经被挪走。
+  assert.ok(hint.length > 0, "仍应有一句参考提示");
+});
+
+test("dictionary 来源：只说估算，并且必须点明偏差", () => {
+  const { note, hint } = mapNoteFor("dictionary", "六教");
+  assert.match(note, /估算/);
+  // 不能对估算坐标说「标出的位置」——那是替发布者断言不知道的事。
+  assert.ok(
+    !/标出/.test(note),
+    "估算来源不能说成「发布者标出」，实际：" + note
+  );
+  // 估算坐标误差可达百米，用户很可能照着点去找东西，必须提示偏差。
+  assert.match(hint, /偏差|百米|准确/);
+});
+
+test("dictionary 来源：把具体地名写进说明，让用户知道从哪推出来的", () => {
+  const withName = mapNoteFor("dictionary", "六教");
+  assert.ok(
+    withName.note.includes("六教"),
+    "应带上原始地名，实际：" + withName.note
+  );
+
+  // 地点为空时不能渲染出「根据地名「」估算」这种空引号。
+  const withoutName = mapNoteFor("dictionary", "   ");
+  assert.ok(
+    !withoutName.note.includes("「」"),
+    "地点为空时不应出现空引号，实际：" + withoutName.note
+  );
+  assert.match(withoutName.note, /估算/);
+});
+
+test("unknown 来源：不知道就说不知道，不编造确定性", () => {
+  for (const source of ["unknown", "none"] as const) {
+    const { note, hint } = mapNoteFor(source, "六教");
+    assert.ok(
+      !/标出/.test(note) && !/估算/.test(note),
+      `${source} 既不该说「标出」也不该说「估算」，实际：${note}`
+    );
+    assert.match(hint, /确认|不明确|参考/);
+  }
+});
+
+test("mapNoteFor：三种来源的说明互不相同", () => {
+  const notes = [
+    mapNoteFor("user", "六教").note,
+    mapNoteFor("dictionary", "六教").note,
+    mapNoteFor("unknown", "六教").note
+  ];
+  assert.equal(
+    new Set(notes).size,
+    3,
+    `三种来源应给出不同措辞，实际：${JSON.stringify(notes)}`
   );
 });

@@ -76,7 +76,7 @@
         <view wx:if="{{hasCoordinate}}" class="detail-map">
           <view class="detail-map__head">
             <text class="detail-map__title">位置</text>
-            <text class="detail-map__note">发布者在地图上标出的位置</text>
+            <text class="detail-map__note">{{mapNote}}</text>
           </view>
           <map
             class="detail-map__canvas"
@@ -88,7 +88,7 @@
             enable-scroll="{{true}}"
           ></map>
           <text class="detail-map__hint">
-            坐标由发布者标记，仅供参考；物品实际位置可能与此有出入。
+            {{mapHint}}
           </text>
         </view>
       </view>

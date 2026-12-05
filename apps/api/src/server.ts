@@ -31,6 +31,7 @@ import {
 } from "./db.js";
 import {
   CoordinateError,
+  coordinateSourceOf,
   parseCoordinates,
   type CoordinateSource,
   type Coordinates
@@ -146,6 +147,17 @@ interface PublicItemRow {
    */
   latitude: number | null;
   longitude: number | null;
+  /**
+   * 坐标来源的**原始**数据库值。
+   *
+   * 刻意叫 `...Raw`：库里是 VARCHAR，可能存着任何历史遗留值
+   * （拼错的、大小写不一致的、迁移时塞进去的）。类型标成
+   * `CoordinateSource` 会谎称「这个值已经合法了」，
+   * 于是脏数据会被当成可信来源直接透给界面。
+   *
+   * 归一化只在 `publicItem` 里做一次，出口只有一个。
+   */
+  coordinateSourceRaw: string | null;
   coverImage: string | null;
   claimCount: number;
   isOwner: number;
@@ -154,11 +166,17 @@ interface PublicItemRow {
 /**
  * 对外返回的详情。与行类型的差异：
  *   - `isOwner` 已转成真正的布尔，客户端不必再判 0/1；
+ *   - `coordinateSourceRaw` 已被归一成 `coordinateSource`，原始值不透出；
  *   - 多出 `ownerContact`（仅发布者/管理页可见）与 `images` 图片列表。
  */
-type ItemDetail = Omit<PublicItemRow, "isOwner" | "claimCount"> & {
+type ItemDetail = Omit<
+  PublicItemRow,
+  "isOwner" | "claimCount" | "coordinateSourceRaw"
+> & {
   claimCount: number;
   isOwner: boolean;
+  /** 归一后的坐标来源；`none` 表示没有坐标。 */
+  coordinateSource: CoordinateSource;
   ownerContact: string | null;
   images: string[];
 };
@@ -254,7 +272,6 @@ function parseCategory(value: unknown): string {
  * 因为那个模块刻意不知道 HTTP 的存在（纯函数、可独立测试）。
  * HTTP 状态码在这里补上：校验失败一律是 400。
  *
- * 传 `body.latitude` / `body.longitude` 而不是整个 body，是为了让调用点
  * 显式写出「这两个字段来自请求体」，避免把别的对象误传进来。
  */
 function parseCoordinatesOrFail(
@@ -310,6 +327,93 @@ function resolveLocationInput(
     source: "dictionary",
     landmarkName: resolved.landmark.name
   };
+}
+
+/**
+ * 新建物品时该落库的坐标来源。
+ *
+ * 存在的意义是**如实记录**，而不是事后推断：坐标一旦存成一对数字，
+ * 「谁给的」这个信息就没了。所以在这里当场记下来。
+ *
+ * 返回 `null` 表示「没有坐标，也就没有来源可记」。用 NULL 而不是
+ * `"none"`：这一列只在有坐标时才有意义，硬塞字符串容易在读取时误判。
+ *
+ * ## 编辑路径为什么不用这个函数
+ *
+ * 编辑时必须判断「坐标有没有变」，而客户端上报的来源可以伪造，
+ * 所以那个判断放在 UPDATE 的 SQL 里，用服务端自己能看到的事实
+ * （新旧坐标是否一致）来决定是否保留原来源。见 `/api/items/:id` 的 UPDATE。
+ *
+ * @param coordinates 本次提交的坐标（已校验）
+ * @param resolvedFromText 服务端从地点文字解析出的坐标（字典估算）
+ */
+function coordinateSourceForCreate(
+  coordinates: Coordinates | null,
+  resolvedFromText: { source: CoordinateSource } | null
+): CoordinateSource | null {
+  if (coordinates) return "user";
+  return resolvedFromText ? resolvedFromText.source : null;
+}
+
+/**
+ * 编辑物品时该落库的坐标来源。
+ *
+ * ## 为什么在 JavaScript 里算，而不是写进 UPDATE 的 SET 子句
+ *
+ * MySQL 的 `UPDATE ... SET` 是**从左到右求值**的，引用列名时拿到的是
+ * **已经被前面赋值过的新值**。所以下面这种写法看着对、实际恒真：
+ *
+ * ```sql
+ * SET latitude = ?, longitude = ?,
+ *     coordinate_source = CASE
+ *       WHEN latitude <=> ? AND longitude <=> ? THEN coordinate_source
+ *       ELSE 'user' END
+ * ```
+ *
+ * 到 CASE 执行时 `latitude` 已经是新值了，等于在比较「新值 <=> 新值」，
+ * 于是永远走 THEN 分支 —— 「重新选点」永远更新不了来源，
+ * 界面就一直把一个用户亲手选的点当成估算值。SQL 毫无语法问题，
+ * 报错也不会有，属于最难发现的一类 bug。
+ *
+ * 所以这里用「先读旧值、再在 JS 里比」的方式，绕开 SET 的求值顺序。
+ *
+ * ## 判据
+ *
+ * 坐标没变 → 保留原来源。
+ * 编辑页会把条目原有坐标回填进表单再原样提交，那种提交不该把
+ * 字典估算（dictionary）洗成用户选点（user）—— 改个错别字的操作
+ * 不该改变位置的精确度声明。
+ *
+ * 判据用「坐标是否相同」而不是让客户端声明来源：客户端上报来源
+ * 等于可以伪造，而「这两对数是否一致」是服务端自己能验证的事实。
+ *
+ * 坐标被清空时来源也清空，避免留下「有来源、没坐标」的悬空状态。
+ */
+function resolveEditedCoordinateSource(
+  previous: {
+    latitude: number | null;
+    longitude: number | null;
+    source: string | null;
+  } | null,
+  next: Coordinates | null
+): CoordinateSource | null {
+  if (!next) return null;
+  if (!previous) return "user";
+
+  const unchanged =
+    previous.latitude !== null &&
+    previous.longitude !== null &&
+    Number(previous.latitude) === next.latitude &&
+    Number(previous.longitude) === next.longitude;
+
+  if (!unchanged) return "user";
+
+  // 坐标没变：保留原来源。原来源为空（老数据）时只能是 unknown，
+  // 不能因为「这次提交带了坐标」就升格成 user。
+  if (previous.source === "user" || previous.source === "dictionary") {
+    return previous.source;
+  }
+  return "unknown";
 }
 
 /**
@@ -630,9 +734,26 @@ export function describeLogin(
   return "需通过微信登录后使用；登录由 wx.login 静默完成";
 }
 
+/**
+ * 把数据库行转成对外结构。
+ *
+ * 这里是坐标来源的**唯一出口**：`coordinateSourceRaw` 被归一成
+ * `coordinateSource`（`user` / `dictionary` / `unknown` / `none`），
+ * 原始值不再透出。
+ *
+ * 归一放在出口而不是各个 SELECT 里：读坐标的地方有六个查询，
+ * 每个都判一次「这个字符串算不算合法来源」迟早会有一处写漏，
+ * 漏掉的那处就会把脏数据当成可信来源交给界面。
+ */
 function publicItem(row: PublicItemRow) {
+  const { coordinateSourceRaw, ...rest } = row;
   return {
-    ...row,
+    ...rest,
+    coordinateSource: coordinateSourceOf({
+      latitude: row.latitude,
+      longitude: row.longitude,
+      coordinateSource: coordinateSourceRaw as CoordinateSource | null
+    }),
     claimCount: Number(row.claimCount),
     isOwner: asBoolean(row.isOwner)
   };
@@ -762,6 +883,7 @@ async function readItemDetail(
         i.closed_at AS closedAt,
         i.latitude,
         i.longitude,
+        i.coordinate_source AS coordinateSourceRaw,
         (
           SELECT url FROM item_images
           WHERE item_id = i.id
@@ -796,9 +918,16 @@ async function readItemDetail(
   }
 
   return {
-    ...item,
-    claimCount: Number(item.claimCount),
-    isOwner: asBoolean(item.isOwner),
+    /*
+     * 走 publicItem 而不是手工展开 `...item`。
+     *
+     * 手工展开会漏掉两件事：坐标来源没有被归一成 `coordinateSource`
+     * （详情页就读不到，只能瞎猜措辞），而且原始的
+     * `coordinateSourceRaw` 会**直接漏给客户端**。
+     * 之前这里就是手工写的，所以列表有 coordinateSource、详情没有 ——
+     * 同一份数据在两条读路径上不一致，而类型系统看不出这一点。
+     */
+    ...publicItem(item),
     ownerContact,
     images: images.map((image) => image.url)
   };
@@ -1124,6 +1253,7 @@ export async function buildServer(
           i.closed_at AS closedAt,
           i.latitude,
           i.longitude,
+          i.coordinate_source AS coordinateSourceRaw,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
@@ -1287,6 +1417,7 @@ export async function buildServer(
           i.closed_at AS closedAt,
           i.latitude,
           i.longitude,
+          i.coordinate_source AS coordinateSourceRaw,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
@@ -1454,6 +1585,14 @@ export async function buildServer(
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
     const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
+    /*
+     * 用户没在地图上选点时，退回用地点文字去字典里查一次。
+     * 这不是给用户看的，而是为了让「附近」功能对只有文字描述的老式上报
+     * 也能起作用 —— 同时**如实记下来**这是估算值。
+     */
+    const resolvedFromText = coordinates
+      ? null
+      : resolveLocationInput(location);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -1467,8 +1606,8 @@ export async function buildServer(
           INSERT INTO items (
             id, owner_user_id, type, title, category, location, occurred_at,
             description, contact_owner, status, created_at, updated_at,
-            latitude, longitude
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
+            latitude, longitude, coordinate_source
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
           `
         )
         .run(
@@ -1483,8 +1622,9 @@ export async function buildServer(
           contactOwner,
           now,
           now,
-          coordinates?.latitude ?? null,
-          coordinates?.longitude ?? null
+          coordinates?.latitude ?? resolvedFromText?.coordinates.latitude ?? null,
+          coordinates?.longitude ?? resolvedFromText?.coordinates.longitude ?? null,
+          coordinateSourceForCreate(coordinates, resolvedFromText)
         );
 
       const insertImage = tx.prepare(
@@ -1582,6 +1722,7 @@ export async function buildServer(
           i.closed_at AS closedAt,
           i.latitude,
           i.longitude,
+          i.coordinate_source AS coordinateSourceRaw,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
@@ -1711,6 +1852,32 @@ export async function buildServer(
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
       .all(id) as Array<{ url: string }>;
 
+    /*
+     * 先把当前坐标与来源读出来，在 JavaScript 里判断来源该不该变。
+     *
+     * **不能把这个判断写进 UPDATE 的 SET 子句里。**
+     * MySQL 的 `UPDATE ... SET` 是**从左到右求值**的，且引用列名时
+     * 拿到的是**已经被前面赋值过的新值**。所以
+     * `SET latitude = ?, ..., CASE WHEN latitude <=> ? ...`
+     * 实际上在比较「新值 <=> 新值」，恒为真 —— 于是永远保留旧来源，
+     * 「重新选点」根本不会把来源更新成 user，界面就一直把它当估算值。
+     *
+     * 这个坑静默且难查：SQL 看起来完全正确，本地也跑得通，
+     * 只是结果永远走 THEN 分支。实测见提交说明。
+     */
+    const previous = await database
+      .prepare(
+        "SELECT latitude, longitude, coordinate_source AS source FROM items WHERE id = ?"
+      )
+      .get(id) as
+      | { latitude: number | null; longitude: number | null; source: string | null }
+      | undefined;
+
+    const coordinateSource = resolveEditedCoordinateSource(
+      previous ?? null,
+      coordinates
+    );
+
     const now = new Date().toISOString();
 
     // 更新字段 + 重建图片列表必须原子：否则中途失败会留下
@@ -1722,7 +1889,8 @@ export async function buildServer(
           UPDATE items
           SET type = ?, title = ?, category = ?, location = ?,
               occurred_at = ?, description = ?, contact_owner = ?, updated_at = ?,
-              latitude = ?, longitude = ?
+              latitude = ?, longitude = ?,
+              coordinate_source = ?
           WHERE id = ?
           `
         )
@@ -1737,6 +1905,7 @@ export async function buildServer(
           now,
           coordinates?.latitude ?? null,
           coordinates?.longitude ?? null,
+          coordinateSource,
           id
         );
 
@@ -1983,6 +2152,7 @@ export async function buildServer(
           i.contact_owner AS ownerContact,
           i.latitude,
           i.longitude,
+          i.coordinate_source AS coordinateSourceRaw,
           (SELECT url FROM item_images WHERE item_id = i.id
              ORDER BY sort_position ASC, id ASC LIMIT 1) AS coverImage,
           (SELECT COUNT(*) FROM item_images WHERE item_id = i.id) AS imageCount,
@@ -2063,6 +2233,22 @@ export async function buildServer(
     // 状态与 closed_at 必须一起维护，否则「重开」后会留下关闭时间。
     const closedAt = status === "closed" ? (exists.status === "closed" ? null : now) : null;
 
+    /*
+     * 与用户编辑同一条规则：坐标没变就保留原来源。
+     * 判断必须在 JS 里做，不能写进 SET 子句 —— 理由见
+     * resolveEditedCoordinateSource 的注释（SET 从左到右求值）。
+     */
+    const previous = await database
+      .prepare(
+        "SELECT latitude, longitude, coordinate_source AS source FROM items WHERE id = ?"
+      )
+      .get(id) as {
+      latitude: number | null;
+      longitude: number | null;
+      source: string | null;
+    };
+    const coordinateSource = resolveEditedCoordinateSource(previous, coordinates);
+
     await database
       .prepare(
         `
@@ -2070,7 +2256,8 @@ export async function buildServer(
         SET type = ?, title = ?, category = ?, location = ?, occurred_at = ?,
             description = ?, contact_owner = ?, status = ?,
             closed_at = COALESCE(?, closed_at), updated_at = ?,
-            latitude = ?, longitude = ?
+            latitude = ?, longitude = ?,
+            coordinate_source = ?
         WHERE id = ?
         `
       )
@@ -2087,6 +2274,7 @@ export async function buildServer(
         now,
         coordinates?.latitude ?? null,
         coordinates?.longitude ?? null,
+        coordinateSource,
         id
       );
 
@@ -2212,6 +2400,7 @@ export async function buildServer(
           i.closed_at AS closedAt,
           i.latitude,
           i.longitude,
+          i.coordinate_source AS coordinateSourceRaw,
           (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount
         FROM items i
         ORDER BY i.created_at DESC
@@ -2220,18 +2409,26 @@ export async function buildServer(
       .all() as Array<Record<string, unknown>>;
 
     const header = [
-      "编号", "类型", "名称", "类别", "地点", "纬度", "经度", "发生时间",
-      "描述", "状态", "联系方式", "认领数", "创建时间", "更新时间", "关闭时间"
+      "编号", "类型", "名称", "类别", "地点", "纬度", "经度", "坐标来源",
+      "发生时间", "描述", "状态", "联系方式", "认领数", "创建时间", "更新时间",
+      "关闭时间"
     ];
     const typeLabel = (v: unknown) => (v === "lost" ? "寻物" : "招领");
     const statusLabel = (v: unknown) =>
       v === "open" ? "寻找中" : v === "contacted" ? "已联系" : "已关闭";
+    /*
+     * 导出里带上坐标来源，管理页才能审数据质量：
+     * 若一整列都是「地名估算」，说明几乎没人真的在地图上选点 ——
+     * 那是「地图选点入口不好用」的信号，而不是数据本身的问题。
+     */
+    const sourceLabel = (v: unknown) =>
+      v === "user" ? "用户选点" : v === "dictionary" ? "地名估算" : "";
 
     const csv = [
       header,
       ...rows.map((r) => [
         r.id, typeLabel(r.type), r.title, r.category, r.location,
-        r.latitude ?? "", r.longitude ?? "",
+        r.latitude ?? "", r.longitude ?? "", sourceLabel(r.coordinateSourceRaw),
         r.occurredAt, r.description, statusLabel(r.status), r.contactOwner,
         r.claimCount, r.createdAt, r.updatedAt, r.closedAt ?? ""
       ])

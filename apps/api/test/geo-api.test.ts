@@ -47,7 +47,15 @@ function itemPayload(overrides: Record<string, unknown> = {}) {
     type: "found",
     title: "捡到一张校园卡",
     category: "证件卡包",
-    location: "六教",
+    /*
+     * 默认地点刻意用**字典解析不出来**的写法。
+     *
+     * 服务端会拿地点文字去校园字典里查坐标（见下面的字典回退用例），
+     * 所以若这里默认写「六教」，那每个用例的条目都会带上估算坐标 ——
+     * 于是「没给坐标」这件事在测试里就无法表达了。
+     * 需要坐标的用例显式给 latitude/longitude 或可解析的地名。
+     */
+    location: "校园里",
     description: "在教室捡到的，卡面有姓名",
     contactOwner: "微信 test001",
     occurredAt: "2026-12-01T10:00:00.000Z",
@@ -97,14 +105,14 @@ test("发布时带坐标，列表与详情都能读回", async (context) => {
   );
 });
 
-test("不带坐标也能发布（坐标是可选的）", async (context) => {
+test("不带坐标发布：地点文字能解析时，坐标由字典估算并标注来源", async (context) => {
   const { app } = await setup(context);
 
   const created = await app.inject({
     method: "POST",
     url: "/api/items",
     headers: { "x-user-id": "geo-owner-2" },
-    payload: itemPayload()
+    payload: itemPayload({ location: "六教" })
   });
   assert.equal(created.statusCode, 201, created.body);
 
@@ -116,8 +124,220 @@ test("不带坐标也能发布（坐标是可选的）", async (context) => {
   const item = list.json().items.find(
     (i: { id: string }) => i.id === created.json().id
   );
-  assert.equal(item.latitude, null, "没给坐标时应是 null");
+
+  /*
+   * 用户只写了「六教」、没在地图上点。
+   * 服务端会用字典把它解析成坐标，让这条也能出现在「附近」和地图上。
+   * 但来源必须如实标成 dictionary —— 那是估算值（误差可达百米），
+   * 界面据此才敢说「大致在这一带」而不是「就在这里」。
+   */
+  assert.ok(
+    typeof item.latitude === "number",
+    `地点可解析时应补上估算坐标，实际 ${item.latitude}`
+  );
+  assert.equal(
+    item.coordinateSource,
+    "dictionary",
+    "字典估算的坐标，来源必须是 dictionary 而不是 user"
+  );
+});
+
+test("不带坐标发布：地点文字解析不出来时，坐标是 null 且来源是 none", async (context) => {
+  const { app } = await setup(context);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "geo-owner-2b" },
+    // 「校园里」不在校园地点字典里。
+    payload: itemPayload({ location: "校园里" })
+  });
+  assert.equal(created.statusCode, 201, created.body);
+
+  const list = await app.inject({
+    method: "GET",
+    url: "/api/items",
+    headers: { "x-user-id": "geo-owner-2b" }
+  });
+  const item = list.json().items.find(
+    (i: { id: string }) => i.id === created.json().id
+  );
+  assert.equal(item.latitude, null, "解析不出地点时坐标应是 null");
   assert.equal(item.longitude, null);
+  assert.equal(item.coordinateSource, "none", "没有坐标时来源是 none");
+});
+
+test("用户选点的坐标，来源是 user", async (context) => {
+  const { app } = await setup(context);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "geo-owner-2c" },
+    // 显式给坐标 = 用户在地图上选了点。
+    payload: itemPayload({ location: "校园里", ...LIUJIAO })
+  });
+  assert.equal(created.statusCode, 201, created.body);
+
+  const list = await app.inject({
+    method: "GET",
+    url: "/api/items",
+    headers: { "x-user-id": "geo-owner-2c" }
+  });
+  const item = list.json().items.find(
+    (i: { id: string }) => i.id === created.json().id
+  );
+  assert.equal(item.coordinateSource, "user");
+});
+
+test("详情页也返回坐标来源（不能只有列表有）", async (context) => {
+  const { app } = await setup(context);
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "geo-owner-2d" },
+    payload: itemPayload({ location: "六教" })
+  });
+  const id = created.json().id;
+
+  // 详情页要据来源决定措辞（「就在这里」还是「大致在这一带」），
+  // 少返回这个字段的话详情页只能瞎猜 —— 之前就是这样，它对
+  // 字典估算出来的位置也照说「发布者在地图上标出的位置」。
+  const detail = await app.inject({
+    method: "GET",
+    url: `/api/items/${id}`,
+    headers: { "x-user-id": "geo-owner-2d" }
+  });
+  assert.equal(detail.statusCode, 200, detail.body);
+  assert.equal(detail.json().coordinateSource, "dictionary");
+});
+
+test("编辑时只改文字，不会把字典估算洗成用户选点", async (context) => {
+  const { app } = await setup(context);
+  const owner = "geo-owner-2e";
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": owner },
+    payload: itemPayload({ location: "六教" })
+  });
+  const item = created.json();
+  assert.equal(item.coordinateSource, "dictionary");
+
+  /*
+   * 模拟编辑页：它会把条目原有坐标回填进表单再原样提交。
+   * 若服务端无条件把「带坐标的提交」记成 user，一次改错别字的操作
+   * 就会把估算位置谎报成用户亲手选的点。
+   */
+  const updated = await app.inject({
+    method: "PUT",
+    url: `/api/items/${item.id}`,
+    headers: { "x-user-id": owner },
+    payload: {
+      type: item.type,
+      title: "捡到一张校园卡（已核实）",
+      category: item.category,
+      location: item.location,
+      description: item.description,
+      contactOwner: item.ownerContact ?? "微信 test001",
+      occurredAt: item.occurredAt,
+      imageUrls: [],
+      // 原样回传的坐标
+      latitude: item.latitude,
+      longitude: item.longitude
+    }
+  });
+
+  assert.equal(updated.statusCode, 200, updated.body);
+  assert.equal(
+    updated.json().coordinateSource,
+    "dictionary",
+    "坐标没变，来源就该保持 dictionary"
+  );
+  assert.equal(updated.json().title, "捡到一张校园卡（已核实）");
+});
+
+test("编辑时重新选点，来源会更新为 user", async (context) => {
+  const { app } = await setup(context);
+  const owner = "geo-owner-2f";
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": owner },
+    payload: itemPayload({ location: "六教" })
+  });
+  const item = created.json();
+  assert.equal(item.coordinateSource, "dictionary");
+
+  // 用户真的在地图上重新点了：坐标与原来不同。
+  const updated = await app.inject({
+    method: "PUT",
+    url: `/api/items/${item.id}`,
+    headers: { "x-user-id": owner },
+    payload: {
+      type: item.type,
+      title: item.title,
+      category: item.category,
+      location: item.location,
+      description: item.description,
+      contactOwner: item.ownerContact ?? "微信 test001",
+      occurredAt: item.occurredAt,
+      imageUrls: [],
+      latitude: TUSHUGUAN.latitude,
+      longitude: TUSHUGUAN.longitude
+    }
+  });
+
+  assert.equal(updated.statusCode, 200, updated.body);
+  assert.equal(
+    updated.json().coordinateSource,
+    "user",
+    "坐标变了说明用户重新选了点，来源应更新为 user"
+  );
+  assert.ok(
+    Math.abs(updated.json().latitude - TUSHUGUAN.latitude) < 1e-9
+  );
+});
+
+test("编辑时清掉坐标，来源也一并清掉（不留悬空的来源）", async (context) => {
+  const { app } = await setup(context);
+  const owner = "geo-owner-2g";
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": owner },
+    payload: itemPayload({ location: "六教" })
+  });
+  const item = created.json();
+
+  const updated = await app.inject({
+    method: "PUT",
+    url: `/api/items/${item.id}`,
+    headers: { "x-user-id": owner },
+    payload: {
+      type: item.type,
+      title: item.title,
+      category: item.category,
+      location: item.location,
+      description: item.description,
+      contactOwner: item.ownerContact ?? "微信 test001",
+      occurredAt: item.occurredAt,
+      imageUrls: [],
+      latitude: null,
+      longitude: null
+    }
+  });
+
+  assert.equal(updated.statusCode, 200, updated.body);
+  const body = updated.json();
+  // 坐标清了、来源却留着，会让界面继续显示「有位置」。
+  assert.equal(body.latitude, null);
+  assert.equal(body.longitude, null);
+  assert.equal(body.coordinateSource, "none");
 });
 
 test("只给一半坐标会被拒绝，而不是静默丢弃", async (context) => {
@@ -199,12 +419,18 @@ test("near 参数走地名模糊匹配做附近筛选", async (context) => {
       ...TUSHUGUAN
     })
   });
-  // 没有坐标的一条（应被排除）
+  // 没有坐标的一条（应被排除）。
+  // 地点必须用字典解析不出来的写法 —— 否则服务端会补上估算坐标，
+  // 这条就不再是「没有坐标」的样本了。
   await app.inject({
     method: "POST",
     url: "/api/items",
     headers: { "x-user-id": owner },
-    payload: itemPayload({ title: "没有位置的钥匙", category: "钥匙" })
+    payload: itemPayload({
+      title: "没有位置的钥匙",
+      category: "钥匙",
+      location: "校园里"
+    })
   });
 
   // 用别名写法，验证模糊匹配：「第六教学楼」应等同于「六教」

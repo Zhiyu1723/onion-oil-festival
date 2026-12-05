@@ -12,8 +12,16 @@
  * 属于最难发现的一类 bug。所以宁可多校验，代价只是偶尔多一次报错。
  */
 
-/** 坐标来源。决定前端能不能说「就在你附近」。 */
-export type CoordinateSource = "user" | "dictionary" | "none";
+/**
+ * 坐标来源。决定前端能不能说「就在你附近」。
+ *
+ * - `user`：用户在地图上亲手选的点，或真实定位，准确；
+ * - `dictionary`：根据地名文本从校园地点字典里查出的估算值，误差可达百米；
+ * - `unknown`：有坐标但来源不明（该列为 NULL 的老数据）；
+ * - `none`：没有坐标。
+ */
+export type CoordinateSource = "user" | "dictionary" | "none" | "unknown";
+
 
 export interface Coordinates {
   latitude: number;
@@ -130,14 +138,28 @@ export function hasCoordinates(
  * 前端据此决定文案：只有 `user` 才敢说「就在你附近」。
  * `dictionary` 是根据地名文本估算出来的，误差可达百米 ——
  * 拿它说「就在你附近」会误导用户跑错地方。
+ *
+ * ## 为什么没有坐标来源时返回 `unknown` 而不是猜一个
+ *
+ * 之前的写法是 `hasCoordinates(item) ? "user" : "none"`，等于把所有
+ * 已有坐标都当成用户亲手选的。这在当时不算错（那时只有一条写入路径），
+ * 但它把「不知道」伪装成了「确定」，于是详情页对字典估算出来的位置
+ * 也照说「发布者在地图上标出的位置」——**对用户断言了一件我们并不知道的事**。
+ *
+ * 现在有一列 `coordinate_source` 如实记录来源；老数据（该列为 NULL）
+ * 返回 `unknown`，界面必须按「不敢断言」来措辞。
+ * 不知道就说不知道，比猜一个看起来更确定的答案安全。
  */
-export function coordinateSourceOf(
-  item: {
-    latitude?: number | null;
-    longitude?: number | null;
-    coordinateSource?: CoordinateSource;
+export function coordinateSourceOf(item: {
+  latitude?: number | null;
+  longitude?: number | null;
+  coordinateSource?: CoordinateSource | null;
+}): CoordinateSource {
+  if (!hasCoordinates(item)) return "none";
+  // 白名单校验：库里存的是 VARCHAR，脏数据（拼错、大小写不一致、
+  // 迁移时塞了别的值）不该被当成合法来源透传给界面。
+  if (item.coordinateSource === "user" || item.coordinateSource === "dictionary") {
+    return item.coordinateSource;
   }
-): CoordinateSource {
-  if (item.coordinateSource) return item.coordinateSource;
-  return hasCoordinates(item) ? "user" : "none";
+  return "unknown";
 }

@@ -851,7 +851,22 @@
     {
       "selector": ".detail-map__canvas",
       "index": 0,
-      "found": 1,
+      "found": 2,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 240,
+      "text": "地图\n            \n              招"
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "index": 1,
+      "found": 2,
       "fontSize": "14px",
       "color": "rgb(36, 23, 47)",
       "background": "rgba(0, 0, 0, 0)",
@@ -866,7 +881,7 @@
     {
       "selector": ".detail-map__hint",
       "index": 0,
-      "found": 1,
+      "found": 2,
       "fontSize": "10px",
       "color": "rgb(95, 79, 112)",
       "background": "rgba(0, 0, 0, 0)",
@@ -876,7 +891,22 @@
       "overflowY": 0,
       "width": 311,
       "height": 16,
-      "text": "坐标由发布者标记，仅供参考；物品实际位置可能与此有出入。"
+      "text": "由发布者标记，仅供参考；物品实际位置可能与此有出入。"
+    },
+    {
+      "selector": ".detail-map__hint",
+      "index": 1,
+      "found": 2,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 32,
+      "text": "这个位置由地名推算得出，可能有百米左右的偏差，请以实际地点为准。"
     }
   ]
 }

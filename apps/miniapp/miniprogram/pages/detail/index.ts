@@ -17,6 +17,7 @@ import {
   buildMarkers,
   CAMPUS_CENTER,
   DEFAULT_MAP_SCALE,
+  mapNoteFor,
   type MapMarker
 } from "../../utils/map";
 
@@ -73,6 +74,10 @@ Page({
 
     /** 位置地图：只有条目有坐标时才显示。 */
     mapMarkers: [] as MapMarker[],
+    /** 地图说明（标题右侧短句）。按坐标来源分档，见 mapNoteFor。 */
+    mapNote: "",
+    /** 地图下方提示。与 mapNote 由同一个函数产出，不会互相矛盾。 */
+    mapHint: "",
     mapCenter: {
       latitude: CAMPUS_CENTER.latitude as number,
       longitude: CAMPUS_CENTER.longitude as number
@@ -125,6 +130,15 @@ Page({
          * 显示一张没有标记的空地图比不显示更让人困惑。
          */
         hasCoordinate: isUsableCoordinate(item.latitude, item.longitude),
+        /*
+         * 地图说明按**真实来源**措辞。
+         *
+         * 之前这里写死一句「发布者在地图上标出的位置」——
+         * 而服务端会因为地点文字可解析而自动补上估算坐标，
+         * 那种条目根本不是发布者选的点。对估算坐标说「标出的位置」
+         * 是在断言一件我们并不知道的事，会把人指到错的地方。
+         */
+        ...mapNoteFor(item.coordinateSource, item.location),
         mapMarkers: isUsableCoordinate(item.latitude, item.longitude)
           ? buildMarkers([item]).markers
           : [],

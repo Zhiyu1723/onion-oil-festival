@@ -16,9 +16,11 @@ export type MatchMode = "recent" | "fuzzy" | "nearby" | "ai";
  * - `user`：用户在地图上亲自选的点或真实定位，准确；
  * - `dictionary`：根据用户填的地名从校园地点字典里查出来的估算值，
  *   误差可达百米 —— 界面**不能**对这种情况说「就在你附近」；
+ * - `unknown`：有坐标但来源不明（迁移前的老数据）。界面必须按
+ *   「不敢断言」来措辞 —— 不知道就说不知道，比猜一个更确定的答案安全；
  * - `none`：没有位置信息。
  */
-export type CoordinateSource = "user" | "dictionary" | "none";
+export type CoordinateSource = "user" | "dictionary" | "unknown" | "none";
 
 export interface AiMatchMetadata {
   configured: boolean;
@@ -46,6 +48,11 @@ export interface ItemSummary {
   /** 可选坐标（gcj02）。老数据为 null。 */
   latitude: number | null;
   longitude: number | null;
+  /**
+   * 坐标来源。界面据此决定措辞：
+   * 只有 `user` 才敢说「就在这里」，`dictionary` 只能说「大致在这一带」。
+   */
+  coordinateSource: CoordinateSource;
   relevanceScore?: number;
   matchReason?: string;
   /** 仅「附近」模式下由服务端返回，单位米。 */

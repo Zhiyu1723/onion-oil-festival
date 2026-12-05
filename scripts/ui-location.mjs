@@ -327,7 +327,27 @@ function detailSnippet() {
             </view>
           </view>
           <text class="detail-map__hint">
-            坐标由发布者标记，仅供参考；物品实际位置可能与此有出入。
+            由发布者标记，仅供参考；物品实际位置可能与此有出入。
+          </text>
+        </view>
+
+        <!--
+          同一条目的另一种来源：坐标是字典估算的（发布时只填了地名）。
+          措辞必须不同 —— 对估算坐标说「发布者标出的位置」会把人指错。
+        -->
+        <view class="detail-map">
+          <view class="detail-map__head">
+            <text class="detail-map__title">位置（地名估算）</text>
+            <text class="detail-map__note">根据地名「图书馆」估算的位置</text>
+          </view>
+          <view class="detail-map__canvas map-placeholder">
+            <text class="map-placeholder__title">地图</text>
+            <view class="map-placeholder__pins">
+              <view class="pin pin--found pin--center">招</view>
+            </view>
+          </view>
+          <text class="detail-map__hint">
+            这个位置由地名推算得出，可能有百米左右的偏差，请以实际地点为准。
           </text>
         </view>
       </view>

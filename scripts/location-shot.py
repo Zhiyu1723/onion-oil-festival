@@ -1,4 +1,4 @@
-"""把 frontend-qa/location/*.html 截成 PNG。
+﻿"""把 frontend-qa/location/*.html 截成 PNG。
 
 用 Python 而不是 Node：Playwright 在本机是 Python 包，Node 侧没有安装。
 `channel="chrome"` 走系统已装的 Chrome，不依赖 Playwright 自带浏览器。
@@ -30,7 +30,7 @@ LOGICAL_WIDTH = 375
 PAGES = {
     "home-nearby": 1180,
     "publish-map-pick": 900,
-    "detail-map": 760,
+    "detail-map": 1180,
 }
 
 # 只测量本次新增/改动的元素，避免噪声。
