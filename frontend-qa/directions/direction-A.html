@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=375,initial-scale=1">
+<title>方向 A · 温润可信</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 375px; }
+  body {
+    background: #fdfaf7;
+    color: #2a2320;
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 15px;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 96px;
+  }
+
+  .dir-label {
+    background: #1b1b20; color: #fff;
+    font-size: 12px; font-weight: 600; letter-spacing: .06em;
+    padding: 7px 20px;
+  }
+
+  /* ---- 顶部品牌区 ---- */
+  .hero {
+    background: linear-gradient(180deg,#ffffff 0%,#fdf6f0 100%);
+    color: #2a2320;
+    padding: 22px 20px 26px;
+    border-bottom: 1px solid #f0e4d8;
+    
+  }
+  .hero__brand { display: flex; align-items: center; gap: 11px; }
+  .hero__seal {
+    width: 40px; height: 40px;
+    border-radius: 50%;
+    background: #c2410c;
+    color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; font-weight: 700;
+    flex: none;
+    
+  }
+  .hero__name { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .hero__sub {
+    font-size: 12.5px;
+    color: #6b5d55;
+    margin-top: 2px;
+  }
+  .hero__title {
+    font-family: -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    font-size: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.24;
+    margin-top: 18px;
+  }
+  .hero__tagline {
+    margin-top: 8px; font-size: 13.5px; line-height: 1.55;
+    color: #6b5d55;
+    
+  }
+
+  /* ---- 搜索 ---- */
+  .search { margin: 0 20px; margin-top: -14px; position: relative; z-index: 2; }
+  .search__box {
+    display: flex; align-items: center; gap: 9px;
+    background: #ffffff;
+    border: 1px solid #ece2d9;
+    border-radius: 12px;
+    padding: 12px 13px;
+    box-shadow: 0 1px 2px rgba(90,60,40,.04);
+  }
+  .search__icon { color: #9a8b82; font-size: 14px; flex: none; }
+  .search__ph { color: #9a8b82; font-size: 14px; }
+  .search__go {
+    margin-left: auto; background: #c2410c; color: #fff;
+    border-radius: 12px; padding: 6px 13px;
+    font-size: 13px; font-weight: 600; flex: none;
+  }
+
+  /* ---- 快捷筛选 ---- */
+  .section { padding: 0 20px; }
+  .section__head {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin: 22px 0 10px;
+  }
+  .section__title {
+    font-size: 16px; font-weight: 700;
+    letter-spacing: -0.01em;
+    
+  }
+  .section__more { font-size: 12.5px; color: #9a8b82; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 7px; }
+  .chip {
+    font-size: 12.5px; font-weight: 600; line-height: 1;
+    padding: 8px 12px;
+    border-radius: 999px;
+    background: #f6efe8; color: #6b5d55;
+    border: 1px solid transparent;
+  }
+  .chips .chip--on { background: #c2410c; color: #fff; }
+
+  /* ---- 卡片列表 ---- */
+  .list { display: flex; flex-direction: column; gap: 11px; margin-top: 12px; }
+  .card {
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 15px 15px;
+    box-shadow: 0 1px 2px rgba(90,60,40,.05), 0 8px 24px rgba(120,80,50,.06);
+    
+    
+    border: 1px solid #ece2d9;
+  }
+  .card--found {  }
+  .card__top { display: flex; gap: 6px; align-items: center; }
+  .chip--type {
+    background: #fdeee5; color: #9a3412;
+  }
+  .card--found .chip--type { background: #e8f1ea; color: #3f6b52; }
+  .chip--status {
+    background: #faeeda; color: #a8641a;
+  }
+  .chip--cat { background: transparent; color: #9a8b82; font-weight: 500; padding-left: 0; }
+  .card__title {
+    font-size: 16.5px; font-weight: 700;
+    letter-spacing: -0.01em; margin-top: 9px; line-height: 1.35;
+  }
+  .card__desc {
+    font-size: 13.5px; line-height: 1.6; color: #6b5d55;
+    margin-top: 5px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card__foot {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 11px; padding-top: 10px;
+    border-top: 1px solid #ece2d9;
+    font-size: 12.5px; color: #9a8b82;
+  }
+  .card__loc { color: #c2410c; font-weight: 600; }
+  .card--found .card__loc { color: #3f6b52; }
+
+  /* ---- 底部操作栏 ---- */
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; width: 375px;
+    background: #ffffff;
+    border-top: 1px solid #ece2d9;
+    display: flex; padding: 9px 20px calc(9px + env(safe-area-inset-bottom));
+    gap: 10px;
+  }
+  .tab {
+    flex: 1; text-align: center; font-size: 12.5px; color: #9a8b82;
+    padding: 5px 0;
+  }
+  .tab__glyph { display: block; font-size: 15px; margin-bottom: 3px; color: #6b5d55; }
+  .tab--on { color: #c2410c; }
+  .tab--on .tab__glyph { color: #c2410c; }
+</style></head>
+<body>
+  <!-- 方向标签。放在页面顶部是因为 PIL 画中文标签需要一个字体文件，
+      不同机器上路径不保证存在；让布朗稿子自己渲染文字，跨机器都可靠。
+       不需要打印时（人直接打开 HTML 看）也不会碍事。 -->
+  <div class="dir-label">方向 A · 温润可信</div>
+  <header class="hero">
+    <div class="hero__brand">
+      <div class="hero__seal">水</div>
+      <div>
+        <div class="hero__name">宝贝回家</div>
+        <div class="hero__sub">清华大学 · 水木书院</div>
+      </div>
+    </div>
+    <h1 class="hero__title">丢了东西，先来这里看看</h1>
+    <p class="hero__tagline">从游节 · 水木清华守望相助</p>
+  </header>
+
+  <div class="search">
+    <div class="search__box">
+      <span class="search__icon">◎</span>
+      <span class="search__ph">搜索物品、地点或关键词</span>
+      <span class="search__go">检索</span>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="section__head">
+      <div class="section__title">清华地点</div>
+      <div class="section__more">全部</div>
+    </div>
+    <div class="chips">
+      <span class="chip ">二校门</span><span class="chip ">一教</span><span class="chip chip--on">六教</span><span class="chip ">图书馆</span><span class="chip ">紫荆操场</span><span class="chip ">桃李园</span><span class="chip ">水木书院</span>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section__head">
+      <div class="section__title">最新信息</div>
+      <div class="section__more">3 条</div>
+    </div>
+    <div class="list">
+      
+    <article class="card card--lost">
+      <div class="card__top">
+        <span class="chip chip--type">寻物</span>
+        <span class="chip chip--status">寻找中</span>
+        <span class="chip chip--cat">证件卡片</span>
+      </div>
+      <h3 class="card__title">丢失一张校园卡</h3>
+      <p class="card__desc">卡面姓名王同学，昨晚在六教自习后不见的，可能落在 A 区三楼教室。</p>
+      <div class="card__foot">
+        <span class="card__loc">六教</span>
+        <span class="card__dot">·</span>
+        <span>今天 08:20</span>
+      </div>
+    </article>
+    <article class="card card--found">
+      <div class="card__top">
+        <span class="chip chip--type">招领</span>
+        <span class="chip chip--status">待认领</span>
+        <span class="chip chip--cat">数码电子</span>
+      </div>
+      <h3 class="card__title">捡到一副白色蓝牙耳机</h3>
+      <p class="card__desc">充电盒有轻微划痕，在图书馆二层自习区靠窗的位置捡到。</p>
+      <div class="card__foot">
+        <span class="card__loc">图书馆</span>
+        <span class="card__dot">·</span>
+        <span>昨天 21:05</span>
+      </div>
+    </article>
+    <article class="card card--lost">
+      <div class="card__top">
+        <span class="chip chip--type">寻物</span>
+        <span class="chip chip--status">寻找中</span>
+        <span class="chip chip--cat">箱包</span>
+      </div>
+      <h3 class="card__title">遗失深灰色双肩包</h3>
+      <p class="card__desc">内有笔记本和一本写满笔记的教材，对期末很重要，重谢。</p>
+      <div class="card__foot">
+        <span class="card__loc">紫荆操场</span>
+        <span class="card__dot">·</span>
+        <span>12月03日 19:40</span>
+      </div>
+    </article>
+    </div>
+  </section>
+
+  <nav class="tabbar">
+    <div class="tab tab--on"><span class="tab__glyph">寻</span>检索</div>
+    <div class="tab"><span class="tab__glyph">发</span>发布</div>
+    <div class="tab"><span class="tab__glyph">记</span>我的</div>
+  </nav>
+</body></html>

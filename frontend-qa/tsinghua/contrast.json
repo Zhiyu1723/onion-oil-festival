@@ -1,0 +1,128 @@
+[
+  {
+    "variant": "ts-ink",
+    "mode": "light",
+    "text": "水",
+    "ratio": 1.12,
+    "need": 4.5,
+    "size": 15,
+    "fg": [
+      255,
+      255,
+      255
+    ],
+    "bg": [
+      242,
+      242,
+      247
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "light",
+    "text": "六教",
+    "ratio": 4.02,
+    "need": 4.5,
+    "size": 15,
+    "fg": [
+      255,
+      255,
+      255
+    ],
+    "bg": [
+      0,
+      122,
+      255
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "light",
+    "text": "寻物",
+    "ratio": 3.32,
+    "need": 4.5,
+    "size": 13,
+    "fg": [
+      0,
+      122,
+      255
+    ],
+    "bg": [
+      233,
+      233,
+      238
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "light",
+    "text": "检索",
+    "ratio": 3.6,
+    "need": 4.5,
+    "size": 10,
+    "fg": [
+      0,
+      122,
+      255
+    ],
+    "bg": [
+      242,
+      242,
+      247
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "light",
+    "text": "寻",
+    "ratio": 3.6,
+    "need": 4.5,
+    "size": 19,
+    "fg": [
+      0,
+      122,
+      255
+    ],
+    "bg": [
+      242,
+      242,
+      247
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "dark",
+    "text": "六教",
+    "ratio": 3.65,
+    "need": 4.5,
+    "size": 15,
+    "fg": [
+      255,
+      255,
+      255
+    ],
+    "bg": [
+      10,
+      132,
+      255
+    ]
+  },
+  {
+    "variant": "ts-ink",
+    "mode": "dark",
+    "text": "寻物",
+    "ratio": 3.82,
+    "need": 4.5,
+    "size": 13,
+    "fg": [
+      10,
+      132,
+      255
+    ],
+    "bg": [
+      44,
+      44,
+      46
+    ]
+  }
+]

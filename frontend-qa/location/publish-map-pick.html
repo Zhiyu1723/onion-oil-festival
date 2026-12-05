@@ -1,0 +1,1910 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=375,initial-scale=1">
+<title>发布页 · 地图选点</title>
+<style>
+
+    html, body { width: 375px; margin: 0; }
+    body {
+      background: var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    * { box-sizing: border-box; }
+    /* WXSS 的 page 选择器 → body */
+  
+
+    :root { 
+  --paper: #f7f4fb;
+  --paper-raised: #ffffff;
+  --paper-deep: #eee7f6;
+  --ink: #24172f;
+  --ink-soft: #5f4f70;
+  --line: #ddd0ea;
+  --line-strong: #9f87b4;
+  --accent: #660874;
+  --accent-deep: #480554;
+  --accent-mid: #7f2592;
+  --accent-soft: #f2e8f7;
+  --accent-faint: #cca8e3;
+  --academy-gold: #a97c3e;
+  --academy-gold-soft: #f7ebd7;
+  --amber: #b06f1d;
+  --amber-soft: #f7e6c9;
+  --amber-ink: #5a340b;
+  --success: #245c44;
+  --success-soft: #e9f3ec;
+  --danger: #953b34;
+  --danger-soft: #f5dfdc;
+  /* 标题/字形图标/数字用的衬线族。
+     注意平台差异：iOS 上有 "Songti SC"（宋体）能出衬线效果；安卓上
+     Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
+     收拢成一个变量，是为了需要按平台调整时只改这一处，而不是散落 21 处。 */
+  --font-display: "Songti SC", STSong, SimSun, serif;
+  /* 正文无衬线族。显式写成变量，是为了让需要「与正文一致」的元素
+     （如底部导航的图标）能明确引用，而不是依赖继承——自定义组件里的
+     继承结果不方便验证，而这里必须确定。 */
+  --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* ---------- 动效 token ----------
+     这里刻意只有两组曲线、三档时长。动效最容易失控的地方就是每个组件各自
+     发明一个 cubic-bezier，最后整体节奏散掉；把可选项收窄，一致性就是结构
+     保证而不是纪律要求。 */
+
+  /* 曲线。不用 CSS 内置的 ease-out / ease-in-out —— 它们太弱，位移量一大
+     就「软」，看起来像掉帧而不是缓动。数值来自 WWDC「Designing Fluid
+     Interfaces」那套曲线的 web 对应值。 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* iOS 抽屉/面板曲线（Ionic 整理）。主导「面板从某处进来」这一族，
+     不能与 --ease-out 混用在同一元素上，否则进出不对称。 */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 时长。三档都对应「用户能感知到的不同场景」，不是随手取的数：
+     - press  按压反馈。必须 <200ms，否则手指已经抬起了还在缩。
+     - state  状态切换（选中/未选、显隐）。上千次/天的操作只能做到刚好可感知。
+     - enter  面板入场。唯一允许超过 300ms 的一档，因为它是「一次性的、
+               用户正在注视的」动作。 */
+  --dur-press: 110ms;
+  --dur-state: 200ms;
+  --dur-enter: 320ms;
+
+  /* 按压缩放。0.97 而不是更小：再小就像按钮「陷下去」，而不是「被碰到」。 */
+  --press-scale: 0.97;
+
+  min-height: 100%;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+ }
+    
+
+view,
+text,
+input,
+textarea,
+button,
+image,
+picker,
+swiper,
+swiper-item {
+  box-sizing: border-box;
+}
+
+/* 覆盖微信 style: "v2" (WeUI) 对 button:not([size='mini']) 注入的默认 184px 宽度与 8px 24px 内边距，
+   避免窄按钮（搜索、分段标签、底部导航）被挤压或横向溢出。 */
+button,
+button:not([size="mini"]) {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+button::after {
+  border: 0;
+}
+
+/* ---------- 按压反馈 ----------
+   整个界面几乎全是 button 组成的，所以这一条对「跟不跟手」的影响最大。
+
+   关键在时机：反馈必须发生在**按下**的瞬间，而不是等 tap 完成。原来的实现
+   没有任何按压态，手指按下去界面纹丝不动，直到松手才跳转 —— 这段空白正是
+   WWDC 说的「延迟感一旦出现，直接感就断崖式下跌」。
+
+   为什么不用 CSS `:active`：WXSS 对它的支持没有文档保证，而这是整个反馈
+   层的地基 —— 万一不生效，表现是「什么都没有」，不会报错，只会悄悄变差。
+   官方给小程序的原生机制是 `hover-class` 属性（button 默认 `button-hover`，
+   view 默认 `none`），有明确文档，所以统一走它：元素上写
+   `hover-class="is-pressed"`，样式集中在下面这一处。
+
+   只动 transform / opacity：两者不触发重排与重绘，直接走合成层。若去动
+   width / margin / top 之类，按压会变成整个列表的重排。
+
+   0.97 而不是 0.9：后者看起来像按钮「陷进去」，而不是「被指头碰到」。 */
+.is-pressed {
+  transform: scale(var(--press-scale));
+  opacity: 0.86;
+}
+
+/* 需要做状态过渡的元素。只列真正会变的属性，不用 `transition: all` ——
+   all 会把 border-radius、box-shadow 甚至字体一起卷进过渡，既慢又在
+   意料之外的地方产生动画。 */
+.button,
+button.button,
+.touch-link,
+.item-card,
+.landmark-chip,
+.app-tabbar__item,
+.privacy-gate__panel,
+.notice,
+.empty-state,
+.loading-state {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
+}
+
+input,
+textarea {
+  color: var(--ink);
+  font: inherit;
+}
+
+.page-wrap {
+  min-height: 100vh;
+  /* 老版本 Android WebView 不支持 env()，会导致整条声明被丢弃。
+     先写一条普通值兜底，再用 calc() 覆盖。 */
+  padding-bottom: 78px;
+  padding-bottom: calc(78px + env(safe-area-inset-bottom));
+}
+
+.page-wrap--plain {
+  padding-bottom: 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+.shell {
+  padding-inline: 14px;
+}
+
+.eyebrow {
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.button,
+button.button {
+  display: flex;
+  width: 100%;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border: 0.75px solid rgba(36, 23, 47, 0.22);
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.button--primary,
+button.button--primary {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--accent-mid), var(--accent) 60%, var(--accent-deep));
+  box-shadow: 0 4px 10px rgba(102, 8, 116, 0.24);
+}
+
+.button--primary[disabled],
+button.button--primary[disabled] {
+  border-color: var(--line-strong);
+  background: var(--line-strong);
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.button--secondary,
+button.button--secondary {
+  border-color: rgba(102, 8, 116, 0.22);
+  color: var(--accent-deep);
+  background: var(--paper-raised);
+}
+
+.button--compact,
+button.button--compact {
+  min-height: 37px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.button--danger,
+button.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--paper-raised);
+}
+
+.card {
+  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 4px 13px rgba(72, 5, 84, 0.08);
+}
+
+.field {
+  margin-bottom: 13px;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.field__hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.control {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fcfaff;
+  font-size: 14px;
+}
+
+.control--textarea {
+  min-height: 110px;
+  line-height: 1.75;
+}
+
+.placeholder {
+  color: #746b7f;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图选点卡片（发布页与编辑页共用）                                  */
+/*                                                                     */
+/* 放在 app.wxss 而不是某个页面里：编辑页通过全局的 .field/.control     */
+/* 复用发布页表单样式，选点卡片属于同一层。若只写在 publish/index.wxss， */
+/* 编辑页会没有任何样式 —— 而且不会报错，只是看起来是裸的。            */
+/*                                                                     */
+/* 视觉上比输入框「重」一点点：它是这组字段里唯一的可选动作，           */
+/* 需要能被看见，但不能抢必填项的注意力。用浅紫底 + 深紫字而不是        */
+/* 实心强调色 —— 实心色会被误读成「必须点」。                          */
+/* ------------------------------------------------------------------ */
+
+.map-pick {
+  display: flex;
+  margin-top: 8px;
+  padding: 11px 12px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0.75px solid var(--line);
+  border-radius: 7px;
+  background: #ffffff;
+  gap: 9px;
+  /* 只过渡会被改的属性。transition: all 会在每次状态变化时重算全部样式。 */
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out);
+}
+
+/*
+  已选点状态。
+  浅紫底配深紫字，而不是白字压浅紫 —— 白字在浅紫上最低只有 3.08:1，
+  达不到 4.5:1；这个组合是 8.49:1。这也是「浅紫」得以成立的方式：
+  把强调色拆成 surface / text / solid 三个角色，各用各的。
+*/
+.map-pick--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.map-pick__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4.5px;
+}
+
+.map-pick__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.map-pick__hint {
+  /* 两行截断：地址可能很长（「北京市海淀区清华园街道…」），
+     不能让它把卡片撑高。 */
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-pick__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-pick__btn {
+  display: flex;
+  min-width: 54px;
+  min-height: 30px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  border: 0.75px solid var(--accent);
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
+}
+
+/*
+  按压反馈。
+  小程序没有可靠的 :active 支持（WXSS 不保证该伪类），所以走 hover-class ——
+  这是官方提供的按压机制。配合 hover-start-time="0" 让反馈没有延迟：
+  默认 50ms 延迟在快点时根本看不到反馈。
+*/
+.map-pick__btn--press {
+  opacity: 0.72;
+  transform: scale(var(--press-scale));
+}
+
+/* 定位中：降低存在感并挡住重复点击（逻辑里另有 locating 守卫）。 */
+.map-pick__btn--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/* 次要动作（清除）用幽灵按钮，避免与主操作争夺注意力。 */
+.map-pick__btn--ghost {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.empty-state {
+  padding: 35px 17px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 11px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.78);
+  text-align: center;
+}
+
+.notice {
+  padding: 10px 11px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 7px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.notice--error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.touch-link,
+button.touch-link {
+  min-height: 36px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+  
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding: 14px 16px 75px;
+  border-bottom: 2px solid var(--academy-gold);
+  background: linear-gradient(155deg, #660874 0%, #4e065a 58%, #340740 100%);
+  color: #ffffff;
+}
+
+.hero__ripple {
+  position: absolute;
+  right: -80px;
+  bottom: -100px;
+  width: 240px;
+  height: 240px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 18px rgba(255, 255, 255, 0.05),
+    0 0 0 38px rgba(169, 124, 62, 0.08);
+  pointer-events: none;
+}
+
+/* 品牌区的一次性入场。这是整个小程序里**唯一**一处纯粹的「到达感」动效，
+   放在这里而不是列表项，理由是：列表项每次刷新都会重新入场，而失物招领是
+   「读」的界面，内容不断挪动会直接伤害可读性 —— 那属于宁可不动的一类。
+   而校徽代表这个小程序的身份，启动时到达一次是恰当的欢迎，不是干扰。
+
+   420ms 超过常规 UI 的 300ms 上限，是有意的：这条曲线前段走得快、后段极慢，
+   实际观感比 200ms 的线性位移更短促；它也是一次性的，不会反复打断用户。
+
+   0.94 起步而不是 scale(0)：现实里没有东西是从「无」出现的，从 0 放大
+   会读成「凭空冒出来」。 */
+.hero__brand {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  animation: hero-arrive var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes hero-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.hero__seal {
+  display: flex;
+  width: 42px;
+  height: 42px;
+  padding: 3px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 3px 9px rgba(28, 6, 37, 0.25);
+  flex: none;
+}
+
+.hero__seal-img {
+  width: 100%;
+  height: 100%;
+}
+
+.hero__brand-text {
+  min-width: 0;
+}
+
+.hero__name,
+.hero__subname {
+  display: block;
+}
+
+.hero__name {
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.1;
+}
+
+.hero__subname {
+  margin-top: 3px;
+  color: rgba(242, 232, 247, 0.88);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.hero__tag {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  margin-top: 19px;
+  padding: 2px 9px;
+  border: 0.75px solid rgba(247, 235, 215, 0.45);
+  border-radius: 499.5px;
+  color: #f9e6c4;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.hero__title {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  max-width: 280px;
+  margin-top: 11px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.18;
+  flex-direction: column;
+}
+
+.hero__title-accent {
+  color: #f8dfa9;
+}
+
+.hero__copy {
+  position: relative;
+  z-index: 1;
+  display: block;
+  max-width: 235px;
+  margin-top: 9px;
+  color: rgba(242, 232, 247, 0.88);
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+.hero__cta,
+button.hero__cta {
+  position: relative;
+  z-index: 2;
+  width: 150px;
+  margin-top: 14px;
+  border: 1px solid rgba(248, 223, 169, 0.85);
+  border-radius: 7px;
+  color: #480554;
+  background: linear-gradient(135deg, #fffdf8, #f7ebd7);
+  box-shadow: 0 4px 11px rgba(24, 5, 32, 0.28);
+}
+
+.hero__mascot {
+  position: absolute;
+  z-index: 1;
+  right: -6px;
+  bottom: 36px;
+  width: 114px;
+  height: 118px;
+  filter: drop-shadow(0 7px 9px rgba(28, 6, 37, 0.28));
+}
+
+.home-content {
+  margin-top: -48px;
+}
+
+.search-card {
+  position: relative;
+  z-index: 2;
+  padding: 14px;
+}
+
+.search-card__label {
+  display: flex;
+  margin-bottom: 9px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.search-card__label > text:last-child {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.search-box {
+  display: grid;
+  overflow: hidden;
+  min-height: 44px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fcfaff;
+  grid-template-columns: 38px minmax(0, 1fr) 56px;
+}
+
+.search-box__glyph {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  border-right: 0.5px solid var(--line);
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+
+.search-box__input {
+  height: 42px;
+  padding: 0 9px;
+}
+
+.search-box__submit,
+button.search-box__submit {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0;
+  color: #ffffff;
+  background: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.search-actions {
+  display: flex;
+  margin-top: 8px;
+  justify-content: space-between;
+}
+
+.search-actions .button {
+  flex: 1;
+}
+
+.search-actions .button + .button {
+  margin-left: 7px;
+}
+
+.button--ai,
+button.button--ai {
+  border-color: rgba(176, 111, 29, 0.35);
+  color: var(--amber-ink);
+  background: linear-gradient(135deg, #fdf3e2, var(--amber-soft));
+}
+
+.type-tabs {
+  display: grid;
+  margin-top: 10px;
+  padding: 3px;
+  border: 0.5px solid var(--line);
+  border-radius: 7px;
+  background: var(--paper-deep);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.type-tab,
+button.type-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.type-tab.is-active,
+button.type-tab.is-active {
+  color: #ffffff;
+  background: var(--accent);
+  box-shadow: 0 2px 6px rgba(102, 8, 116, 0.22);
+}
+
+.landmark-strip {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 0.5px dashed var(--line);
+}
+
+.landmark-strip__label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.landmark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -3px 0 0 -5px;
+}
+
+.landmark-chip,
+button.landmark-chip {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 26px;
+  margin: 3px 0 0 5px;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid rgba(102, 8, 116, 0.2);
+  border-radius: 499.5px;
+  color: var(--ink-soft);
+  background: #f8f4fc;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.landmark-chip.is-active,
+button.landmark-chip.is-active {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: var(--accent);
+}
+
+/* ------------------------------------------------------------------ */
+/* 附近筛选                                                            */
+/*                                                                     */
+/* 与上面的「清华地点」在语义上不同：那是按地名精确过滤，              */
+/* 这里是以地点为圆心按距离排序。视觉上用一条虚线分隔，免得用户        */
+/* 把两组芯片当成同一件事。                                            */
+/* ------------------------------------------------------------------ */
+
+.near-block {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 0.5px dashed var(--line);
+}
+
+.near-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 让 label 的 margin-bottom 不参与 flex 对齐。 */
+.near-head .landmark-strip__label {
+  margin-bottom: 0;
+}
+
+.near-toggle {
+  display: inline-flex;
+  min-height: 28px;
+  padding: 0 11px;
+  align-items: center;
+  border: 0.75px solid var(--accent);
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  gap: 5px;
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+/* 开启态用浅紫底 + 深紫字（8.49:1），而不是白字压浅紫（最低 3.08:1）。 */
+.near-toggle--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.near-toggle--press {
+  transform: scale(var(--press-scale));
+}
+
+.near-toggle--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/*
+  状态点。
+  用一个小圆点表达「已定位」，比纯文字更快读懂 ——
+  开启态下它是实心的强调色，关闭态是空心的。
+*/
+.near-toggle__dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--dur-state) var(--ease-out);
+}
+
+.near-toggle--on .near-toggle__dot {
+  background: var(--accent);
+}
+
+.landmark-chips--near {
+  margin-top: 2px;
+}
+
+.near-hint {
+  display: flex;
+  margin-top: 7px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  gap: 8px;
+}
+
+.near-hint__toggle {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图面板                                                            */
+/* ------------------------------------------------------------------ */
+
+.map-panel {
+  margin-top: 11px;
+  padding: 10px;
+  border: 0.75px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper-raised);
+}
+
+.map-panel__head {
+  display: flex;
+  margin-bottom: 7px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.map-panel__scope {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-panel__count {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/*
+  <map> 是原生组件，高度必须有明确的值 —— 用 auto 会塌成 0。
+  280px 约合 280px，在一屏内既看得清也不会把列表挤下去。
+*/
+.home-map {
+  width: 100%;
+  height: 280px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.map-panel__hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  text-align: center;
+}
+
+.filter-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 0.5px dashed var(--line-strong);
+}
+
+.filter-row,
+.date-grid {
+  display: grid;
+  margin-bottom: 9px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.filter-row {
+  grid-template-columns: 1fr;
+}
+
+.filter-control {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #fbf8ff;
+  font-size: 11.5px;
+}
+
+/* 间距用 margin 兜底：flex gap 在旧 Android WebView 上会被忽略 */
+.filter-control > text:last-child {
+  margin-left: 6px;
+}
+
+.filter-control__label {
+  color: var(--ink-soft);
+}
+
+.filter-input {
+  margin-bottom: 9px;
+}
+
+.filter-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.result-heading {
+  display: flex;
+  margin: 29px 0 12px;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.result-heading .section-title {
+  display: block;
+  margin-top: 3px;
+}
+
+.result-meta {
+  display: flex;
+  align-items: flex-end;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.ai-notice {
+  margin-bottom: 10px;
+}
+
+.loading-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 11.5px;
+  gap: 10px;
+}
+
+.loading-state__mark {
+  width: 23px;
+  height: 23px;
+  border: 2.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+
+/* 提示条与空态是 `wx:if` 挂上去的，原来会「啪」地占位并把下面的列表整体推走。
+   加一次极短的入场把这次跳变接住 —— 目的只是「防止一次突兀的变化」，不是
+   要让提示条本身成为表演。所以位移只有 4px、时长 200ms 档：能感知到「它来了」，
+   但不会让人等它。
+   
+   这里用 @keyframes 而不是 transition，因为元素是被插入的，没有「前一个值」
+   可供过渡。 */
+.notice,
+.empty-state {
+  animation: soft-rise var(--dur-state) var(--ease-out) both;
+}
+
+@keyframes soft-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.empty-state__title {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.item-list {
+  padding-bottom: 8px;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.publish-hero {
+  padding: 19px 16px 25px;
+  border-bottom: 1.5px solid var(--academy-gold);
+  background: linear-gradient(155deg, #660874 0%, #480554 100%);
+  color: #ffffff;
+}
+
+.publish-hero .eyebrow {
+  color: #f8dfa9;
+}
+
+.publish-hero__title {
+  display: block;
+  max-width: 310px;
+  margin-top: 6px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.22;
+}
+
+.publish-hero__copy {
+  display: block;
+  margin-top: 8px;
+  color: rgba(242, 232, 247, 0.88);
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+.publish-content {
+  margin-top: 17px;
+}
+
+.publish-card {
+  padding: 15px;
+}
+
+.type-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.type-choice__item,
+button.type-choice__item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 63px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fcfaff;
+  flex-direction: column;
+  font-size: 11.5px;
+  font-weight: 700;
+  gap: 2px;
+}
+
+.type-choice__item.is-selected,
+button.type-choice__item.is-selected {
+  border: 1px solid var(--accent);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+}
+
+.type-choice__glyph {
+  font-family: var(--font-display);
+  font-size: 21px;
+  line-height: 1.1;
+}
+
+.picker-control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.picker-control__arrow {
+  color: var(--ink-soft);
+  font-size: 10.5px;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: 1.25fr 0.75fr;
+  gap: 8px;
+}
+
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+}
+
+.photo-item {
+  position: relative;
+  overflow: visible;
+  height: 88px;
+}
+
+.photo-item__image {
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.photo-item__remove,
+button.photo-item__remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: flex;
+  width: 22px;
+  height: 22px;
+  min-width: 0;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #ffffff;
+  border-radius: 50%;
+  color: #ffffff;
+  background: var(--danger);
+  font-size: 15px;
+  line-height: 1;
+}
+
+.photo-actions {
+  display: grid;
+  height: 88px;
+  grid-template-rows: 1fr 1fr;
+  gap: 5px;
+}
+
+.photo-action,
+button.photo-action {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 5px;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--line-strong);
+  border-radius: 6px;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  flex-direction: row;
+  font-size: 10px;
+  gap: 4px;
+}
+
+.photo-action__glyph {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.publish-progress {
+  margin-bottom: 11px;
+  padding: 8px 10px;
+  border-left: 3px solid var(--accent);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  font-size: 11px;
+}
+
+.submit-button {
+  margin-top: 12px;
+}
+
+.publish-boundary {
+  margin-top: 15px;
+}
+
+.publish-boundary__title {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--ink);
+  font-weight: 700;
+}
+
+
+.item-card {
+  display: grid;
+  overflow: hidden;
+  width: 100%;
+  margin-bottom: 12px;
+  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 3px 11px rgba(72, 5, 84, 0.07);
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.item-card--lost {
+  border-left: 4px solid var(--amber);
+}
+
+.item-card--found {
+  border-left: 4px solid var(--accent);
+}
+
+.item-card__stub {
+  display: flex;
+  padding: 12px 5px;
+  border-right: 0.75px dashed rgba(102, 8, 116, 0.2);
+  align-items: center;
+  background: linear-gradient(180deg, #fbf0db 0%, var(--amber-soft) 100%);
+  color: var(--amber-ink);
+  flex-direction: column;
+}
+
+.item-card--found .item-card__stub {
+  background: linear-gradient(180deg, #f8f1fc 0%, var(--accent-soft) 100%);
+  color: var(--accent-deep);
+}
+
+.item-card__glyph {
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.item-card__type {
+  margin-top: 7px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  writing-mode: vertical-rl;
+}
+
+.item-card__body {
+  min-width: 0;
+  padding: 12px;
+}
+
+.item-card__meta,
+.item-card__footer,
+.item-card__reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.item-card__meta {
+  margin-bottom: 6px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.status-chip {
+  padding: 2px 6px;
+  border: 0.5px solid currentColor;
+  border-radius: 499.5px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.status--open {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.status--contacted {
+  color: var(--amber-ink);
+  background: #fff1d9;
+}
+
+.status--closed {
+  color: var(--ink-soft);
+  background: #ece7ef;
+}
+
+.item-card__image {
+  width: 100%;
+  height: 110px;
+  margin-bottom: 9px;
+  border: 0.5px solid var(--line);
+  border-radius: 3px;
+}
+
+.item-card__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.item-card__description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 6px;
+  color: #4c3e5b;
+  font-size: 11.5px;
+  line-height: 1.65;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.item-card__reason {
+  margin-top: 8px;
+  padding: 6px 7px;
+  border-left: 2.5px solid var(--amber);
+  color: var(--amber-ink);
+  background: #fff1d9;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.item-card__footer {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/*
+  地点与定位标记。
+  `min-width: 0` 是必要的：flex 子项默认 `min-width: auto`，
+  里面的长地名会把整个 footer 撑开、挤掉右侧的时间与距离。
+*/
+.item-card__place {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex: 1;
+  gap: 4px;
+}
+
+.item-card__location {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+  定位标记用菱形小点，比 emoji 更可控，也不受字体差异影响。
+  `line-height: 1` 会让字形的实际高度略超出盒子（截图测量里是 1px），
+  所以给一个明确的高度并居中，避免在紧排的 footer 里被裁掉。
+*/
+.item-card__pin {
+  display: flex;
+  width: 8px;
+  height: 10px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.item-card__aside {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/*
+  距离标签。
+  用浅紫底 + 深紫字，而不是实心强调色 —— 同一屏里十几张卡片若都用
+  实心色，会把真正需要跳出来的状态色（如「已关闭」）淹没。
+*/
+.item-card__distance {
+  padding: 1px 6px;
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+
+.detail-loading {
+  display: flex;
+  min-height: 70vh;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 11.5px;
+  gap: 10px;
+}
+
+.detail-loading__mark {
+  width: 24px;
+  height: 24px;
+  border: 2.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: detail-turn 0.9s linear infinite;
+}
+
+.detail-error {
+  padding-top: 40px;
+}
+
+.detail-error .button {
+  margin-top: 12px;
+}
+
+.detail-header {
+  padding: 19px 16px 28px;
+  border-bottom: 1.5px solid var(--academy-gold);
+  background: linear-gradient(145deg, #fbf0db 0%, var(--amber-soft) 100%);
+}
+
+.detail-header--found {
+  background: linear-gradient(145deg, #f8f1fc 0%, var(--accent-soft) 100%);
+}
+
+.detail-header__meta,
+.detail-header__title-row,
+.detail-header__facts {
+  display: flex;
+  align-items: center;
+}
+
+.detail-header__meta {
+  justify-content: space-between;
+}
+
+.detail-header__type {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.detail-header__title-row {
+  margin-top: 16px;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.detail-header__glyph {
+  color: var(--accent);
+  font-family: var(--font-display);
+  font-size: 41px;
+  font-weight: 700;
+  line-height: 0.95;
+}
+
+.detail-header__title {
+  flex: 1;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.detail-header__facts {
+  margin-top: 14px;
+  padding-top: 9px;
+  border-top: 0.5px solid rgba(47, 34, 60, 0.24);
+  justify-content: space-between;
+  font-size: 10.5px;
+  gap: 9px;
+}
+
+.status-chip {
+  padding: 2px 6px;
+  border: 0.5px solid currentColor;
+  border-radius: 499.5px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.status--open {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.status--contacted {
+  color: var(--amber-ink);
+  background: #fff1d9;
+}
+
+.status--closed {
+  color: var(--ink-soft);
+  background: #ece7ef;
+}
+
+.detail-content {
+  margin-top: 15px;
+}
+
+.image-swiper {
+  height: 220px;
+  margin-bottom: 15px;
+  border: 0.75px solid rgba(102, 8, 116, 0.16);
+  border-radius: 11px;
+  background: var(--paper-deep);
+  box-shadow: 0 4px 13px rgba(72, 5, 84, 0.08);
+}
+
+.detail-image {
+  width: 100%;
+  height: 100%;
+}
+
+.detail-copy {
+  padding: 15px;
+}
+
+.detail-copy__title {
+  display: block;
+  margin-top: 3px;
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.detail-copy__description {
+  display: block;
+  margin-top: 11px;
+  color: #4c3e5b;
+  font-size: 14px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+}
+
+.detail-copy__facts {
+  display: grid;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 0.5px dashed var(--line-strong);
+  gap: 8px;
+}
+
+.detail-copy__facts view {
+  display: grid;
+  color: var(--ink);
+  font-size: 11.5px;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 7px;
+}
+
+.detail-copy__facts view text:first-child {
+  color: var(--ink-soft);
+}
+
+.owner-panel,
+.claim-panel {
+  margin-top: 15px;
+  padding: 14px;
+  border: 0.75px solid rgba(102, 8, 116, 0.16);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 4px 12px rgba(72, 5, 84, 0.07);
+}
+
+.owner-panel {
+  border-top: 4px solid var(--accent);
+}
+
+.owner-panel__title,
+.claim-panel__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.owner-panel > text:nth-child(2),
+.claim-panel__copy {
+  display: block;
+  margin: 6px 0 11px;
+  color: var(--ink-soft);
+  font-size: 11.5px;
+  line-height: 1.75;
+}
+
+.claim-panel {
+  border-top: 4px solid var(--amber);
+}
+
+.claim-form__heading {
+  display: flex;
+  margin-bottom: 9px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.claim-form .notice {
+  margin-bottom: 10px;
+}
+
+.matches-section {
+  margin-top: 27px;
+}
+
+.matches-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.matches-heading .section-title {
+  display: block;
+  margin-top: 3px;
+}
+
+.matches-copy {
+  display: block;
+  margin: 7px 0 13px;
+  color: var(--ink-soft);
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.matches-state {
+  padding: 25px 12px;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.matches-note {
+  display: flex;
+  margin-bottom: 9px;
+  padding: 6px 8px;
+  border-left: 2.5px solid var(--accent);
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  flex-direction: column;
+  font-size: 10px;
+  gap: 2px;
+}
+
+.detail-boundary {
+  margin-top: 22px;
+}
+
+/* ------------------------------------------------------------------ */
+/* 位置地图                                                            */
+/* ------------------------------------------------------------------ */
+
+.detail-map {
+  margin-top: 11px;
+  padding-top: 11px;
+  border-top: 0.5px solid var(--line);
+}
+
+.detail-map__head {
+  display: flex;
+  margin-bottom: 7px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.detail-map__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.detail-map__note {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/*
+  <map> 是原生组件，高度必须显式给值（auto 会塌成 0）。
+  240px 约 240px —— 比首页的地图矮一些：详情页的地图是补充信息，
+  不该把「申请认领」这类主要动作推到屏外。
+*/
+.detail-map__canvas {
+  width: 100%;
+  height: 240px;
+  overflow: hidden;
+  border: 0.75px solid var(--line);
+  border-radius: 7px;
+}
+
+.detail-map__hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@keyframes detail-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+
+  .map-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: repeating-linear-gradient(
+      45deg, #eef3ee, #eef3ee 12px, #e6ede6 12px, #e6ede6 24px
+    );
+    border: 1px solid #d9e2d9;
+  }
+  .map-placeholder__title {
+    font-size: 13px; color: #6b7a6b; font-weight: 600;
+  }
+  .map-placeholder__note {
+    position: absolute; bottom: 6px; left: 0; right: 0;
+    text-align: center; font-size: 10px; color: #7b8a7b;
+  }
+  .map-placeholder__pins { position: absolute; inset: 0; }
+  .pin {
+    position: absolute; width: 22px; height: 22px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: #fff;
+  }
+  .pin--lost { background: #b06f1d; left: 30%; top: 34%; }
+  .pin--found { background: #660874; left: 55%; top: 48%; }
+  .pin--b { left: 38%; top: 62%; }
+  .pin--center { background: #660874; left: 50%; top: 44%; }
+
+
+/* 小程序里 view/text 是块级与行内元素，这里补上等价的默认行为。 */
+view { display: block; }
+text { display: inline; }
+input { border: 1.5px solid var(--line-strong); border-radius: 7px;
+        background: #fcfaff; font-size: 14px; padding: 10px 11px;
+        min-height: 44px; width: 100%; font-family: inherit; color: var(--ink); }
+button { font-family: inherit; border: none; background: none; padding: 0;
+         margin: 0; line-height: normal; }
+button::after { border: none; }
+/* shell 是页面容器，WXSS 里靠 padding 撑开，这里补上宽度约束。 */
+.shell { padding: 0 16px; }
+</style>
+</head>
+<body>
+
+    <view class="shell">
+      <view class="publish-card card">
+        <view class="field">
+          <text class="field__label">拾获地点</text>
+          <input class="control" value="六教 A 座二层自习区" readonly />
+          
+    <view class="map-pick ">
+      <view class="map-pick__body">
+        <text class="map-pick__title">
+          在地图上标出位置
+        </text>
+        <text class="map-pick__hint">
+          标出位置后，寻物的人能看到距离并匹配附近线索
+        </text>
+      </view>
+      <view class="map-pick__actions">
+        <view class="map-pick__btn ">
+          选点
+        </view>
+        
+      </view>
+    </view>
+  
+        </view>
+
+        <view class="field">
+          <text class="field__label">遗失地点（已选点）</text>
+          <input class="control" value="清华大学第六教学楼" readonly />
+          
+    <view class="map-pick map-pick--on">
+      <view class="map-pick__body">
+        <text class="map-pick__title">
+          已在图上标出位置
+        </text>
+        <text class="map-pick__hint">
+          北京市海淀区清华园街道清华大学第六教学楼
+        </text>
+      </view>
+      <view class="map-pick__actions">
+        <view class="map-pick__btn ">
+          重选
+        </view>
+        <view class="map-pick__btn map-pick__btn--ghost">清除</view>
+      </view>
+    </view>
+  
+        </view>
+
+        <view class="field">
+          <text class="field__label">定位中</text>
+          <input class="control" value="" placeholder="例如：一教 A 座二层自习区" readonly />
+          
+    <view class="map-pick ">
+      <view class="map-pick__body">
+        <text class="map-pick__title">
+          在地图上标出位置
+        </text>
+        <text class="map-pick__hint">
+          标出位置后，寻物的人能看到距离并匹配附近线索
+        </text>
+      </view>
+      <view class="map-pick__actions">
+        <view class="map-pick__btn map-pick__btn--busy">
+          定位中…
+        </view>
+        
+      </view>
+    </view>
+  
+        </view>
+
+        <view class="field">
+          <text class="field__label">超长地址（两行截断）</text>
+          <input class="control" value="西区食堂" readonly />
+          
+    <view class="map-pick map-pick--on">
+      <view class="map-pick__body">
+        <text class="map-pick__title">
+          已在图上标出位置
+        </text>
+        <text class="map-pick__hint">
+          北京市海淀区清华园街道清华大学西区食堂（近西门，学生公寓十二号楼北侧）
+        </text>
+      </view>
+      <view class="map-pick__actions">
+        <view class="map-pick__btn ">
+          重选
+        </view>
+        <view class="map-pick__btn map-pick__btn--ghost">清除</view>
+      </view>
+    </view>
+  
+        </view>
+      </view>
+    </view>
+  
+</body>
+</html>

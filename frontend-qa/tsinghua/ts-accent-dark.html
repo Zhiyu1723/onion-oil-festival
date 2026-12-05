@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=375,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>② 校色 · 强调色换成清华紫 · 深色</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 375px; }
+  body {
+    background: #000000;
+    color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 90px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text",
+      "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  .dir-label {
+    background: #1b1b20; color: #fff;
+    font-size: 12px; font-weight: 600; letter-spacing: .06em;
+    padding: 7px 20px;
+  }
+
+  /* ---- 顶栏。变体 ③ 在这里压一条 2px 校色细线 ---- */
+  .nav {
+    padding: 16px 20px 0;
+    
+  }
+  .nav__brand { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; }
+
+  /* 校徽圆印：白底 + 1px 校色描边，像印章。 */
+  .nav__crest {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: rgba(255,255,255,.94);
+    border: 1px solid #c9a0e8;
+    padding: 3px; flex: none;
+    object-fit: contain;
+  }
+  .nav__mark {
+    width: 30px; height: 30px; border-radius: 8px;
+    background: #c9a0e8;
+    color: #1b0f22;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 15px; font-weight: 600; flex: none;
+  }
+
+  /* Wordmark 用衬线体 —— 这是「清华特色」最轻的一处表达：
+     不占颜色预算，只在字形上呼应大学的正式感。 */
+  .nav__name {
+    font-family: "Songti SC", "STSong", "SimSun", Georgia, serif;
+    font-size: 16px; font-weight: 600; letter-spacing: 0.02em;
+  }
+  .nav__sub { font-size: 12px; color: rgba(235,235,245,.78); margin-top: 1px; }
+
+  .nav__title {
+    font-size: 34px; font-weight: 700; letter-spacing: -0.022em;
+    line-height: 1.12; padding-top: 4px;
+  }
+  .nav__motto {
+    font-size: 13px; color: rgba(235,235,245,.78); margin-top: 7px;
+    font-family: "Songti SC", "STSong", "SimSun", Georgia, serif;
+    letter-spacing: 0.04em;
+  }
+
+  /* ---- 搜索框：iOS search field ---- */
+  .search {
+    display: flex; align-items: center; gap: 7px;
+    margin: 14px 20px 0;
+    background: #2c2c2e;
+    border-radius: 10px; padding: 8px 10px;
+  }
+  .search__ph { color: rgba(235,235,245,.62); font-size: 17px; }
+
+  .chip {
+    font-size: 13px; font-weight: 590; line-height: 1;
+    padding: 6px 10px; border-radius: 999px;
+    letter-spacing: -0.005em;
+  }
+  .chip--lg { font-size: 15px; padding: 9px 14px; font-weight: 500; }
+
+  .sec { padding: 0 20px; margin-top: 22px; }
+  .sec__label {
+    font-size: 13px; font-weight: 400; color: rgba(235,235,245,.78);
+    padding-bottom: 7px; letter-spacing: -0.005em;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .ilist { display: flex; flex-direction: column; gap: 12px; }
+  .icard { background: #1c1c1e; border-radius: 14px; padding: 14px 16px 4px; }
+  .icard__head { display: flex; gap: 6px; }
+  .icard__title {
+    font-size: 18px; font-weight: 600; letter-spacing: -0.016em;
+    margin-top: 9px; line-height: 1.28;
+  }
+  .icard__desc {
+    font-size: 15px; color: rgba(235,235,245,.78); line-height: 1.42; margin-top: 4px;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .icard__fields { margin-top: 10px; }
+  .field {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 0; border-top: 0.5px solid rgba(84,84,88,.65); font-size: 15px;
+  }
+  .field__k { color: rgba(235,235,245,.78); }
+  .field__v { color: #ffffff; font-weight: 500; }
+
+  .tabbar {
+    position: fixed; left: 0; right: 0; bottom: 0; width: 375px;
+    display: flex; padding: 7px 0 calc(7px + env(safe-area-inset-bottom));
+    background: rgba(28,28,30,.82);
+    backdrop-filter: blur(20px);
+    border-top: 0.5px solid rgba(84,84,88,.65);
+  }
+  .tab {
+    flex: 1; text-align: center; font-size: 10px; font-weight: 500;
+    color: rgba(235,235,245,.78);
+  }
+  .tab__glyph { display: block; font-size: 19px; margin-bottom: 2px; }
+  .tab--on { color: #c9a0e8; }
+</style></head>
+<body>
+  <div class="dir-label">② 校色 · 强调色换成清华紫 · 深色</div>
+
+  <div class="nav">
+    <div class="nav__brand">
+      <div class="nav__mark">水</div>
+      <div>
+        <div class="nav__name">宝贝回家</div>
+        <div class="nav__sub">清华大学 · 水木书院</div>
+      </div>
+    </div>
+    <div class="nav__title">失物招领</div>
+    <div class="nav__motto">水木清华 · 守望相助</div>
+  </div>
+
+  <div class="search">
+    <span class="search__ph">搜索物品、地点或关键词</span>
+  </div>
+
+  <div class="sec">
+    <div class="sec__label">清华地点</div>
+    <div class="chips">
+      <span class="chip chip--lg" style="background:#2c2c2e;color:#ffffff;">二校门</span><span class="chip chip--lg" style="background:#2c2c2e;color:#ffffff;">一教</span><span class="chip chip--lg" style="background:#b96fd4;color:#1b0f22;">六教</span><span class="chip chip--lg" style="background:#2c2c2e;color:#ffffff;">图书馆</span><span class="chip chip--lg" style="background:#2c2c2e;color:#ffffff;">紫荆操场</span><span class="chip chip--lg" style="background:#2c2c2e;color:#ffffff;">桃李园</span>
+    </div>
+  </div>
+
+  <div class="sec" style="margin-top:18px">
+    <div class="sec__label">最新信息</div>
+    <div class="ilist">
+      
+      <div class="icard">
+        <div class="icard__head">
+          <span class="chip" style="background:#3a2a44;color:#c9a0e8;">寻物</span>
+          <span class="chip" style="background:#ff9f0a22;color:#ff9f0a;">寻找中</span>
+        </div>
+        <div class="icard__title">丢失一张校园卡</div>
+        <div class="icard__desc">卡面姓名王同学，昨晚在六教自习后不见的，可能落在 A 区三楼教室。</div>
+        <div class="icard__fields">
+          <div class="field"><span class="field__k">地点</span><span class="field__v">六教</span></div>
+          <div class="field"><span class="field__k">时间</span><span class="field__v">今天 08:20</span></div>
+          <div class="field"><span class="field__k">分类</span><span class="field__v">证件卡片</span></div>
+        </div>
+      </div>
+      <div class="icard">
+        <div class="icard__head">
+          <span class="chip" style="background:#30d15822;color:#30d158;">招领</span>
+          <span class="chip" style="background:#30d15822;color:#30d158;">待认领</span>
+        </div>
+        <div class="icard__title">捡到一副白色蓝牙耳机</div>
+        <div class="icard__desc">充电盒有轻微划痕，在图书馆二层自习区靠窗的位置捡到。</div>
+        <div class="icard__fields">
+          <div class="field"><span class="field__k">地点</span><span class="field__v">图书馆</span></div>
+          <div class="field"><span class="field__k">时间</span><span class="field__v">昨天 21:05</span></div>
+          <div class="field"><span class="field__k">分类</span><span class="field__v">数码电子</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="tabbar">
+    <div class="tab tab--on"><span class="tab__glyph">寻</span>检索</div>
+    <div class="tab"><span class="tab__glyph">发</span>发布</div>
+    <div class="tab"><span class="tab__glyph">记</span>我的</div>
+  </nav>
+</body></html>

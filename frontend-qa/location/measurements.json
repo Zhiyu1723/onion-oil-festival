@@ -1,0 +1,882 @@
+{
+  "home-nearby": [
+    {
+      "selector": ".near-toggle",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10.5px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 66.5,
+      "height": 28,
+      "text": "已开启"
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10.5px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(102, 8, 116)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 6,
+      "height": 6,
+      "text": ""
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10.5px",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(102, 8, 116)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 64,
+      "height": 26,
+      "text": "六教附近"
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(248, 244, 252)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 74.5,
+      "height": 26,
+      "text": "二校门附近"
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(248, 244, 252)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 64,
+      "height": 26,
+      "text": "一教附近"
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgb(102, 8, 116)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 64,
+      "height": 26,
+      "text": "六教附近"
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(248, 244, 252)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 74.5,
+      "height": 26,
+      "text": "图书馆附近"
+    },
+    {
+      "selector": ".near-hint",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 313,
+      "height": 16.8,
+      "text": "以「六教」为中心，约 1000 米内\n            收起地图"
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10.5px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 42,
+      "height": 16.8,
+      "text": "收起地图"
+    },
+    {
+      "selector": ".map-panel",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 313,
+      "height": 350.19,
+      "text": "以「六教」为中心\n            3 个标记（1 条未标位置）\n    "
+    },
+    {
+      "selector": ".map-panel__scope",
+      "index": 0,
+      "found": 1,
+      "fontSize": "12px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 96,
+      "height": 19.19,
+      "text": "以「六教」为中心"
+    },
+    {
+      "selector": ".map-panel__count",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 117.66,
+      "height": 16,
+      "text": "3 个标记（1 条未标位置）"
+    },
+    {
+      "selector": ".home-map",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 291,
+      "height": 280,
+      "text": "地图\n            \n              <map> 是原生组"
+    },
+    {
+      "selector": ".map-panel__hint",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 291,
+      "height": 16,
+      "text": "点标记可查看对应信息"
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "index": 0,
+      "found": 3,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 172.2,
+      "height": 16,
+      "text": "◆\n            六教 A 座三层"
+    },
+    {
+      "selector": ".item-card__place",
+      "index": 1,
+      "found": 3,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 167.73,
+      "height": 16,
+      "text": "◆\n            图书馆"
+    },
+    {
+      "selector": ".item-card__place",
+      "index": 2,
+      "found": 3,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 230.2,
+      "height": 16,
+      "text": "紫荆操场"
+    },
+    {
+      "selector": ".item-card__pin",
+      "index": 0,
+      "found": 2,
+      "fontSize": "8px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 8,
+      "height": 10,
+      "text": "◆"
+    },
+    {
+      "selector": ".item-card__pin",
+      "index": 1,
+      "found": 2,
+      "fontSize": "8px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 8,
+      "height": 10,
+      "text": "◆"
+    },
+    {
+      "selector": ".item-card__distance",
+      "index": 0,
+      "found": 2,
+      "fontSize": "10px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 52,
+      "height": 18,
+      "text": "就在附近"
+    },
+    {
+      "selector": ".item-card__distance",
+      "index": 1,
+      "found": 2,
+      "fontSize": "10px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 56.47,
+      "height": 18,
+      "text": "约 620 米"
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    }
+  ],
+  "publish-map-pick": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "index": 0,
+      "found": 4,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "在地图上标出位置\n        \n        \n          标出位"
+    },
+    {
+      "selector": ".map-pick",
+      "index": 1,
+      "found": 4,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "已在图上标出位置\n        \n        \n          北京市"
+    },
+    {
+      "selector": ".map-pick",
+      "index": 2,
+      "found": 4,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "在地图上标出位置\n        \n        \n          标出位"
+    },
+    {
+      "selector": ".map-pick",
+      "index": 3,
+      "found": 4,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "已在图上标出位置\n        \n        \n          北京市"
+    },
+    {
+      "selector": ".map-pick--on",
+      "index": 0,
+      "found": 2,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "已在图上标出位置\n        \n        \n          北京市"
+    },
+    {
+      "selector": ".map-pick--on",
+      "index": 1,
+      "found": 2,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 76.89,
+      "text": "已在图上标出位置\n        \n        \n          北京市"
+    },
+    {
+      "selector": ".map-pick__title",
+      "index": 0,
+      "found": 4,
+      "fontSize": "13px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 222,
+      "height": 16.89,
+      "text": "在地图上标出位置"
+    },
+    {
+      "selector": ".map-pick__title",
+      "index": 1,
+      "found": 4,
+      "fontSize": "13px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 162,
+      "height": 16.89,
+      "text": "已在图上标出位置"
+    },
+    {
+      "selector": ".map-pick__title",
+      "index": 2,
+      "found": 4,
+      "fontSize": "13px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 204.42,
+      "height": 16.89,
+      "text": "在地图上标出位置"
+    },
+    {
+      "selector": ".map-pick__title",
+      "index": 3,
+      "found": 4,
+      "fontSize": "13px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 162,
+      "height": 16.89,
+      "text": "已在图上标出位置"
+    },
+    {
+      "selector": ".map-pick__hint",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": true,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 222,
+      "height": 31.5,
+      "text": "标出位置后，寻物的人能看到距离并匹配附近线索"
+    },
+    {
+      "selector": ".map-pick__hint",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": true,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 162,
+      "height": 31.5,
+      "text": "北京市海淀区清华园街道清华大学第六教学楼"
+    },
+    {
+      "selector": ".map-pick__hint",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": true,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 204.42,
+      "height": 31.5,
+      "text": "标出位置后，寻物的人能看到距离并匹配附近线索"
+    },
+    {
+      "selector": ".map-pick__hint",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": true,
+      "overflowX": 0,
+      "overflowY": 15,
+      "width": 162,
+      "height": 31.5,
+      "text": "北京市海淀区清华园街道清华大学西区食堂（近西门，学生公寓十二号楼北侧）"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 0,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "选点"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 1,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "重选"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 2,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "清除"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 3,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(127, 37, 146)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 71.58,
+      "height": 30,
+      "text": "定位中…"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 4,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "重选"
+    },
+    {
+      "selector": ".map-pick__btn",
+      "index": 5,
+      "found": 6,
+      "fontSize": "11.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "清除"
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "index": 0,
+      "found": 2,
+      "fontSize": "11.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "清除"
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "index": 1,
+      "found": 2,
+      "fontSize": "11.5px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 54,
+      "height": 30,
+      "text": "清除"
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "index": 0,
+      "found": 1,
+      "fontSize": "11.5px",
+      "color": "rgb(127, 37, 146)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 71.58,
+      "height": 30,
+      "text": "定位中…"
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    }
+  ],
+  "detail-map": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 240,
+      "text": "地图\n            \n              招"
+    },
+    {
+      "selector": ".detail-map__hint",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 311,
+      "height": 16,
+      "text": "坐标由发布者标记，仅供参考；物品实际位置可能与此有出入。"
+    }
+  ]
+}
