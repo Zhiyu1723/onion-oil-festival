@@ -458,12 +458,120 @@ export interface LandmarkResolution {
  * 解析不出来就返回 **null** —— 刻意不返回「最接近的那个」。原因见文件顶部：
  * 给错坐标比不给坐标更糟。调用方拿到 null 时可以退回纯文本匹配。
  */
+/**
+ * 只表示「类别」而不指明是哪一个的词。
+ *
+ * ## 为什么需要这份名单
+ *
+ * 打分里有一条「一方是另一方的子串」，本意是让 `6教` 能匹配 `6教A座`。
+ * 但它也会让 `教学楼` 匹配上 `第一教学楼` —— 后者**包含**前者，
+ * 长度比 3/5，算出来 0.89，远高于阈值。于是用户随手写的「教学楼」
+ * 会被解析成「一教」，并被放到地图上的某个具体位置。
+ *
+ * 也就是说：用户没说是哪一栋，系统却替他选了一栋。
+ * 这正是「宁可不返回，也不要把用户指到别的楼」要避免的情况，
+ * 所以这里显式拦住。
+ *
+ * 判断放在 `resolveLandmark` 循环之前，而不是改打分公式：
+ * 对**某一个**候选做惩罚是治标的，`教学楼` 同时是 `第一教学楼`、
+ * `第二教学楼`…`第十九教学楼` 的子串，逐个打压只会变成打地鼠。
+ *
+ * ## 只列表「类别词」
+ *
+ * 名单里不能出现真实存在的楼名，否则会把正常输入挡住。
+ * 例如「图书馆」虽然也是通用类别，但它确实是一栋楼的标准名，
+ * 所以不在此列 —— 靠下面的 `landmarks` 判断兜底（若某个词同时是
+ * 某条目的正式名，则不拦）。
+ */
+const GENERIC_PLACE_WORDS = new Set([
+  "教学楼",
+  "教室",
+  "楼",
+  "馆",
+  "宿舍",
+  "宿舍楼",
+  "公寓",
+  "食堂",
+  "餐厅",
+  "操场",
+  "体育场",
+  "校门",
+  "大门",
+  "校区",
+  "校园",
+  "附近",
+  "这里",
+  "那里"
+]);
+
+/**
+ * 轻量归一：只做大小写、空白、标点与常见后缀的规整，
+ * **不做**数字转换和「教学/楼→教」那套压缩。
+ *
+ * 用途是「在压缩之前认出这个输入本来是什么词」。
+ * 一旦走完 `normalizePlaceText`，通用词就与真实标识符混在一起了。
+ */
+function normalizeLight(value: string): string {
+  if (!value) return "";
+  return value
+    .normalize("NFKC")
+    .toLocaleLowerCase("zh-CN")
+    .replace(/[\s\p{P}\p{S}]+/gu, "");
+}
+
+/** 归一后只剩一个类别后缀字，无法区分是哪一栋。 */
+function isBareSuffix(normalized: string): boolean {
+  return normalized.length === 1 && "教馆楼".includes(normalized);
+}
+
+/**
+ * 这个写法是否「只表示类别」。
+ *
+ * 例外：若它恰好是某条目的**正式名**（如「图书馆」确实是一栋楼的名字），
+ * 那它就不是纯类别词，照常参与匹配 —— 否则会把正常输入挡住。
+ */
+function isGenericPlaceWord(
+  text: string,
+  landmarks: CampusLandmark[]
+): boolean {
+  if (!GENERIC_PLACE_WORDS.has(text)) return false;
+  return !landmarks.some(
+    (landmark) => normalizeLight(landmark.name) === text
+  );
+}
+
 export function resolveLandmark(
   input: string,
   landmarks: CampusLandmark[] = CAMPUS_LANDMARKS
 ): LandmarkResolution | null {
+  /*
+   * 通用类别词不解析 —— 在**后缀归一之前**判断。
+   *
+   * 顺序很关键：`normalizePlaceText` 会把「教学楼」压成「教」
+   * （删「教学」、再把「楼」统一成「教」），于是它就与「6教」的
+   * 后缀长得一模一样了。若在归一之后判断，输入已经变成「教」，
+   * 认不出它原本是个通用词 —— 这正是第一版漏掉这条的原因。
+   *
+   * 危害：`教学楼` → `教` → 匹配到 `第一教学楼`（子串包含，长度比 3/5
+   * 打分 0.89，远高于阈值 0.72），于是用户没说是哪一栋，系统替他
+   * 选了一栋放到地图上。宁可不懂，也不能把人指到别的楼。
+   */
+  const early = normalizeLight(input);
+  if (early && isGenericPlaceWord(early, landmarks)) return null;
+
   const normalized = normalizePlaceText(input);
   if (!normalized) return null;
+
+  /*
+   * 归一后只剩一个后缀字（如「楼」→「教」）也拦掉。
+   *
+   * 单个「教」是「6教」「11教」「19教」… 的公共后缀，能匹配上
+   * 几乎每一栋教学楼，同样属于「不知道是哪一栋」。
+   */
+  if (isBareSuffix(normalized)) return null;
+
+  // 同一份判断在归一后的写法上也走一遍（例如「第六教学楼」的变体）。
+  if (isGenericPlaceWord(normalized, landmarks)) return null;
 
   let best: LandmarkResolution | null = null;
 
