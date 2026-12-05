@@ -208,23 +208,34 @@ function ensureLoggedIn(cli) {
 }
 
 /**
- * 读出 config.local.ts 里的云托管环境 ID。
+ * 读 `config.local.ts` 的原文；不存在时返回 `null`。
  *
- * 空字符串表示走局域网 HTTP，非空表示走 `wx.cloud.callContainer`。
- * 这两种模式的部署前提完全不同，上传后续提示必须分开说。
+ * 这个文件由 `npm run miniapp:lan` 生成，开发机上可能还没生成过，
+ * 所以「不存在」是正常情况，调用方各自决定怎么处理。
  */
-function readCloudEnvId() {
+function readLocalConfig() {
   const localConfigPath = path.join(
     projectRoot,
     "miniprogram",
     "config.local.ts"
   );
   if (!existsSync(localConfigPath)) {
-    return "";
+    return null;
   }
-  const content = readFileSync(localConfigPath, "utf8");
+  return readFileSync(localConfigPath, "utf8");
+}
+
+/**
+ * 读出 config.local.ts 里的云托管环境 ID。
+ *
+ * 空字符串表示走局域网 HTTP，非空表示走 `wx.cloud.callContainer`。
+ * 这两种模式的部署前提完全不同，上传后续提示必须分开说。
+ */
+function readCloudEnvId() {
   return (
-    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ?? ""
+    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(
+      readLocalConfig() ?? ""
+    )?.[1] ?? ""
   );
 }
 
@@ -238,17 +249,10 @@ function readCloudEnvId() {
  * 只警告不中止：地址过期仍可能是有意为之（比如给别的网段打包）。
  */
 function warnStaleApiAddress() {
-  const localConfigPath = path.join(
-    projectRoot,
-    "miniprogram",
-    "config.local.ts"
-  );
-  if (!existsSync(localConfigPath)) {
+  const content = readLocalConfig();
+  if (content === null) {
     return;
   }
-  const content = readFileSync(localConfigPath, "utf8");
-  const cloudValue =
-    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ?? "";
   const localValue =
     /export\s+const\s+localApiBaseUrl\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ??
     "";
@@ -256,7 +260,7 @@ function warnStaleApiAddress() {
   const freshness = describeAddressFreshness({
     // 云托管模式下真正生效的是环境 ID，不是这个地址；此时不需要比对。
     apiBaseUrl: localValue,
-    usesCloudContainer: Boolean(cloudValue.trim())
+    usesCloudContainer: Boolean(readCloudEnvId().trim())
   });
   if (freshness) {
     console.log(`  ${freshness}\n`);
