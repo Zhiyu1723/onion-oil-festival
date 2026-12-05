@@ -165,6 +165,38 @@ function checkWxml(filePath) {
   }
 }
 
+/**
+ * 检查脚本里**写死**的 `/assets/...` 路径是否存在。
+ *
+ * ## 为什么 WXML 检查不够
+ *
+ * `checkWxml` 只扫 WXML 里 `src="..."` 那一类引用，而图钉路径是在 TS 里
+ * 拼出来的（`pinFor()` 按坐标来源返回不同文件）。这类路径写错时
+ * `<map>` 的表现是**静默的**：图标加载不到，那个点直接不显示 ——
+ * 用户看到的地图少几个点，而不会有任何报错。
+ *
+ * ## 只认字符串字面量，且要求带 `/assets/` 前缀
+ *
+ * 模板拼接出来的（比如 `` `/assets/cluster-${n}.png` ``）在这里查不到，
+ * 那是**有意的**：那种路径的档位由单元测试钉死（见
+ * `test/map-cluster.test.ts` 里「图钉数量的档位与生成的资源文件一一对应」），
+ * 比在这里做正则猜测可靠。这里只兜住「手写路径打错字」这一种。
+ */
+function checkScriptAssets(filePath) {
+  const source = readFileSync(filePath, "utf8").replace(
+    /\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+    ""
+  );
+  const assetPattern = /["'`](\/assets\/[^"'`$]+)["'`]/g;
+  let match;
+  while ((match = assetPattern.exec(source))) {
+    const assetPath = path.join(sourceRoot, match[1].replace(/^\//, ""));
+    if (!existsSync(assetPath)) {
+      fail(filePath, `脚本里写死的资源文件不存在：${match[1]}`);
+    }
+  }
+}
+
 function checkWxss(filePath) {
   const source = readFileSync(filePath, "utf8").replace(
     /\/\*[\s\S]*?\*\//g,
@@ -472,6 +504,16 @@ for (const filePath of allFiles.filter((value) => value.endsWith(".wxml"))) {
 
 for (const filePath of allFiles.filter((value) => value.endsWith(".wxss"))) {
   checkWxss(filePath);
+}
+
+/*
+ * 脚本（.ts）里写死的资源路径。
+ *
+ * 单独一遍而不是并进上面的 WXML 循环：资源路径可能在任意 .ts 里
+ * （工具函数、页面、组件都写），而 WXML 那遍只遍历 .wxml 文件。
+ */
+for (const filePath of allFiles.filter((value) => value.endsWith(".ts"))) {
+  checkScriptAssets(filePath);
 }
 
 checkCssVariables();

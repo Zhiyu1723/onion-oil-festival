@@ -37,6 +37,8 @@ PAGES = {
     "map-page-empty": 812,
     # 两张卡片（默认态 + 按下态）加外边距的总高度。
     "home-map-entry": 200,
+    # 聚合列表：卡片比单条详情高，同样按整屏截。
+    "map-page-group": 812,
 }
 
 # 只测量本次新增/改动的元素，避免噪声。
@@ -76,6 +78,14 @@ MEASURE_SELECTORS = [
     ".map-sheet__source--user",
     ".map-sheet__source--estimate",
     ".map-state__card",
+    # 聚合相关
+    ".map-legend__note",
+    ".map-legend__cluster",
+    ".map-row",
+    ".map-row__title",
+    ".map-row__meta",
+    ".map-sheet__list",
+    ".map-sheet__subtitle",
     ".app-tabbar__inner",
     ".app-tabbar__item",
     ".app-tabbar__item.is-active",
@@ -101,6 +111,28 @@ MEASURE_JS = """
       // 多行截断的元素「溢出」是**设计如此**：文字本来就比盒子长。
       // 不区分这一点会把有意截断误报成布局缺陷，淹掉真正的问题。
       const clamped = cs.webkitLineClamp && cs.webkitLineClamp !== "none";
+
+      /*
+       * 溢出只在「内容真的漏出去了」时才算问题。
+       *
+       * 只看 `scrollHeight - clientHeight` 会把两类**故意的**容器误报：
+       *   - 自己声明了 `overflow: hidden` —— 地图页就是：内容是 100vh 高，
+       *     页面只占 `100vh - 116rpx`，差额正好是 tabbar 的位置；
+       *   - 自己就是滚动容器 —— 聚合列表的 `scroll-view`，内容超过
+       *     max-height 时本来就该滚。
+       *
+       * 只保留 `overflow: visible`：内容漏出盒子又没被裁掉，
+       * 那才会真的压到别的东西上。
+       */
+      const clipsY =
+        cs.overflowY === "hidden" ||
+        cs.overflowY === "auto" ||
+        cs.overflowY === "scroll";
+      const clipsX =
+        cs.overflowX === "hidden" ||
+        cs.overflowX === "auto" ||
+        cs.overflowX === "scroll";
+
       out.push({
         selector: sel,
         index,
@@ -110,9 +142,11 @@ MEASURE_JS = """
         background: cs.backgroundColor,
         fontWeight: cs.fontWeight,
         clamped: Boolean(clamped),
-        // 溢出检测：内容比容器宽/高就说明布局有问题。
-        overflowX: el.scrollWidth - el.clientWidth,
-        overflowY: el.scrollHeight - el.clientHeight,
+        // 溢出检测：内容比容器宽/高、且没被裁掉，才说明布局有问题。
+        overflowX: clipsX ? 0 : el.scrollWidth - el.clientWidth,
+        overflowY: clipsY ? 0 : el.scrollHeight - el.clientHeight,
+        // 原始差额仍然记下来：排查时能看出「这里有多少内容被裁掉了」。
+        clippedY: el.scrollHeight - el.clientHeight,
         // <map> 的高度塌成 0 是最典型的失败，所以显式记录尺寸。
         width: Math.round(rect.width * 100) / 100,
         height: Math.round(rect.height * 100) / 100,
@@ -195,3 +229,4 @@ def shoot() -> None:
 
 if __name__ == "__main__":
     shoot()
+

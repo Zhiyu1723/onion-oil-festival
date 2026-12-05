@@ -11,6 +11,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 66.5,
       "height": 28,
       "text": "已开启"
@@ -26,6 +27,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 6,
       "height": 6,
       "text": ""
@@ -41,6 +43,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 64,
       "height": 26,
       "text": "六教附近"
@@ -56,6 +59,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 74.5,
       "height": 26,
       "text": "二校门附近"
@@ -71,6 +75,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 64,
       "height": 26,
       "text": "一教附近"
@@ -86,6 +91,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 64,
       "height": 26,
       "text": "六教附近"
@@ -101,6 +107,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 74.5,
       "height": 26,
       "text": "图书馆附近"
@@ -116,6 +123,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 313,
       "height": 16.8,
       "text": "以「六教」为中心，约 1000 米内\n            收起地图"
@@ -131,6 +139,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 42,
       "height": 16.8,
       "text": "收起地图"
@@ -146,6 +155,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 313,
       "height": 350.19,
       "text": "以「六教」为中心\n            3 个标记（1 条未标位置）\n    "
@@ -161,6 +171,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 96,
       "height": 19.19,
       "text": "以「六教」为中心"
@@ -176,6 +187,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 117.66,
       "height": 16,
       "text": "3 个标记（1 条未标位置）"
@@ -191,6 +203,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 291,
       "height": 280,
       "text": "地图\n            \n              <map> 是原生组"
@@ -206,6 +219,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 291,
       "height": 16,
       "text": "点标记可查看对应信息"
@@ -249,6 +263,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 172.2,
       "height": 16,
       "text": "◆\n            六教 A 座三层"
@@ -264,6 +279,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 167.73,
       "height": 16,
       "text": "◆\n            图书馆"
@@ -279,6 +295,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 230.2,
       "height": 16,
       "text": "紫荆操场"
@@ -294,6 +311,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 8,
       "height": 10,
       "text": "◆"
@@ -309,6 +327,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 8,
       "height": 10,
       "text": "◆"
@@ -324,6 +343,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 52,
       "height": 18,
       "text": "就在附近"
@@ -339,6 +359,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 56.47,
       "height": 18,
       "text": "约 620 米"
@@ -393,6 +414,34 @@
     },
     {
       "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__note",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "found": 0
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
       "found": 0
     },
     {
@@ -476,6 +525,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "在地图上标出位置\n        \n        \n          标出位"
@@ -491,6 +541,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "已在图上标出位置\n        \n        \n          北京市"
@@ -506,6 +557,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "在地图上标出位置\n        \n        \n          标出位"
@@ -521,6 +573,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "已在图上标出位置\n        \n        \n          北京市"
@@ -536,6 +589,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "已在图上标出位置\n        \n        \n          北京市"
@@ -551,6 +605,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 76.89,
       "text": "已在图上标出位置\n        \n        \n          北京市"
@@ -566,6 +621,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 222,
       "height": 16.89,
       "text": "在地图上标出位置"
@@ -581,6 +637,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 162,
       "height": 16.89,
       "text": "已在图上标出位置"
@@ -596,6 +653,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 204.42,
       "height": 16.89,
       "text": "在地图上标出位置"
@@ -611,6 +669,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 162,
       "height": 16.89,
       "text": "已在图上标出位置"
@@ -626,6 +685,7 @@
       "clamped": true,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 222,
       "height": 31.5,
       "text": "标出位置后，寻物的人能看到距离并匹配附近线索"
@@ -641,6 +701,7 @@
       "clamped": true,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 162,
       "height": 31.5,
       "text": "北京市海淀区清华园街道清华大学第六教学楼"
@@ -656,6 +717,7 @@
       "clamped": true,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 204.42,
       "height": 31.5,
       "text": "标出位置后，寻物的人能看到距离并匹配附近线索"
@@ -670,7 +732,8 @@
       "fontWeight": "400",
       "clamped": true,
       "overflowX": 0,
-      "overflowY": 15,
+      "overflowY": 0,
+      "clippedY": 15,
       "width": 162,
       "height": 31.5,
       "text": "北京市海淀区清华园街道清华大学西区食堂（近西门，学生公寓十二号楼北侧）"
@@ -686,6 +749,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "选点"
@@ -701,6 +765,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "重选"
@@ -716,6 +781,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "清除"
@@ -731,6 +797,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 71.58,
       "height": 30,
       "text": "定位中…"
@@ -746,6 +813,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "重选"
@@ -761,6 +829,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "清除"
@@ -776,6 +845,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "清除"
@@ -791,6 +861,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 54,
       "height": 30,
       "text": "清除"
@@ -806,6 +877,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 71.58,
       "height": 30,
       "text": "定位中…"
@@ -872,6 +944,34 @@
     },
     {
       "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__note",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "found": 0
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
       "found": 0
     },
     {
@@ -995,6 +1095,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 240,
       "text": "地图\n            \n              招"
@@ -1010,6 +1111,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 240,
       "text": "地图\n            \n              招"
@@ -1025,6 +1127,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 16,
       "text": "由发布者标记，仅供参考；物品实际位置可能与此有出入。"
@@ -1040,6 +1143,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 311,
       "height": 32,
       "text": "这个位置由地名推算得出，可能有百米左右的偏差，请以实际地点为准。"
@@ -1086,6 +1190,34 @@
     },
     {
       "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__note",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "found": 0
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
       "found": 0
     },
     {
@@ -1217,6 +1349,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n        \n "
@@ -1232,6 +1365,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）"
@@ -1247,9 +1381,10 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
-      "height": 119.39,
-      "text": "校园地图\n        14 个位置\n      \n      \n      "
+      "height": 140.39,
+      "text": "校园地图\n        9 个图钉\n      \n      \n       "
     },
     {
       "selector": ".map-tab.is-active",
@@ -1262,6 +1397,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 104.33,
       "height": 30,
       "text": "全部"
@@ -1277,6 +1413,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 85.61,
       "height": 17.59,
       "text": "发布者选点 · 4"
@@ -1292,6 +1429,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 74.61,
       "height": 17.59,
       "text": "地名估算 · 5"
@@ -1307,6 +1445,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 190.97,
       "height": 29.59,
       "text": "另有 3 条未标位置，不在这张图上"
@@ -1332,6 +1471,58 @@
       "found": 0
     },
     {
+      "selector": ".map-legend__note",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 325,
+      "height": 16,
+      "text": "数字是这个范围内的条数，点开看列表"
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 13,
+      "height": 13,
+      "text": ""
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
+      "found": 0
+    },
+    {
       "selector": ".app-tabbar__inner",
       "index": 0,
       "found": 1,
@@ -1342,6 +1533,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
       "height": 46,
       "text": "寻检索\n        图地图\n        发发布\n        记我的"
@@ -1357,6 +1549,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "寻检索"
@@ -1372,6 +1565,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -1387,6 +1581,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "发发布"
@@ -1402,6 +1597,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "记我的"
@@ -1417,6 +1613,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -1538,6 +1735,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n        \n "
@@ -1553,6 +1751,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）"
@@ -1568,9 +1767,10 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
-      "height": 119.39,
-      "text": "校园地图\n        14 个位置\n      \n      \n      "
+      "height": 140.39,
+      "text": "校园地图\n        9 个图钉\n      \n      \n       "
     },
     {
       "selector": ".map-tab.is-active",
@@ -1583,6 +1783,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 104.33,
       "height": 30,
       "text": "全部"
@@ -1598,6 +1799,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 85.61,
       "height": 17.59,
       "text": "发布者选点 · 4"
@@ -1613,6 +1815,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 74.61,
       "height": 17.59,
       "text": "地名估算 · 5"
@@ -1632,6 +1835,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 190.17,
       "text": "寻\n        \n          寻物\n          深蓝色保温杯"
@@ -1647,6 +1851,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 221,
       "height": 27.19,
       "text": "深蓝色保温杯，贴有校徽贴纸"
@@ -1662,6 +1867,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 69,
       "height": 21.59,
       "text": "发布者选点"
@@ -1675,6 +1881,58 @@
       "found": 0
     },
     {
+      "selector": ".map-legend__note",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 325,
+      "height": 16,
+      "text": "数字是这个范围内的条数，点开看列表"
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 13,
+      "height": 13,
+      "text": ""
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
+      "found": 0
+    },
+    {
       "selector": ".app-tabbar__inner",
       "index": 0,
       "found": 1,
@@ -1685,6 +1943,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
       "height": 46,
       "text": "寻检索\n        图地图\n        发发布\n        记我的"
@@ -1700,6 +1959,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "寻检索"
@@ -1715,6 +1975,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -1730,6 +1991,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "发发布"
@@ -1745,6 +2007,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "记我的"
@@ -1760,6 +2023,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -1881,6 +2145,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n      \n   "
@@ -1896,6 +2161,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 375,
       "height": 754,
       "text": "（<map> 原生组件在浏览器里只能示意）"
@@ -1911,9 +2177,10 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
-      "height": 119.39,
-      "text": "校园地图\n        14 个位置\n      \n      \n      "
+      "height": 140.39,
+      "text": "校园地图\n        9 个图钉\n      \n      \n       "
     },
     {
       "selector": ".map-tab.is-active",
@@ -1926,6 +2193,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 104.33,
       "height": 30,
       "text": "全部"
@@ -1941,6 +2209,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 85.61,
       "height": 17.59,
       "text": "发布者选点 · 4"
@@ -1956,6 +2225,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 74.61,
       "height": 17.59,
       "text": "地名估算 · 5"
@@ -1991,9 +2261,62 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 260,
       "height": 119.19,
       "text": "这张地图上还没有位置\n          3 条信息里没有一条标了位置（发布时可"
+    },
+    {
+      "selector": ".map-legend__note",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 325,
+      "height": 16,
+      "text": "数字是这个范围内的条数，点开看列表"
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 13,
+      "height": 13,
+      "text": ""
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
+      "found": 0
     },
     {
       "selector": ".app-tabbar__inner",
@@ -2006,6 +2329,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 351,
       "height": 46,
       "text": "寻检索\n        图地图\n        发发布\n        记我的"
@@ -2021,6 +2345,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "寻检索"
@@ -2036,6 +2361,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -2051,6 +2377,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "发发布"
@@ -2066,6 +2393,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "记我的"
@@ -2081,6 +2409,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 83.25,
       "height": 46,
       "text": "图地图"
@@ -2236,6 +2565,34 @@
       "found": 0
     },
     {
+      "selector": ".map-legend__note",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "found": 0
+    },
+    {
+      "selector": ".map-row",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-row__meta",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__list",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__subtitle",
+      "found": 0
+    },
+    {
       "selector": ".app-tabbar__inner",
       "found": 0
     },
@@ -2258,6 +2615,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 347,
       "height": 70.59,
       "text": "在校园地图上看\n          按位置看寻物与招领的分布\n        \n"
@@ -2273,6 +2631,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 336.59,
       "height": 68.48,
       "text": "按下时的样子\n          浅紫底 + 统一按压缩放\n        \n "
@@ -2288,6 +2647,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 336.59,
       "height": 68.48,
       "text": "按下时的样子\n          浅紫底 + 统一按压缩放\n        \n "
@@ -2303,6 +2663,7 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 262.09,
       "height": 24,
       "text": "在校园地图上看"
@@ -2318,9 +2679,660 @@
       "clamped": false,
       "overflowX": 0,
       "overflowY": 0,
+      "clippedY": 0,
       "width": 254.23,
       "height": 23.28,
       "text": "按下时的样子"
+    }
+  ],
+  "map-page-group": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(238, 231, 246)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n        \n "
+    },
+    {
+      "selector": ".map-page__canvas",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）"
+    },
+    {
+      "selector": ".map-hud",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(255, 255, 255, 0.94)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 351,
+      "height": 140.39,
+      "text": "校园地图\n        9 个图钉\n      \n      \n       "
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 104.33,
+      "height": 30,
+      "text": "全部"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 0,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 85.61,
+      "height": 17.59,
+      "text": "发布者选点 · 4"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 1,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 74.61,
+      "height": 17.59,
+      "text": "地名估算 · 5"
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 375,
+      "height": 281.78,
+      "text": "这里有 5 条\n          点某一条看详情\n        \n     "
+    },
+    {
+      "selector": ".map-sheet__title",
+      "index": 0,
+      "found": 1,
+      "fontSize": "17px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 84.48,
+      "height": 27.19,
+      "text": "这里有 5 条"
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__note",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 325,
+      "height": 16,
+      "text": "数字是这个范围内的条数，点开看列表"
+    },
+    {
+      "selector": ".map-legend__cluster",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 13,
+      "height": 13,
+      "text": ""
+    },
+    {
+      "selector": ".map-row",
+      "index": 0,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 229.88,
+      "height": 42.98,
+      "text": "寻\n          \n            深蓝色保温杯，贴有校徽贴纸\n "
+    },
+    {
+      "selector": ".map-row",
+      "index": 1,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 214.91,
+      "height": 42.98,
+      "text": "招\n          \n            黑色雨伞一把\n        "
+    },
+    {
+      "selector": ".map-row",
+      "index": 2,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 243.28,
+      "height": 42.98,
+      "text": "寻\n          \n            AirPods 左耳耳机（带保"
+    },
+    {
+      "selector": ".map-row",
+      "index": 3,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 214.91,
+      "height": 42.98,
+      "text": "招\n          \n            学生证\n           "
+    },
+    {
+      "selector": ".map-row",
+      "index": 4,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 215.88,
+      "height": 41.98,
+      "text": "寻\n          \n            钥匙串（挂一只木雕小猫）\n  "
+    },
+    {
+      "selector": ".map-row__title",
+      "index": 0,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 182,
+      "height": 22.39,
+      "text": "深蓝色保温杯，贴有校徽贴纸"
+    },
+    {
+      "selector": ".map-row__title",
+      "index": 1,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 167.03,
+      "height": 22.39,
+      "text": "黑色雨伞一把"
+    },
+    {
+      "selector": ".map-row__title",
+      "index": 2,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 195.41,
+      "height": 22.39,
+      "text": "AirPods 左耳耳机（带保护壳）"
+    },
+    {
+      "selector": ".map-row__title",
+      "index": 3,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 167.03,
+      "height": 22.39,
+      "text": "学生证"
+    },
+    {
+      "selector": ".map-row__title",
+      "index": 4,
+      "found": 5,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 168,
+      "height": 22.39,
+      "text": "钥匙串（挂一只木雕小猫）"
+    },
+    {
+      "selector": ".map-row__meta",
+      "index": 0,
+      "found": 5,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 182,
+      "height": 17.59,
+      "text": "六教（第六教学楼） · 距离 736 米"
+    },
+    {
+      "selector": ".map-row__meta",
+      "index": 1,
+      "found": 5,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 167.03,
+      "height": 17.59,
+      "text": "六教（第六教学楼） · 距离 740 米"
+    },
+    {
+      "selector": ".map-row__meta",
+      "index": 2,
+      "found": 5,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 195.41,
+      "height": 17.59,
+      "text": "六教（第六教学楼） · 地点估算"
+    },
+    {
+      "selector": ".map-row__meta",
+      "index": 3,
+      "found": 5,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 167.03,
+      "height": 17.59,
+      "text": "六教（第六教学楼） · 距离 745 米"
+    },
+    {
+      "selector": ".map-row__meta",
+      "index": 4,
+      "found": 5,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 168,
+      "height": 17.59,
+      "text": "六教（第六教学楼） · 距离 750 米"
+    },
+    {
+      "selector": ".map-sheet__list",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 24,
+      "width": 343,
+      "height": 190,
+      "text": "寻\n          \n            深蓝色保温杯，贴有校徽贴纸\n "
+    },
+    {
+      "selector": ".map-sheet__subtitle",
+      "index": 0,
+      "found": 1,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 84.48,
+      "height": 17.59,
+      "text": "点某一条看详情"
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 351,
+      "height": 46,
+      "text": "寻检索\n        图地图\n        发发布\n        记我的"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "寻检索"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "发发布"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "记我的"
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "clippedY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
     }
   ]
 }

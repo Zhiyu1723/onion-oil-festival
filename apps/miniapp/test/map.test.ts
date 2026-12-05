@@ -18,14 +18,33 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ItemSummary } from "../miniprogram/types.js";
+import type { ItemCluster } from "../miniprogram/utils/map-cluster.js";
 import {
+  buildGroupMarkers,
   buildMarkers,
+  buildSingleMarkers,
   CAMPUS_CENTER,
+  decodeMarkerId,
   decideMapCenter,
   DEFAULT_MAP_SCALE,
   describeMapScope,
-  mapNoteFor
+  groupMarkerId,
+  mapNoteFor,
+  SINGLE_MARKER_BASE,
+  singleMarkerId
 } from "../miniprogram/utils/map.js";
+
+/** 把若干条目包成一个簇（坐标取平均，与 clusterItems 一致）。 */
+function cluster(items: ItemSummary[]): ItemCluster {
+  return {
+    id: 0,
+    items,
+    latitude:
+      items.reduce((sum, entry) => sum + (entry.latitude ?? 0), 0) / items.length,
+    longitude:
+      items.reduce((sum, entry) => sum + (entry.longitude ?? 0), 0) / items.length
+  };
+}
 
 /** 造一个最小可用的条目。 */
 function item(overrides: Partial<ItemSummary> = {}): ItemSummary {
@@ -328,4 +347,132 @@ test("mapNoteFor：三种来源的说明互不相同", () => {
     3,
     `三种来源应给出不同措辞，实际：${JSON.stringify(notes)}`
   );
+});
+
+// ---------------------------------------------------------------- 聚合标记
+
+test("聚合图钉的 id 从 0 开始连续编号", () => {
+  const groups = [
+    cluster([item({ id: "a" }), item({ id: "b" })]),
+    cluster([item({ id: "c" }), item({ id: "d" }), item({ id: "e" })])
+  ];
+  const markers = buildGroupMarkers(groups);
+  assert.deepEqual(markers.map((marker) => marker.id), [0, 1]);
+});
+
+test("聚合图钉的数量写在图标上，并随条数变化", () => {
+  /*
+   * 数字是这个功能的全部意义：没有它，用户看到两个一样大的圆点，
+   * 无法判断哪个值得点开。所以这里断言图标路径真的按条数分了档。
+   */
+  const two = buildGroupMarkers([cluster([item({ id: "a" }), item({ id: "b" })])]);
+  const many = buildGroupMarkers([
+    cluster(Array.from({ length: 12 }, (_, index) => item({ id: `m${index}` })))
+  ]);
+  assert.equal(two[0].iconPath, "/assets/cluster-2.png");
+  assert.equal(many[0].iconPath, "/assets/cluster-9plus.png");
+});
+
+test("聚合图钉的坐标是簇内点的平均，且都是数字", () => {
+  /*
+   * 用两个纬度差 0.001 的点（约 111 米）。若实现取了「第一个成员的坐标」，
+   * 结果会偏 55 米 —— 在校园地图上那是看得出来的偏移。
+   */
+  const near = item({ id: "a", latitude: 40.0, longitude: 116.3 });
+  const far = item({ id: "b", latitude: 40.001, longitude: 116.3 });
+  const markers = buildGroupMarkers([cluster([near, far])]);
+
+  assert.equal(typeof markers[0].latitude, "number");
+  assert.equal(typeof markers[0].longitude, "number");
+  assert.ok(
+    Math.abs(markers[0].latitude - 40.0005) < 1e-9,
+    `簇坐标应取平均，实际 ${markers[0].latitude}`
+  );
+});
+
+test("聚合图钉刻意不区分坐标来源", () => {
+  /*
+   * 一个簇里往往既有「发布者选点」又有「地名估算」。无论画成实心还是
+   * 带芯，都是在替一部分成员说谎 —— 所以聚合图钉只用数量图标。
+   * 这条测试防的是以后有人「顺手」把来源区分加回来。
+   */
+  const mixed = cluster([
+    item({ id: "a", coordinateSource: "user" }),
+    item({ id: "b", coordinateSource: "dictionary" })
+  ]);
+  const markers = buildGroupMarkers([mixed]);
+  assert.match(markers[0].iconPath, /^\/assets\/cluster-/);
+  assert.ok(
+    !/pin-user|pin-estimate/.test(markers[0].iconPath),
+    `聚合图钉不该用来源图钉，实际 ${markers[0].iconPath}`
+  );
+});
+
+test("单个条目的 marker id 与聚合簇不会撞（否则点击会串到别的条目）", () => {
+  /*
+   * 两类 marker 共用一份数组（`<map>` 只收一个 markers），所以 id 必须
+   * 能区分出「点的是单个条目还是聚合簇」。
+   *
+   * 这里按**最坏情况**验证：即使有 `SINGLE_MARKER_BASE` 个聚合簇
+   * （实际不可能有这么多），两类 id 也不重叠。
+   */
+  const groups = Array.from({ length: SINGLE_MARKER_BASE }, (_, index) =>
+    cluster([item({ id: `g${index}a` }), item({ id: `g${index}b` })])
+  );
+  const groupIds = new Set(buildGroupMarkers(groups).map((marker) => marker.id));
+  const singleIds = buildSingleMarkers([item({ id: "s1" }), item({ id: "s2" })])
+    .markers.map((marker) => marker.id);
+
+  for (const id of singleIds) {
+    assert.ok(!groupIds.has(id), `单个条目 id ${id} 与聚合簇撞了`);
+  }
+});
+
+test("decodeMarkerId 能把自己编出来的 id 解回原样", () => {
+  /*
+   * 每次调用只声明一类是「有货的」，另一类给 0 —— 因为一个 id 落进哪个
+   * 区间是确定的（单条从 1000 起、聚合从 0 起），不该在同一个调用里
+   * 让两类都声称自己能解释它。上一版测试就写错了这一点：
+   * 传 `singleCount: 8` 时，聚合 id 7 会被当成「单条的第 1007 号」，
+   * 于是断言失败 —— 失败的是测试的构造，不是实现。
+   */
+  for (const index of [0, 1, 7]) {
+    assert.deepEqual(
+      decodeMarkerId(singleMarkerId(index), 0, 8),
+      { kind: "single", index },
+      `单条 id ${singleMarkerId(index)} 应当解回单条第 ${index} 个`
+    );
+    assert.deepEqual(
+      decodeMarkerId(groupMarkerId(index), 8, 0),
+      { kind: "group", index },
+      `聚合 id ${groupMarkerId(index)} 应当解回聚合第 ${index} 个`
+    );
+  }
+});
+
+test("decodeMarkerId 对越界与非法 id 返回 null，而不是猜一个", () => {
+  /*
+   * 猜一个（比如夹到 0）会让用户点了空白处却弹出第一条的详情 ——
+   * 那比什么都不做更让人困惑。所以宁可返回 null 让调用方直接忽略。
+   */
+  assert.equal(decodeMarkerId(singleMarkerId(5), 3, 2), null, "单个条目越界");
+  assert.equal(decodeMarkerId(groupMarkerId(3), 3, 2), null, "聚合簇越界");
+  assert.equal(decodeMarkerId(-1, 3, 2), null, "负数");
+  assert.equal(decodeMarkerId(Number.NaN, 3, 2), null, "NaN");
+  assert.equal(decodeMarkerId(3.5, 3, 2), null, "聚合簇区间里的非整数");
+});
+
+test("buildSingleMarkers 保留单条图钉的来源区分与选中态", () => {
+  const user = item({ id: "u", coordinateSource: "user" });
+  const estimate = item({ id: "e", coordinateSource: "dictionary" });
+
+  const plain = buildSingleMarkers([user, estimate]).markers;
+  assert.equal(plain[0].iconPath, "/assets/pin-user.png");
+  assert.equal(plain[1].iconPath, "/assets/pin-estimate.png");
+
+  // 选中态只影响被选中的那一个，且换成更大的深色图钉。
+  const active = buildSingleMarkers([user, estimate], { activeIndex: 1 }).markers;
+  assert.equal(active[0].iconPath, "/assets/pin-user.png");
+  assert.equal(active[1].iconPath, "/assets/pin-estimate-active.png");
+  assert.ok(active[1].width > plain[1].width, "选中态应当更大");
 });

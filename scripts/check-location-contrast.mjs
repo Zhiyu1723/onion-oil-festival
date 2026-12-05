@@ -159,7 +159,17 @@ const PAIRS = [
 
   // 四格 tabbar（新增「地图」一栏）
   ["tabbar 未选中文字", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
-  ["tabbar 选中文字", TOKENS.accent, TOKENS.accentSoft, 4.5]
+  ["tabbar 选中文字", TOKENS.accent, TOKENS.accentSoft, 4.5],
+
+  // 聚合说明与聚合列表
+  ["map-legend__note 文字", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-sheet__subtitle", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-row__title", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-row__meta", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-row__arrow", TOKENS.lineStrong, TOKENS.paperRaised, 3.0],
+  // 列表行的类型字形沿用详情卡片那套色（寻物浅紫底深紫字 / 招领深浅紫底深墨字）
+  ["map-row__glyph 寻物", TOKENS.accentDeep, TOKENS.accentSoft, 4.5],
+  ["map-row__glyph 招领", TOKENS.ink, TOKENS.paperDeep, 4.5]
 ];
 
 let failures = 0;

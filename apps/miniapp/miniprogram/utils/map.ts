@@ -15,6 +15,10 @@
  * 且值得单独测试。
  */
 import type { CoordinateSource, ItemSummary } from "../types";
+import {
+  clusterIconPath,
+  type ItemCluster
+} from "./map-cluster";
 import { isUsableCoordinate } from "./location";
 
 /** 一个 `<map>` marker。字段名按小程序的要求。 */
@@ -143,6 +147,121 @@ export function buildMarkers(
   });
 
   return { markers, mappedItems };
+}
+
+/**
+ * marker id 的分区。
+ *
+ * 单个条目与聚合簇共用一份 `markers` 数组（`<map>` 只接受一个数组），
+ * 所以必须能从 `markerId` 反推出「点的是单个条目还是聚合簇」。
+ *
+ * 用**编号区间**而不是「加字段」：`<map>` 的 marker 对象只认它认识的字段，
+ * 自定义字段不会回传（`bindmarkertap` 只给 `markerId`）。
+ *
+ * 单个条目从 `SINGLE_MARKER_BASE` 开始编号 —— 这个偏移量远大于任何
+ * 现实的聚合簇数量，所以两类 id 不可能撞上。用区间而不是奇偶之类的
+ * 编码，是因为一眼就能看出「这个 id 属于哪一类」，排查时不用心算。
+ */
+export const SINGLE_MARKER_BASE = 1000;
+
+/** 聚合簇 marker 的 id：直接用簇下标。 */
+export function groupMarkerId(clusterIndex: number): number {
+  return clusterIndex;
+}
+
+/** 单个条目 marker 的 id。 */
+export function singleMarkerId(index: number): number {
+  return SINGLE_MARKER_BASE + index;
+}
+
+/**
+ * 从 `bindmarkertap` 拿到的 `markerId` 解出它指的是哪一类、哪一个。
+ *
+ * 两类都校验**有效范围**，越界一律返回 `null`。
+ *
+ * 为什么不能只判区间起点：`<map>` 在极端情况下可能回传我们没编过的值
+ * （比如 marker 刚被替换掉、但点击事件还带着旧 id）。这时夹到 0 或
+ * 当成第一个，就会「点了空白处却弹出第一条的详情」—— 比什么都不做
+ * 更让人困惑。所以宁可返回 `null`，让调用方直接忽略。
+ */
+export function decodeMarkerId(
+  markerId: number,
+  groupCount: number,
+  singleCount: number
+): { kind: "group"; index: number } | { kind: "single"; index: number } | null {
+  // 只接受整数：`<map>` 传回来的是我们编的数字 id，出现小数说明
+  // 这个值不是我们给的，按越界处理。
+  if (!Number.isInteger(markerId)) {
+    return null;
+  }
+  if (markerId >= SINGLE_MARKER_BASE) {
+    const index = markerId - SINGLE_MARKER_BASE;
+    return index < singleCount ? { kind: "single", index } : null;
+  }
+  if (markerId >= 0 && markerId < groupCount) {
+    return { kind: "group", index: markerId };
+  }
+  return null;
+}
+
+/**
+ * 聚合簇的图钉。
+ *
+ * ## 为什么簇不区分坐标来源
+ *
+ * 单个条目的图钉用实心/带芯区分「发布者选点」和「地名估算」。
+ * 聚合簇**刻意不区分**：一个簇里往往两种来源都有，
+ * 无论画成实心还是带芯都是在替一部分成员说谎。
+ * 数量比来源更重要 —— 来源可以在展开后的列表里逐条看。
+ *
+ * `label` 把数量写在图钉旁边。图标本身也已经印了数字
+ * （见 `gen-map-pins.py`），这里是第二重保证：万一某个机型上
+ * 图标渲染异常，数字仍然读得到。
+ */
+export function buildGroupMarkers(
+  groups: ItemCluster[]
+): MapMarker[] {
+  return groups.map((cluster, index) => ({
+    id: groupMarkerId(index),
+    latitude: cluster.latitude,
+    longitude: cluster.longitude,
+    // 聚合图钉比单个图钉大一圈：上面要写字，太小的数字看不清。
+    width: 34,
+    height: 34,
+    iconPath: clusterIconPath(cluster.items.length),
+    callout: {
+      content: `${cluster.items.length} 条 · 点开看`,
+      color: "#24172f",
+      fontSize: 12,
+      borderRadius: 8,
+      borderWidth: 0,
+      borderColor: "transparent",
+      bgColor: "#ffffff",
+      padding: 8,
+      display: "BYCLICK",
+      textAlign: "center"
+    }
+  }));
+}
+
+/**
+ * 单个条目的图钉（复用 `buildMarkers` 的样式规则，但 id 走单条区间）。
+ *
+ * 不复用 `buildMarkers` 直接产出：那个函数按下标编号，会与聚合簇的
+ * id 撞上。这里保留同样的视觉规则（尺寸、来源图钉、气泡），只换编号。
+ */
+export function buildSingleMarkers(
+  items: ItemSummary[],
+  options: { activeIndex?: number } = {}
+): { markers: MapMarker[]; mappedItems: ItemSummary[] } {
+  const { markers, mappedItems } = buildMarkers(items, options);
+  return {
+    markers: markers.map((marker, index) => ({
+      ...marker,
+      id: singleMarkerId(index)
+    })),
+    mappedItems
+  };
 }
 
 /**

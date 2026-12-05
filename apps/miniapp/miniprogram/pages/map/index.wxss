@@ -121,6 +121,27 @@
   height: 28rpx;
 }
 
+/*
+ * 聚合说明：只在真的有聚合时出现（见 WXML）。
+ *
+ * 比图例再弱一档 —— 它是「怎么读这张图」的说明，不是图例本身。
+ * 用 --line 做分隔而不是再来一条实线，避免浮层里出现三层横线。
+ */
+.map-legend__note {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 10rpx;
+  font-size: 20rpx;
+  color: var(--ink-soft);
+}
+
+.map-legend__cluster {
+  width: 26rpx;
+  height: 26rpx;
+  flex-shrink: 0;
+}
+
 /* ---------------- 状态与提示 ---------------- */
 
 .map-state {
@@ -346,4 +367,110 @@
 
 .map-sheet__actions .button {
   flex: 1;
+}
+
+/* ---------------- 聚合簇的列表 ---------------- */
+
+.map-sheet__subtitle {
+  font-size: 22rpx;
+  color: var(--ink-soft);
+}
+
+/*
+ * 列表要限高。
+ *
+ * 一个教学区的聚合簇可能有十几条，不限高的话卡片会长到把地图全盖住 ——
+ * 而用户点开列表正是为了看清「这一片都有什么」，地图得留得住。
+ * 380rpx（190px）大约放得下三到四条，再多就滚动。
+ */
+.map-sheet__list {
+  max-height: 380rpx;
+  margin-top: 20rpx;
+}
+
+/*
+ * 列表行。
+ *
+ * 这里必须显式写 `height: auto` 与 `line-height`：
+ * app.wxss 给 `button` 设了 `height: 96rpx; line-height: 96rpx`（主按钮要统一
+ * 高度）。列表行若沿用，一屏放不下几条 —— 而只改 padding 没用，
+ * 行高仍会把每行撑到 96rpx。
+ */
+.map-row {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  width: 100%;
+  height: auto;
+  line-height: 1.4;
+  padding: 16rpx 0;
+  margin: 0;
+  border: none;
+  border-bottom: 2rpx solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-size: 28rpx;
+  color: var(--ink);
+  text-align: left;
+}
+
+/* 最后一行不要多一条横线，否则会和卡片下边缘叠成双线。 */
+.map-row:last-child {
+  border-bottom: none;
+}
+
+.map-row.is-pressed {
+  background: var(--accent-soft);
+}
+
+.map-row__glyph {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52rpx;
+  height: 52rpx;
+  border-radius: 16rpx;
+  font-family: var(--font-display);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+/* 沿用详情卡片里那套类型色，保证同一类型在两处长得一样。 */
+.map-row__glyph.map-sheet__glyph--lost {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-row__glyph.map-sheet__glyph--found {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.map-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  min-width: 0;
+  flex: 1;
+}
+
+.map-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-row__meta {
+  font-size: 22rpx;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-row__arrow {
+  flex-shrink: 0;
+  font-size: 34rpx;
+  color: var(--line-strong);
 }

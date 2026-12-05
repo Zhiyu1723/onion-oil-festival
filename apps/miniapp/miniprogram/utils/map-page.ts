@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 地图页的纯逻辑：缩放级别推算、筛选、以及「这一屏能看到什么」的汇总。
  *
  * 抽出来的理由与 `utils/map.ts` 一样：这些判断要么容易写错、要么口径
@@ -47,8 +47,12 @@ const METERS_PER_LATITUDE_DEGREE = 111_320;
 export const MIN_MAP_SCALE = 3;
 export const MAX_MAP_SCALE = 20;
 
-/** scale 越小看到的范围越大，所以每像素米数随 scale 指数增长。 */
-function metersPerPixel(scale: number): number {
+/**
+ * `scale` 级别下每逻辑像素代表多少米。
+ *
+ * 导出给聚类用：拿不到视野范围时，只能退回「按级别估算格子大小」。
+ */
+export function metersPerPixel(scale: number): number {
   return METERS_PER_PIXEL_AT_SCALE_16 * Math.pow(2, 16 - scale);
 }
 

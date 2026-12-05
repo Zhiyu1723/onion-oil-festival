@@ -15,13 +15,18 @@
     enable-scroll="{{true}}"
     enable-rotate="{{false}}"
     bindmarkertap="onMarkerTap"
+    bindregionchange="onRegionChange"
   ></map>
 
   <!-- 顶部浮层：标题 + 类型筛选 + 图例 -->
   <view class="map-hud">
     <view class="map-hud__head">
       <text class="map-hud__title">校园地图</text>
-      <text class="map-hud__count">{{mappedCount}} 个位置</text>
+      <!--
+        说「图钉」而不是「位置」：聚合之后一个图钉可能代表好几条，
+        写「位置」会让用户以为这里的数字就是图上点的个数。
+      -->
+      <text class="map-hud__count">{{mappedCount}} 个图钉</text>
     </view>
 
     <view class="map-tabs" role="tablist" aria-label="信息类型">
@@ -63,6 +68,16 @@
         <text>地名估算 · {{estimateCount}}</text>
       </view>
     </view>
+
+    <!--
+      聚合说明只在真的有聚合时出现。
+      没有它的话，用户看到「7」这个圆点会不知道那是什么；
+      而没有聚合时又说一句「数字代表条数」就是废话。
+    -->
+    <view wx:if="{{groupCount > 0}}" class="map-legend__note">
+      <image class="map-legend__cluster" src="/assets/cluster-9plus.png" mode="aspectFit" />
+      <text>数字是这个范围内的条数，点开看列表</text>
+    </view>
   </view>
 
   <view wx:if="{{loading}}" class="map-state">
@@ -100,34 +115,65 @@
     另有 {{unmappedCount}} 条未标位置，不在这张图上
   </view>
 
-  <!-- 点标记后弹出的条目卡片 -->
+  <!-- 点标记后弹出的卡片：聚合簇给列表，单个给详情 -->
   <view wx:if="{{sheet}}" class="sheet-mask" bindtap="closeSheet"></view>
   <view wx:if="{{sheet}}" class="map-sheet">
     <view class="map-sheet__grip"></view>
-    <view class="map-sheet__head">
-      <view class="map-sheet__glyph {{sheet.typeClass}}">{{sheet.glyph}}</view>
-      <view class="map-sheet__headline">
-        <text class="map-sheet__type">{{sheet.typeLabel}}</text>
-        <text class="map-sheet__title">{{sheet.title}}</text>
-      </view>
-    </view>
 
-    <view class="map-sheet__facts">
-      <text class="map-sheet__location">地点 · {{sheet.location}}</text>
-      <view class="map-sheet__meta">
-        <text class="map-sheet__source {{sheet.sourceClass}}">{{sheet.sourceLabel}}</text>
-        <text wx:if="{{sheet.distanceLabel}}" class="map-sheet__distance">{{sheet.distanceLabel}}</text>
+    <!-- 聚合簇：标题 + 可点的列表 -->
+    <block wx:if="{{sheet.kind === 'group'}}">
+      <view class="map-sheet__head">
+        <view class="map-sheet__headline">
+          <text class="map-sheet__title">{{sheet.heading}}</text>
+          <text class="map-sheet__subtitle">{{sheet.subtitle}}</text>
+        </view>
       </view>
-    </view>
 
-    <view class="map-sheet__actions">
-      <button class="button button--compact" bindtap="goDetail" hover-class="is-pressed">
-        查看详情
-      </button>
-      <button class="button button--compact button--secondary" bindtap="closeSheet" hover-class="is-pressed">
-        收起
-      </button>
-    </view>
+      <scroll-view class="map-sheet__list" scroll-y="{{true}}">
+        <button
+          wx:for="{{sheet.rows}}"
+          wx:key="id"
+          class="map-row"
+          data-id="{{item.id}}"
+          bindtap="selectRow"
+          hover-class="is-pressed">
+          <view class="map-row__glyph {{item.typeClass}}">{{item.glyph}}</view>
+          <view class="map-row__body">
+            <text class="map-row__title">{{item.title}}</text>
+            <text class="map-row__meta">{{item.location}}<text wx:if="{{item.distanceLabel}}"> · {{item.distanceLabel}}</text></text>
+          </view>
+          <text class="map-row__arrow">›</text>
+        </button>
+      </scroll-view>
+    </block>
+
+    <!-- 单个条目：详情卡片 -->
+    <block wx:else>
+      <view class="map-sheet__head">
+        <view class="map-sheet__glyph {{sheet.rows[0].typeClass}}">{{sheet.rows[0].glyph}}</view>
+        <view class="map-sheet__headline">
+          <text class="map-sheet__type">{{sheet.rows[0].typeLabel}}</text>
+          <text class="map-sheet__title">{{sheet.rows[0].title}}</text>
+        </view>
+      </view>
+
+      <view class="map-sheet__facts">
+        <text class="map-sheet__location">地点 · {{sheet.rows[0].location}}</text>
+        <view class="map-sheet__meta">
+          <text class="map-sheet__source {{sheet.rows[0].sourceClass}}">{{sheet.rows[0].sourceLabel}}</text>
+          <text wx:if="{{sheet.rows[0].distanceLabel}}" class="map-sheet__distance">{{sheet.rows[0].distanceLabel}}</text>
+        </view>
+      </view>
+
+      <view class="map-sheet__actions">
+        <button class="button button--compact" bindtap="goDetail" hover-class="is-pressed">
+          查看详情
+        </button>
+        <button class="button button--compact button--secondary" bindtap="closeSheet" hover-class="is-pressed">
+          收起
+        </button>
+      </view>
+    </block>
   </view>
 
   <app-tabbar active="map" />

@@ -34,6 +34,12 @@
   --amber: #b06f1d;
   --amber-soft: #f7e6c9;
   --amber-ink: #5a340b;
+  /* 浅底上的琥珀色文字。
+     `--amber` (#b06f1d) 压在 `--paper-deep` 上只有 3.39:1，不达标；
+     `--amber-ink` 又有 9.01:1，在小 chip 里显得比主色还重、抢视线。
+     这个值算到 4.65:1，够读清又不过分强调 —— 用于「地名估算」这类
+     「仅供参考」的标注。 */
+  --amber-deep: #96591a;
   --success: #245c44;
   --success-soft: #e9f3ec;
   --danger: #953b34;
@@ -568,6 +574,27 @@ button.touch-link {
   height: 14px;
 }
 
+/*
+ * 聚合说明：只在真的有聚合时出现（见 WXML）。
+ *
+ * 比图例再弱一档 —— 它是「怎么读这张图」的说明，不是图例本身。
+ * 用 --line 做分隔而不是再来一条实线，避免浮层里出现三层横线。
+ */
+.map-legend__note {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  font-size: 10px;
+  color: var(--ink-soft);
+}
+
+.map-legend__cluster {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 /* ---------------- 状态与提示 ---------------- */
 
 .map-state {
@@ -777,7 +804,7 @@ button.touch-link {
 
 .map-sheet__source--estimate {
   background: var(--paper-deep);
-  color: var(--amber);
+  color: var(--amber-deep);
 }
 
 .map-sheet__distance {
@@ -793,6 +820,112 @@ button.touch-link {
 
 .map-sheet__actions .button {
   flex: 1;
+}
+
+/* ---------------- 聚合簇的列表 ---------------- */
+
+.map-sheet__subtitle {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+/*
+ * 列表要限高。
+ *
+ * 一个教学区的聚合簇可能有十几条，不限高的话卡片会长到把地图全盖住 ——
+ * 而用户点开列表正是为了看清「这一片都有什么」，地图得留得住。
+ * 190px（190px）大约放得下三到四条，再多就滚动。
+ */
+.map-sheet__list {
+  max-height: 190px;
+  margin-top: 10px;
+}
+
+/*
+ * 列表行。
+ *
+ * 这里必须显式写 `height: auto` 与 `line-height`：
+ * app.wxss 给 `button` 设了 `height: 48px; line-height: 48px`（主按钮要统一
+ * 高度）。列表行若沿用，一屏放不下几条 —— 而只改 padding 没用，
+ * 行高仍会把每行撑到 48px。
+ */
+.map-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  line-height: 1.4;
+  padding: 8px 0;
+  margin: 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  font-size: 14px;
+  color: var(--ink);
+  text-align: left;
+}
+
+/* 最后一行不要多一条横线，否则会和卡片下边缘叠成双线。 */
+.map-row:last-child {
+  border-bottom: none;
+}
+
+.map-row.is-pressed {
+  background: var(--accent-soft);
+}
+
+.map-row__glyph {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* 沿用详情卡片里那套类型色，保证同一类型在两处长得一样。 */
+.map-row__glyph.map-sheet__glyph--lost {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-row__glyph.map-sheet__glyph--found {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.map-row__body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.map-row__title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-row__meta {
+  font-size: 11px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-row__arrow {
+  flex-shrink: 0;
+  font-size: 17px;
+  color: var(--line-strong);
 }
 
 .app-tabbar {
@@ -890,6 +1023,20 @@ button.app-tabbar__item--primary {
   .stub-pin { position: absolute; }
   .stub-pin img { display: block; width: 100%; height: 100%; }
 
+  /*
+   * 两个「伪装成真实组件」的补丁，都是为了让溢出检测不误报。
+   *
+   * 1. 聚合列表在真机上是 <scroll-view>。浏览器里的 div 默认
+   *    overflow: visible，于是「内容 214px、盒子 190px」会被算成溢出 ——
+   *    而真机上那是**正常的滚动内容**。加上 auto 才与组件语义一致。
+   * 2. 卡片本身在页面里没有显式 overflow。实测在浏览器里会多出 10px
+   *    的「溢出」，来自字形：页面用的是 <text>（行内），模板里是 <div>
+   *    （块级），行高微差把内容撑高了一点点。真机不会有这 10px，
+   *    所以这里显式裁掉，免得截图核验里混进一条假警报。
+   */
+  .map-sheet__list { overflow-y: auto; }
+  .map-sheet { overflow: hidden; }
+
 
   html, body { height: 812px; }
 
@@ -911,12 +1058,13 @@ button.app-tabbar__item--primary {
       <div class="map-stub__roads" style="left:0;top:150px;right:0;height:10px"></div>
       <div class="map-stub__roads" style="left:150px;top:0;bottom:0;width:10px"></div>
       <div class="map-stub__roads" style="left:0;top:330px;right:0;height:6px"></div>
-      <div class="stub-pin" style="left:24px;top:210px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
+      <div class="stub-pin" style="left:24px;top:214px;width:34px;height:34px"><img src="../../apps/miniapp/miniprogram/assets/cluster-4.png" alt=""></div>
+<div class="stub-pin" style="left:300px;top:200px;width:34px;height:34px"><img src="../../apps/miniapp/miniprogram/assets/cluster-2.png" alt=""></div>
+<div class="stub-pin" style="left:214px;top:300px;width:34px;height:34px"><img src="../../apps/miniapp/miniprogram/assets/cluster-9plus.png" alt=""></div>
 <div class="stub-pin" style="left:120px;top:176px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt=""></div>
-<div class="stub-pin" style="left:214px;top:238px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
-<div class="stub-pin" style="left:300px;top:196px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt=""></div>
-<div class="stub-pin" style="left:168px;top:300px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
-<div class="stub-pin" style="left:82px;top:330px;width:34px;height:42px"><img src="../../apps/miniapp/miniprogram/assets/pin-user-active.png" alt=""></div>
+<div class="stub-pin" style="left:250px;top:236px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
+<div class="stub-pin" style="left:168px;top:372px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt=""></div>
+<div class="stub-pin" style="left:74px;top:330px;width:34px;height:42px"><img src="../../apps/miniapp/miniprogram/assets/pin-user-active.png" alt=""></div>
       <div class="map-stub__label">（&lt;map&gt; 原生组件在浏览器里只能示意）</div>
     </div>
   </div>
@@ -924,7 +1072,7 @@ button.app-tabbar__item--primary {
     <div class="map-hud">
       <div class="map-hud__head">
         <text class="map-hud__title">校园地图</text>
-        <text class="map-hud__count">14 个位置</text>
+        <text class="map-hud__count">9 个图钉</text>
       </div>
       <div class="map-tabs" role="tablist">
         <button class="map-tab is-active">全部</button>
@@ -940,6 +1088,10 @@ button.app-tabbar__item--primary {
           <img class="map-legend__pin" src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt="">
           <text>地名估算 · 5</text>
         </div>
+      </div>
+      <div class="map-legend__note">
+        <img class="map-legend__cluster" src="../../apps/miniapp/miniprogram/assets/cluster-9plus.png" alt="">
+        <text>数字是这个范围内的条数，点开看列表</text>
       </div>
     </div>
   

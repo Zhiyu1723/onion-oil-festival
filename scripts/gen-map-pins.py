@@ -45,7 +45,7 @@
 再降采样回目标尺寸。降采样顺带把边缘抗锯齿也解决了。
 """
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 # 逻辑像素 → 实际像素。@3x 保证高密度屏不糊。
 SCALE = 3
@@ -60,6 +60,7 @@ MARGIN = 4
 ACCENT = (102, 8, 116, 255)         # --accent  #660874
 ACCENT_DEEP = (72, 5, 84, 255)      # --accent-deep  #480554
 ACCENT_SOFT = (242, 232, 247, 255)  # --accent-soft  #f2e8f7
+WHITE = (255, 255, 255, 255)
 
 
 def build_mask(w: int, h: int) -> Image.Image:
@@ -139,6 +140,94 @@ def draw_pin(*, filled: bool, color: tuple) -> Image.Image:
     return canvas
 
 
+# ---------------------------------------------------------------- 聚合图钉
+
+# 聚合图钉上写数量的上限。超过这个数就写「9+」。
+#
+# 只生成 2~9 以及 9+ 这几个：
+#   - 1 不会用到（1 个点走普通图钉）；
+#   - 10 以上写成「9+」而不是真实数字，因为图钉只有 34px 宽，
+#     「17」这种两位数在真机上会挤到看不清，而用户也不需要精确数 ——
+#     点开就有完整列表。
+CLUSTER_COUNTS = [2, 3, 4, 5, 6, 7, 8, 9]
+CLUSTER_CAP_TEXT = "9+"
+# 聚合图钉比普通图钉大一圈：上面要写字。
+CLUSTER_D = 34
+
+
+def cluster_icon_name(count: int) -> str:
+    """数量 → 文件名。超过上限归到 `cluster-9plus`。"""
+    return f"cluster-{count}" if count <= 9 else "cluster-9plus"
+
+
+def draw_cluster(*, count: int) -> Image.Image:
+    """聚合图钉：圆形气泡 + 中间的数量文字。
+
+    ## 为什么写数字而不是只放大图钉
+
+    用户要判断的是「这里是不是有东西值得点」，而一张地图上全是同样大小的
+    圆点时，他没法区分 2 个点和 12 个点 —— 前者点开只有两条，白点一次。
+    数字让「密度」直接可读。
+
+    ## 为什么不用 <map> 自带的 initMarkerCluster
+
+    自带的聚合基础库 2.13.0 就支持，也能用，但它的样式是固定的蓝灰气泡，
+    与本项目的清华紫冲突；更关键的是它的样式定制要通过
+    `markerClusterCreate` 事件回填 marker，这条链路在本地 typings 里
+    没有对应的类型定义（`MapMarker` 也不在里面），等于要在**无法核验**的
+    情况下发布。所以这里自己算聚合 —— 纯函数，能测，样式完全可控。
+
+    ## 为什么用圆形而不是水滴
+
+    聚合点代表「一片区域」而不是「一个具体位置」，水滴的尖角在暗示精确位置，
+    与「这里有一堆，具体在哪要展开看」矛盾。圆形更准确。
+    """
+    d = CLUSTER_D * SCALE
+    # 留 1px 描边边距
+    img = Image.new("RGBA", (d + 4, d + 4), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+
+    cx = (d + 4) / 2
+    cy = (d + 4) / 2
+    r = d / 2
+    # 深紫实心圆 + 白圈，在白底地图上足够跳出来
+    draw.ellipse([cx - r, cy - r, cx + r, cy + r], fill=ACCENT, outline=WHITE, width=SCALE)
+
+    text = CLUSTER_CAP_TEXT if count > 9 else str(count)
+    font = _cluster_font(size=int(d * 0.5))
+    # PIL 画文字要自己算居中位置
+    left, top, right, bottom = draw.textbbox((0, 0), text, font=font)
+    draw.text(
+        (cx - (right - left) / 2 - left, cy - (bottom - top) / 2 - top),
+        text,
+        font=font,
+        fill=WHITE,
+    )
+
+    # 降采样抗锯齿
+    return img.resize((CLUSTER_D, CLUSTER_D), Image.LANCZOS)
+
+
+def _cluster_font(size: int):
+    """找一个能画出数字的字体。
+
+    优先用系统里的 DejaVuSans；找不到就退回 PIL 的默认位图字体
+    （默认字体很小且不可缩放，数字会偏小，但至少不会崩）。
+    """
+    candidates = [
+        "C:/Windows/Fonts/arialbd.ttf",
+        "C:/Windows/Fonts/arial.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    ]
+    for path in candidates:
+        try:
+            return ImageFont.truetype(path, size)
+        except OSError:
+            continue
+    return ImageFont.load_default()
+
+
 def main() -> None:
     variants = [
         ("pin-user", True, ACCENT),
@@ -153,6 +242,17 @@ def main() -> None:
         path = f"{out_dir}/{name}.png"
         image.save(path)
         print(f"  已生成 {path}  ({image.width}x{image.height})")
+
+    # 聚合图钉（带数量）。
+    # 除了 2~9 的准确数字，还要生成「9+」这一张 —— 10 个以上都归到它，
+    # 所以它不在 CLUSTER_COUNTS 里，要单独列出来。
+    for count in [*CLUSTER_COUNTS, 10]:
+        image = draw_cluster(count=count)
+        image.save(f"{out_dir}/{cluster_icon_name(count)}.png")
+        print(
+            f"  已生成 {out_dir}/{cluster_icon_name(count)}.png"
+            f"  ({image.width}x{image.height})"
+        )
 
 
 if __name__ == "__main__":

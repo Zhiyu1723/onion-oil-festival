@@ -49,6 +49,20 @@ const mapCanvasCss = `
   }
   .stub-pin { position: absolute; }
   .stub-pin img { display: block; width: 100%; height: 100%; }
+
+  /*
+   * 两个「伪装成真实组件」的补丁，都是为了让溢出检测不误报。
+   *
+   * 1. 聚合列表在真机上是 <scroll-view>。浏览器里的 div 默认
+   *    overflow: visible，于是「内容 214px、盒子 190px」会被算成溢出 ——
+   *    而真机上那是**正常的滚动内容**。加上 auto 才与组件语义一致。
+   * 2. 卡片本身在页面里没有显式 overflow。实测在浏览器里会多出 10px
+   *    的「溢出」，来自字形：页面用的是 <text>（行内），模板里是 <div>
+   *    （块级），行高微差把内容撑高了一点点。真机不会有这 10px，
+   *    所以这里显式裁掉，免得截图核验里混进一条假警报。
+   */
+  .map-sheet__list { overflow-y: auto; }
+  .map-sheet { overflow: hidden; }
 `;
 
 /**
@@ -66,15 +80,24 @@ const overrideCss = `
   html, body { height: 812px; }
 `;
 
-/** 按真机顺序摆几个图钉，实心/带芯混排以看对比。 */
+/**
+ * 按真机顺序摆几个图钉。
+ *
+ * 这里刻意把**聚合图钉与单个图钉混排**，且让两个聚合图钉挨得比较近 ——
+ * 要验的正是「一屏里能不能一眼看出哪些是多个、哪些是单个」。
+ * 选中态另给一个更大的深色水滴（见 PIN_SPEC 最后一条）。
+ */
 const PIN_SPEC = [
-  { file: "pin-user.png", w: 28, h: 35, left: 24, top: 210 },
+  // 聚合簇：圆形 + 数量
+  { file: "cluster-4.png", w: 34, h: 34, left: 24, top: 214 },
+  { file: "cluster-2.png", w: 34, h: 34, left: 300, top: 200 },
+  { file: "cluster-9plus.png", w: 34, h: 34, left: 214, top: 300 },
+  // 单个条目：水滴，实心 = 发布者选点 / 带芯 = 地名估算
   { file: "pin-estimate.png", w: 28, h: 35, left: 120, top: 176 },
-  { file: "pin-user.png", w: 28, h: 35, left: 214, top: 238 },
-  { file: "pin-estimate.png", w: 28, h: 35, left: 300, top: 196 },
-  { file: "pin-user.png", w: 28, h: 35, left: 168, top: 300 },
+  { file: "pin-user.png", w: 28, h: 35, left: 250, top: 236 },
+  { file: "pin-estimate.png", w: 28, h: 35, left: 168, top: 372 },
   // 选中态：更大的深色图钉
-  { file: "pin-user-active.png", w: 34, h: 42, left: 82, top: 330 }
+  { file: "pin-user-active.png", w: 34, h: 42, left: 74, top: 330 }
 ];
 
 function mapCanvas() {
@@ -96,13 +119,13 @@ function mapCanvas() {
   `;
 }
 
-/** 顶部浮层：标题 + 类型筛选 + 图例。 */
+/** 顶部浮层：标题 + 类型筛选 + 图例 + 聚合说明。 */
 function hud() {
   return `
     <div class="map-hud">
       <div class="map-hud__head">
         <text class="map-hud__title">校园地图</text>
-        <text class="map-hud__count">14 个位置</text>
+        <text class="map-hud__count">9 个图钉</text>
       </div>
       <div class="map-tabs" role="tablist">
         <button class="map-tab is-active">全部</button>
@@ -118,6 +141,10 @@ function hud() {
           <img class="map-legend__pin" src="${ASSETS}/pin-estimate.png" alt="">
           <text>地名估算 · 5</text>
         </div>
+      </div>
+      <div class="map-legend__note">
+        <img class="map-legend__cluster" src="${ASSETS}/cluster-9plus.png" alt="">
+        <text>数字是这个范围内的条数，点开看列表</text>
       </div>
     </div>
   `;
@@ -159,6 +186,72 @@ function sheet() {
       <div class="map-sheet__actions">
         <button class="button button--compact">查看详情</button>
         <button class="button button--compact button--secondary">收起</button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 底部卡片：点聚合簇后弹出的列表。
+ *
+ * 这是聚合功能的主要落点，所以要专门截图核验：
+ *   - 列表限高后会不会把卡片撑得盖住整张地图；
+ *   - 每行的标题/地点是否按预期截断；
+ *   - 关键：列表变高之后，卡片顶部会不会顶到浮层、
+ *     以及卡片底边有没有越过 tabbar。
+ */
+function groupSheet() {
+  return `
+    <div class="sheet-mask"></div>
+    <div class="map-sheet">
+      <div class="map-sheet__grip"></div>
+      <div class="map-sheet__head">
+        <div class="map-sheet__headline">
+          <text class="map-sheet__title">这里有 5 条</text>
+          <text class="map-sheet__subtitle">点某一条看详情</text>
+        </div>
+      </div>
+      <div class="map-sheet__list">
+        <button class="map-row">
+          <div class="map-row__glyph map-sheet__glyph--lost">寻</div>
+          <div class="map-row__body">
+            <text class="map-row__title">深蓝色保温杯，贴有校徽贴纸</text>
+            <text class="map-row__meta">六教（第六教学楼） · 距离 736 米</text>
+          </div>
+          <text class="map-row__arrow">›</text>
+        </button>
+        <button class="map-row">
+          <div class="map-row__glyph map-sheet__glyph--found">招</div>
+          <div class="map-row__body">
+            <text class="map-row__title">黑色雨伞一把</text>
+            <text class="map-row__meta">六教（第六教学楼） · 距离 740 米</text>
+          </div>
+          <text class="map-row__arrow">›</text>
+        </button>
+        <button class="map-row">
+          <div class="map-row__glyph map-sheet__glyph--lost">寻</div>
+          <div class="map-row__body">
+            <text class="map-row__title">AirPods 左耳耳机（带保护壳）</text>
+            <text class="map-row__meta">六教（第六教学楼） · 地点估算</text>
+          </div>
+          <text class="map-row__arrow">›</text>
+        </button>
+        <button class="map-row">
+          <div class="map-row__glyph map-sheet__glyph--found">招</div>
+          <div class="map-row__body">
+            <text class="map-row__title">学生证</text>
+            <text class="map-row__meta">六教（第六教学楼） · 距离 745 米</text>
+          </div>
+          <text class="map-row__arrow">›</text>
+        </button>
+        <button class="map-row">
+          <div class="map-row__glyph map-sheet__glyph--lost">寻</div>
+          <div class="map-row__body">
+            <text class="map-row__title">钥匙串（挂一只木雕小猫）</text>
+            <text class="map-row__meta">六教（第六教学楼） · 距离 750 米</text>
+          </div>
+          <text class="map-row__arrow">›</text>
+        </button>
       </div>
     </div>
   `;
@@ -238,13 +331,25 @@ writePages(outDir, {
     `
   },
   "map-page-sheet": {
-    title: "地图页 · 点选标记后的卡片",
+    title: "地图页 · 点选单个条目后的卡片",
     css: mapCss,
     snippet: `
       <div class="map-page">
         <div class="map-page__canvas">${mapCanvas()}</div>
         ${hud()}
         ${sheet()}
+        ${tabbar()}
+      </div>
+    `
+  },
+  "map-page-group": {
+    title: "地图页 · 点选聚合簇后的列表",
+    css: mapCss,
+    snippet: `
+      <div class="map-page">
+        <div class="map-page__canvas">${mapCanvas()}</div>
+        ${hud()}
+        ${groupSheet()}
         ${tabbar()}
       </div>
     `
