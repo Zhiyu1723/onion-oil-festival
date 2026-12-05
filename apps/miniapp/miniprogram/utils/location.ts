@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 位置能力：选点、取当前定位、算距离。
  *
  * ## 为什么单独一个模块
@@ -233,7 +233,18 @@ export function distanceMeters(
   a: { latitude: number; longitude: number },
   b: { latitude: number; longitude: number }
 ): number {
-  const EARTH_RADIUS = 6_371_000;
+  /*
+   * 与 apps/api/src/landmarks.ts 的 haversineMeters 保持**完全一致**，
+   * 包括这个半径常数。
+   *
+   * 两个值只差 8.8 米每 1000 公里（0.0014%），看起来无关紧要，
+   * 但距离一旦被用来排序就会出现矛盾：服务端按自己的值排好序、
+   * 客户端按自己的值显示，边界上可能出现「上面一条 300 米、
+   * 下面一条 290 米」。数值一致才不会有这种自相矛盾。
+   *
+   * test/distance.test.ts 会逐点比对两边的结果。
+   */
+  const EARTH_RADIUS = 6371008.8;
   const toRad = (deg: number) => (deg * Math.PI) / 180;
 
   const dLat = toRad(b.latitude - a.latitude);
