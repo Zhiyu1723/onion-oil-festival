@@ -471,7 +471,9 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
   }
 ];
 
-async function applyColumnMigrations(database: AppDatabase): Promise<void> {
+export async function applyColumnMigrations(
+  database: AppDatabase
+): Promise<void> {
   for (const migration of COLUMN_MIGRATIONS) {
     const existing = await database
       .prepare(

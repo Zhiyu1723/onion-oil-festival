@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+﻿import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
@@ -29,6 +29,11 @@ import {
   seedDemoData,
   type AppDatabase
 } from "./db.js";
+import {
+  CoordinateError,
+  parseCoordinates,
+  type Coordinates
+} from "./coordinates.js";
 import {
   createImageStorage,
   type ImageStorage
@@ -99,6 +104,9 @@ interface ItemInput {
   description?: unknown;
   contactOwner?: unknown;
   imageUrls?: unknown;
+  /** 可选坐标（gcj02）。缺省表示用户没有给出位置。 */
+  latitude?: unknown;
+  longitude?: unknown;
 }
 
 interface ClaimInput {
@@ -234,6 +242,30 @@ function parseCategory(value: unknown): string {
     throw new ApiError(400, "请选择支持的物品类别");
   }
   return category;
+}
+
+/**
+ * 坐标校验的适配层。
+ *
+ * `coordinates.ts` 里的 `CoordinateError` 继承 `Error` 而不是 `ApiError`，
+ * 因为那个模块刻意不知道 HTTP 的存在（纯函数、可独立测试）。
+ * HTTP 状态码在这里补上：校验失败一律是 400。
+ *
+ * 传 `body.latitude` / `body.longitude` 而不是整个 body，是为了让调用点
+ * 显式写出「这两个字段来自请求体」，避免把别的对象误传进来。
+ */
+function parseCoordinatesOrFail(
+  latitude: unknown,
+  longitude: unknown
+): Coordinates | null {
+  try {
+    return parseCoordinates(latitude, longitude);
+  } catch (error) {
+    if (error instanceof CoordinateError) {
+      throw new ApiError(400, error.message);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -1303,6 +1335,7 @@ export async function buildServer(
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
+    const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -1315,8 +1348,9 @@ export async function buildServer(
           `
           INSERT INTO items (
             id, owner_user_id, type, title, category, location, occurred_at,
-            description, contact_owner, status, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)
+            description, contact_owner, status, created_at, updated_at,
+            latitude, longitude
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?)
           `
         )
         .run(
@@ -1330,7 +1364,9 @@ export async function buildServer(
           description,
           contactOwner,
           now,
-          now
+          now,
+          coordinates?.latitude ?? null,
+          coordinates?.longitude ?? null
         );
 
       const insertImage = tx.prepare(
@@ -1426,6 +1462,8 @@ export async function buildServer(
           i.created_at AS createdAt,
           i.updated_at AS updatedAt,
           i.closed_at AS closedAt,
+          i.latitude,
+          i.longitude,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
@@ -1549,6 +1587,7 @@ export async function buildServer(
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
+    const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
 
     const previousImages = await database
       .prepare("SELECT url FROM item_images WHERE item_id = ?")
@@ -1564,7 +1603,8 @@ export async function buildServer(
           `
           UPDATE items
           SET type = ?, title = ?, category = ?, location = ?,
-              occurred_at = ?, description = ?, contact_owner = ?, updated_at = ?
+              occurred_at = ?, description = ?, contact_owner = ?, updated_at = ?,
+              latitude = ?, longitude = ?
           WHERE id = ?
           `
         )
@@ -1577,6 +1617,8 @@ export async function buildServer(
           description,
           contactOwner,
           now,
+          coordinates?.latitude ?? null,
+          coordinates?.longitude ?? null,
           id
         );
 
@@ -1821,6 +1863,8 @@ export async function buildServer(
           i.updated_at AS updatedAt,
           i.closed_at AS closedAt,
           i.contact_owner AS ownerContact,
+          i.latitude,
+          i.longitude,
           (SELECT url FROM item_images WHERE item_id = i.id
              ORDER BY sort_position ASC, id ASC LIMIT 1) AS coverImage,
           (SELECT COUNT(*) FROM item_images WHERE item_id = i.id) AS imageCount,
@@ -1887,6 +1931,7 @@ export async function buildServer(
     const description = requireText(body.description, "详细描述", 8, 1000);
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
+    const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
 
     const status =
       typeof body.status === "string" && body.status.trim()
@@ -1906,7 +1951,8 @@ export async function buildServer(
         UPDATE items
         SET type = ?, title = ?, category = ?, location = ?, occurred_at = ?,
             description = ?, contact_owner = ?, status = ?,
-            closed_at = COALESCE(?, closed_at), updated_at = ?
+            closed_at = COALESCE(?, closed_at), updated_at = ?,
+            latitude = ?, longitude = ?
         WHERE id = ?
         `
       )
@@ -1921,6 +1967,8 @@ export async function buildServer(
         status,
         closedAt,
         now,
+        coordinates?.latitude ?? null,
+        coordinates?.longitude ?? null,
         id
       );
 
@@ -2044,6 +2092,8 @@ export async function buildServer(
           i.contact_owner AS contactOwner,
           i.created_at AS createdAt, i.updated_at AS updatedAt,
           i.closed_at AS closedAt,
+          i.latitude,
+          i.longitude,
           (SELECT COUNT(*) FROM claims WHERE item_id = i.id) AS claimCount
         FROM items i
         ORDER BY i.created_at DESC
@@ -2052,7 +2102,7 @@ export async function buildServer(
       .all() as Array<Record<string, unknown>>;
 
     const header = [
-      "编号", "类型", "名称", "类别", "地点", "发生时间",
+      "编号", "类型", "名称", "类别", "地点", "纬度", "经度", "发生时间",
       "描述", "状态", "联系方式", "认领数", "创建时间", "更新时间", "关闭时间"
     ];
     const typeLabel = (v: unknown) => (v === "lost" ? "寻物" : "招领");
@@ -2063,6 +2113,7 @@ export async function buildServer(
       header,
       ...rows.map((r) => [
         r.id, typeLabel(r.type), r.title, r.category, r.location,
+        r.latitude ?? "", r.longitude ?? "",
         r.occurredAt, r.description, statusLabel(r.status), r.contactOwner,
         r.claimCount, r.createdAt, r.updatedAt, r.closedAt ?? ""
       ])
@@ -2083,4 +2134,3 @@ export async function buildServer(
   attachStaticRoutes(app, uploadsDir, webDistDir);
   return app;
 }
-
