@@ -390,6 +390,8 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
 
   const database = wrap(pool);
   await execSchemaWithRetry(database);
+  // 建表之后还要补列：已存在的表不会被 CREATE TABLE IF NOT EXISTS 改动。
+  await applyColumnMigrations(database);
   return database;
 }
 
@@ -429,6 +431,68 @@ async function execSchemaWithRetry(database: AppDatabase): Promise<void> {
 }
 
 /**
+ * 增量列迁移。
+ *
+ * ## 为什么必须有这个函数
+ *
+ * `CREATE TABLE IF NOT EXISTS` 的语义是「表不存在就建，存在就**什么都不做**」
+ * —— 它完全不会检查、更不会补齐列。所以往 `SCHEMA` 里新增一个列，
+ * 对**新建的数据库**生效，对**已经部署过的数据库**毫无效果，
+ * 后者会在第一条引用新列的查询上报 `Unknown column`。
+ *
+ * 云托管上的数据库正是「已经存在」的那一类，因此这个函数不是可选项。
+ *
+ * ## 为什么用 information_schema 而不是 `ADD COLUMN IF NOT EXISTS`
+ *
+ * 后者只有 MariaDB 支持，MySQL 5.7 / 8.0 都不支持该写法。
+ * 这里先查 `information_schema.COLUMNS` 再决定要不要 `ALTER`，
+ * 在两边都能跑，而且判断依据显式可读。
+ *
+ * 注意 `DATABASE()` 取自当前连接，所以不需要硬编码库名
+ * （云托管上库名可能是 `lost_and_found`，也可能由环境变量指定）。
+ */
+interface ColumnMigration {
+  table: string;
+  column: string;
+  /** 完整的列定义，直接拼进 ALTER 语句。 */
+  definition: string;
+}
+
+const COLUMN_MIGRATIONS: ColumnMigration[] = [
+  {
+    table: "items",
+    column: "latitude",
+    definition: "DOUBLE NULL COMMENT 'gcj02 纬度，可空'"
+  },
+  {
+    table: "items",
+    column: "longitude",
+    definition: "DOUBLE NULL COMMENT 'gcj02 经度，可空'"
+  }
+];
+
+async function applyColumnMigrations(database: AppDatabase): Promise<void> {
+  for (const migration of COLUMN_MIGRATIONS) {
+    const existing = await database
+      .prepare(
+        `SELECT COLUMN_NAME AS columnName
+           FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME = ?
+            AND COLUMN_NAME = ?`
+      )
+      .get(migration.table, migration.column);
+
+    if (existing) continue;
+
+    // 表名与列名都是代码里的常量（不是用户输入），因此可以安全拼接。
+    await database.exec(
+      `ALTER TABLE \`${migration.table}\` ADD COLUMN \`${migration.column}\` ${migration.definition}`
+    );
+  }
+}
+
+/**
  * 数据库 schema。
  *
  * 相对原来的 SQLite 版本有三处必要调整：
@@ -448,6 +512,16 @@ const SCHEMA = `
     title VARCHAR(255) NOT NULL,
     category VARCHAR(64) NOT NULL,
     location VARCHAR(255) NOT NULL,
+    -- 可选坐标（gcj02，与微信 <map> / wx.chooseLocation 同坐标系，无需转换）。
+    --
+    -- 允许 NULL 是设计的一部分，不是遗漏：用户可能不给坐标（只填地名文本），
+    -- 或地名不在校园字典里。所有空间逻辑都必须能降级到纯文字匹配，
+    -- 见 geo.ts 与 landmarks.ts 的说明。
+    --
+    -- 用 DOUBLE 而不是 DECIMAL：校园尺度上 DOUBLE 的精度
+    -- （约 1e-14 度，远小于 1 毫米）完全够用，写入也更便宜。
+    latitude DOUBLE NULL,
+    longitude DOUBLE NULL,
     occurred_at VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
     contact_owner VARCHAR(255) NOT NULL,

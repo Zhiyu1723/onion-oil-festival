@@ -128,6 +128,13 @@ interface PublicItemRow {
   createdAt: string;
   updatedAt: string;
   closedAt: string | null;
+  /**
+   * 可选坐标（gcj02）。数据库列可空，所以这里必须允许 null ——
+   * 不能写成 `number`，否则类型系统会掩盖「大量历史条目没有坐标」这个事实，
+   * 而空间逻辑正是靠区分「有 / 没有」来决定是否降级。
+   */
+  latitude: number | null;
+  longitude: number | null;
   coverImage: string | null;
   claimCount: number;
   isOwner: number;
@@ -565,7 +572,11 @@ function aiCandidate(
     category: item.category,
     location: item.location,
     occurredAt: item.occurredAt,
-    description: item.description
+    description: item.description,
+    // 坐标必须透传。否则空间排序永远拿不到参照点，「附近排前面」
+    // 会静默失效 —— 不报错、只是不起作用，属于最难发现的一类 bug。
+    latitude: item.latitude,
+    longitude: item.longitude
   };
 }
 
@@ -1005,6 +1016,8 @@ export async function buildServer(
           i.created_at AS createdAt,
           i.updated_at AS updatedAt,
           i.closed_at AS closedAt,
+          i.latitude,
+          i.longitude,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
@@ -1122,6 +1135,8 @@ export async function buildServer(
           i.created_at AS createdAt,
           i.updated_at AS updatedAt,
           i.closed_at AS closedAt,
+          i.latitude,
+          i.longitude,
           (
             SELECT url FROM item_images
             WHERE item_id = i.id
