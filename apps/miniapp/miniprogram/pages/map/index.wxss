@@ -1,0 +1,349 @@
+/*
+ * 地图页样式。
+ *
+ * 布局思路：地图铺满内容区，控件浮在上面。
+ * 这样地图有「一整张图」的分量，而不是列表里的一张插图 ——
+ * 这一页存在的意义就是看位置分布，不该被内容挤掉高度。
+ *
+ * 颜色与圆角一律走 app.wxss 里的 token，不写死色值。
+ */
+
+.map-page {
+  position: relative;
+  width: 100%;
+  /*
+   * 减掉自定义 tabbar 的高度（12rpx 上内边距 + 92rpx 按钮 + 12rpx 下内边距
+   * = 116rpx），地图不会压到导航栏底下。
+   *
+   * 用 100vh 而不是固定像素：`100vh` 是小程序里内容区的高度（不含系统导航栏），
+   * 与 app.wxss 里 `min-height: 100vh` 的口径一致。
+   */
+  height: calc(100vh - 116rpx);
+  overflow: hidden;
+  background: var(--paper-deep);
+}
+
+.map-page__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- 顶部浮层 ---------------- */
+
+.map-hud {
+  position: absolute;
+  top: 24rpx;
+  left: 24rpx;
+  right: 24rpx;
+  padding: 20rpx 24rpx 16rpx;
+  border-radius: 28rpx;
+  background: rgba(255, 255, 255, 0.94);
+  border: 2rpx solid var(--line);
+  box-shadow: 0 12rpx 32rpx rgba(36, 23, 47, 0.12);
+}
+
+.map-hud__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.map-hud__title {
+  font-family: var(--font-display);
+  font-size: 36rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-hud__count {
+  font-size: 24rpx;
+  color: var(--ink-soft);
+}
+
+/* 类型筛选 */
+
+.map-tabs {
+  display: flex;
+  gap: 12rpx;
+  margin-top: 16rpx;
+}
+
+.map-tab {
+  flex: 1;
+  height: 60rpx;
+  line-height: 60rpx;
+  padding: 0;
+  margin: 0;
+  border-radius: 16rpx;
+  font-size: 26rpx;
+  font-weight: 500;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border: none;
+  transition: background var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out);
+}
+
+/*
+ * 选中态用浅紫底 + 深紫字。
+ * 不用深紫实底 + 白字：同一屏里已经有深紫图钉了，再弄一块深紫会把
+ * 视线从地图上抢走。浅紫足够表达「选中」。
+ */
+.map-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+/* 图例 */
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8rpx 24rpx;
+  margin-top: 14rpx;
+  padding-top: 14rpx;
+  border-top: 2rpx solid var(--line);
+}
+
+.map-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+  font-size: 22rpx;
+  color: var(--ink-soft);
+}
+
+/* 图例里的图钉按比例缩小，保持与地图上一致的形状对比。 */
+.map-legend__pin {
+  width: 22rpx;
+  height: 28rpx;
+}
+
+/* ---------------- 状态与提示 ---------------- */
+
+.map-state {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48rpx;
+  /* 覆盖层不要挡住地图手势以外的东西，所以只盖住可视区。 */
+  background: rgba(247, 244, 251, 0.86);
+}
+
+.map-state__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20rpx;
+  max-width: 520rpx;
+  padding: 40rpx 36rpx;
+  border-radius: 28rpx;
+  background: var(--paper-raised);
+  border: 2rpx solid var(--line);
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.map-state__card--error {
+  border-color: var(--danger);
+}
+
+.map-state__title {
+  font-family: var(--font-display);
+  font-size: 32rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 「另有 N 条未标位置」常驻提示，压在 tabbar 上方 */
+.map-note {
+  position: absolute;
+  left: 50%;
+  /* 抬到 tabbar（116rpx）之上，否则会被它盖住。 */
+  bottom: calc(140rpx + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: 640rpx;
+  padding: 12rpx 24rpx;
+  border-radius: 999rpx;
+  background: rgba(36, 23, 47, 0.82);
+  font-size: 22rpx;
+  color: #ffffff;
+  text-align: center;
+  /*
+   * 不许换行。
+   * 这是悬浮在地图上的 Pill 形提示，换行会把圆角撑成一个奇怪的胶囊，
+   * 也会多盖住一块地图。文案很短，一屏宽度足够放下；
+   * 万一以后文案变长，宁可截断也不要换行 —— 位置信息不该被遮。
+   */
+  white-space: nowrap;
+}
+
+/* ---------------- 点标记后的卡片 ---------------- */
+
+.sheet-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /*
+   * 遮罩和卡片都要停在 tabbar 上方。
+   *
+   * 页面高度已经减掉了 tabbar（116rpx），所以这里的 `bottom: 0` 指的是
+   * 「tabbar 顶边」。第一版给卡片写的是 `bottom: 0` 加安全区内边距，
+   * 结果卡片的下半截（两个操作按钮）被 tabbar 盖住 —— 截图核验时
+   * 才看出来：按钮露出来一半，点不到。
+   */
+  bottom: 0;
+  background: rgba(36, 23, 47, 0.24);
+}
+
+.map-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* 同上：贴着 tabbar 顶边，不再另加安全区内边距（那部分由 tabbar 占着）。 */
+  bottom: 0;
+  padding: 16rpx 32rpx 28rpx;
+  border-radius: 32rpx 32rpx 0 0;
+  background: var(--paper-raised);
+  box-shadow: 0 -12rpx 40rpx rgba(36, 23, 47, 0.18);
+  /*
+   * 与 app.wxss 里的 --ease-sheet 一致（iOS 的卡片式缓动）。
+   * 只做位移，不做高度动画 —— 高度动画会每帧触发重排。
+   */
+  animation: sheet-rise var(--dur-enter) var(--ease-sheet) both;
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.map-sheet__grip {
+  width: 64rpx;
+  height: 8rpx;
+  margin: 0 auto 20rpx;
+  border-radius: 999rpx;
+  background: var(--line-strong);
+}
+
+.map-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+}
+
+.map-sheet__glyph {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 20rpx;
+  font-family: var(--font-display);
+  font-size: 30rpx;
+  font-weight: 600;
+}
+
+.map-sheet__glyph--lost {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-sheet__glyph--found {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.map-sheet__headline {
+  display: flex;
+  flex-direction: column;
+  gap: 2rpx;
+  min-width: 0;
+}
+
+.map-sheet__type {
+  font-size: 22rpx;
+  color: var(--ink-soft);
+}
+
+.map-sheet__title {
+  font-family: var(--font-display);
+  font-size: 34rpx;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-sheet__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+  margin-top: 20rpx;
+}
+
+.map-sheet__location {
+  font-size: 26rpx;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-sheet__meta {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  flex-wrap: wrap;
+}
+
+.map-sheet__source {
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+  font-size: 22rpx;
+}
+
+/*
+ * 两种来源给不同的视觉分量：用户选点是确定的，估算要点明「仅供参考」。
+ * 这样用户不会把估算点当成确切位置去找。
+ */
+.map-sheet__source--user {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-sheet__source--estimate {
+  background: var(--paper-deep);
+  color: var(--amber-deep);
+}
+
+.map-sheet__distance {
+  font-size: 22rpx;
+  color: var(--ink-soft);
+}
+
+.map-sheet__actions {
+  display: flex;
+  gap: 16rpx;
+  margin-top: 28rpx;
+}
+
+.map-sheet__actions .button {
+  flex: 1;
+}

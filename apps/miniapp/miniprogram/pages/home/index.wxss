@@ -608,6 +608,77 @@ button.landmark-chip.is-active {
   padding-bottom: 16rpx;
 }
 
+/* ---------------- 地图入口 ---------------- */
+
+/*
+ * 常驻的地图入口。
+ *
+ * 做成整条可点的卡片而不是一个文字链接：地图是这次的核心可视化，
+ * 入口要有分量。之前它藏在「附近」模式的展开按钮里，等于没有。
+ */
+.map-entry,
+button.map-entry {
+  display: flex;
+  width: 100%;
+  margin: 0 0 24rpx;
+  padding: 24rpx 28rpx;
+  align-items: center;
+  gap: 20rpx;
+  border-radius: 28rpx;
+  border: 2rpx solid var(--line);
+  background: var(--paper-raised);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out),
+    background var(--dur-state) var(--ease-out);
+}
+
+/* 按压缩放走统一的 --press-scale，与其它可点元素一致。 */
+.map-entry.is-pressed {
+  transform: scale(var(--press-scale));
+  background: var(--accent-soft);
+}
+
+.map-entry__pin {
+  flex-shrink: 0;
+  display: flex;
+  width: 56rpx;
+  height: 68rpx;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-entry__pin-img {
+  width: 43rpx;
+  height: 55rpx;
+}
+
+.map-entry__text {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6rpx;
+}
+
+.map-entry__title {
+  font-family: var(--font-display);
+  font-size: 30rpx;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-entry__sub {
+  font-size: 22rpx;
+  color: var(--ink-soft);
+}
+
+.map-entry__arrow {
+  flex-shrink: 0;
+  font-size: 40rpx;
+  line-height: 1;
+  color: var(--line-strong);
+}
+
 @keyframes turn {
   to {
     transform: rotate(360deg);

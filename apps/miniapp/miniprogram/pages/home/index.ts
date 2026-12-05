@@ -425,5 +425,11 @@ Page({
     wx.navigateTo({
       url: "/pages/publish/index"
     });
+  },
+
+  goMap() {
+    wx.navigateTo({
+      url: "/pages/map/index"
+    });
   }
 });

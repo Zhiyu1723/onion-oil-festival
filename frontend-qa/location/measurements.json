@@ -350,6 +350,74 @@
     {
       "selector": ".detail-map__hint",
       "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "found": 0
+    },
+    {
+      "selector": ".map-page__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".map-hud",
+      "found": 0
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__item",
+      "found": 0
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
     }
   ],
   "publish-map-pick": [
@@ -761,6 +829,74 @@
     {
       "selector": ".detail-map__hint",
       "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "found": 0
+    },
+    {
+      "selector": ".map-page__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".map-hud",
+      "found": 0
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__item",
+      "found": 0
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
     }
   ],
   "detail-map": [
@@ -907,6 +1043,1284 @@
       "width": 311,
       "height": 32,
       "text": "这个位置由地名推算得出，可能有百米左右的偏差，请以实际地点为准。"
+    },
+    {
+      "selector": ".map-page",
+      "found": 0
+    },
+    {
+      "selector": ".map-page__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".map-hud",
+      "found": 0
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__item",
+      "found": 0
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
+    }
+  ],
+  "map-page": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(238, 231, 246)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n        \n "
+    },
+    {
+      "selector": ".map-page__canvas",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）"
+    },
+    {
+      "selector": ".map-hud",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(255, 255, 255, 0.94)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 119.39,
+      "text": "校园地图\n        14 个位置\n      \n      \n      "
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 104.33,
+      "height": 30,
+      "text": "全部"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 0,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 85.61,
+      "height": 17.59,
+      "text": "发布者选点 · 4"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 1,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 74.61,
+      "height": 17.59,
+      "text": "地名估算 · 5"
+    },
+    {
+      "selector": ".map-note",
+      "index": 0,
+      "found": 1,
+      "fontSize": "11px",
+      "color": "rgb(255, 255, 255)",
+      "background": "rgba(36, 23, 47, 0.82)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 190.97,
+      "height": 29.59,
+      "text": "另有 3 条未标位置，不在这张图上"
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 46,
+      "text": "寻检索\n        图地图\n        发发布\n        记我的"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "寻检索"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "发发布"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "记我的"
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
+    }
+  ],
+  "map-page-sheet": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(238, 231, 246)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n        \n "
+    },
+    {
+      "selector": ".map-page__canvas",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）"
+    },
+    {
+      "selector": ".map-hud",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(255, 255, 255, 0.94)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 119.39,
+      "text": "校园地图\n        14 个位置\n      \n      \n      "
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 104.33,
+      "height": 30,
+      "text": "全部"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 0,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 85.61,
+      "height": 17.59,
+      "text": "发布者选点 · 4"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 1,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 74.61,
+      "height": 17.59,
+      "text": "地名估算 · 5"
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 190.17,
+      "text": "寻\n        \n          寻物\n          深蓝色保温杯"
+    },
+    {
+      "selector": ".map-sheet__title",
+      "index": 0,
+      "found": 1,
+      "fontSize": "17px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 221,
+      "height": 27.19,
+      "text": "深蓝色保温杯，贴有校徽贴纸"
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "index": 0,
+      "found": 1,
+      "fontSize": "11px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 69,
+      "height": 21.59,
+      "text": "发布者选点"
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 46,
+      "text": "寻检索\n        图地图\n        发发布\n        记我的"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "寻检索"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "发发布"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "记我的"
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
+    }
+  ],
+  "map-page-empty": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(238, 231, 246)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）\n    \n  \n      \n   "
+    },
+    {
+      "selector": ".map-page__canvas",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 375,
+      "height": 754,
+      "text": "（<map> 原生组件在浏览器里只能示意）"
+    },
+    {
+      "selector": ".map-hud",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(255, 255, 255, 0.94)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 119.39,
+      "text": "校园地图\n        14 个位置\n      \n      \n      "
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(72, 5, 84)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 104.33,
+      "height": 30,
+      "text": "全部"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 0,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 85.61,
+      "height": 17.59,
+      "text": "发布者选点 · 4"
+    },
+    {
+      "selector": ".map-legend__item",
+      "index": 1,
+      "found": 2,
+      "fontSize": "11px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 74.61,
+      "height": 17.59,
+      "text": "地名估算 · 5"
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "index": 0,
+      "found": 1,
+      "fontSize": "13px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 260,
+      "height": 119.19,
+      "text": "这张地图上还没有位置\n          3 条信息里没有一条标了位置（发布时可"
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 351,
+      "height": 46,
+      "text": "寻检索\n        图地图\n        发发布\n        记我的"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 0,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "寻检索"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 1,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 2,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "发发布"
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "index": 3,
+      "found": 4,
+      "fontSize": "10px",
+      "color": "rgb(95, 79, 112)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "记我的"
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "index": 0,
+      "found": 1,
+      "fontSize": "10px",
+      "color": "rgb(102, 8, 116)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "700",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 83.25,
+      "height": 46,
+      "text": "图地图"
+    },
+    {
+      "selector": ".map-entry",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry__title",
+      "found": 0
+    }
+  ],
+  "home-map-entry": [
+    {
+      "selector": ".near-toggle",
+      "found": 0
+    },
+    {
+      "selector": ".near-toggle__dot",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chip.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".landmark-chips--near .landmark-chip",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint",
+      "found": 0
+    },
+    {
+      "selector": ".near-hint__toggle",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__scope",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__count",
+      "found": 0
+    },
+    {
+      "selector": ".home-map",
+      "found": 0
+    },
+    {
+      "selector": ".map-panel__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick--on",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--ghost",
+      "found": 0
+    },
+    {
+      "selector": ".map-pick__btn--busy",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__place",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__pin",
+      "found": 0
+    },
+    {
+      "selector": ".item-card__distance",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".detail-map__hint",
+      "found": 0
+    },
+    {
+      "selector": ".map-page",
+      "found": 0
+    },
+    {
+      "selector": ".map-page__canvas",
+      "found": 0
+    },
+    {
+      "selector": ".map-hud",
+      "found": 0
+    },
+    {
+      "selector": ".map-tab.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-legend__item",
+      "found": 0
+    },
+    {
+      "selector": ".map-note",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__title",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--user",
+      "found": 0
+    },
+    {
+      "selector": ".map-sheet__source--estimate",
+      "found": 0
+    },
+    {
+      "selector": ".map-state__card",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__inner",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item",
+      "found": 0
+    },
+    {
+      "selector": ".app-tabbar__item.is-active",
+      "found": 0
+    },
+    {
+      "selector": ".map-entry",
+      "index": 0,
+      "found": 2,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(255, 255, 255)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 347,
+      "height": 70.59,
+      "text": "在校园地图上看\n          按位置看寻物与招领的分布\n        \n"
+    },
+    {
+      "selector": ".map-entry",
+      "index": 1,
+      "found": 2,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 336.59,
+      "height": 68.48,
+      "text": "按下时的样子\n          浅紫底 + 统一按压缩放\n        \n "
+    },
+    {
+      "selector": ".map-entry.is-pressed",
+      "index": 0,
+      "found": 1,
+      "fontSize": "14px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgb(242, 232, 247)",
+      "fontWeight": "400",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 336.59,
+      "height": 68.48,
+      "text": "按下时的样子\n          浅紫底 + 统一按压缩放\n        \n "
+    },
+    {
+      "selector": ".map-entry__title",
+      "index": 0,
+      "found": 2,
+      "fontSize": "15px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 262.09,
+      "height": 24,
+      "text": "在校园地图上看"
+    },
+    {
+      "selector": ".map-entry__title",
+      "index": 1,
+      "found": 2,
+      "fontSize": "15px",
+      "color": "rgb(36, 23, 47)",
+      "background": "rgba(0, 0, 0, 0)",
+      "fontWeight": "600",
+      "clamped": false,
+      "overflowX": 0,
+      "overflowY": 0,
+      "width": 254.23,
+      "height": 23.28,
+      "text": "按下时的样子"
     }
   ]
 }

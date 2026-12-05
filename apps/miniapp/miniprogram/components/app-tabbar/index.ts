@@ -20,6 +20,7 @@ Component({
 
       const routes: Record<string, string> = {
         home: "/pages/home/index",
+        map: "/pages/map/index",
         publish: "/pages/publish/index",
         me: "/pages/me/index"
       };

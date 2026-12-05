@@ -1,6 +1,7 @@
 {
   "pages": [
     "pages/home/index",
+    "pages/map/index",
     "pages/publish/index",
     "pages/detail/index",
     "pages/me/index",

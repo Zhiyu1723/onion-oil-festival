@@ -7,21 +7,30 @@
 - `home-nearby.png` —— 首页：附近开关、地名 chips、可折叠地图、带距离的卡片
 - `publish-map-pick.png` —— 发布页：地图选点卡片的三种状态（未选 / 已选 / 定位中）+ 超长地址截断
 - `detail-map.png` —— 详情页：位置地图
+- `map-page.png` —— 校园地图页：全屏地图、顶部筛选与图例、「另有 N 条未标位置」提示
+- `map-page-sheet.png` —— 地图页：点选标记后弹出的条目卡片
+- `map-page-empty.png` —— 地图页：一条位置都没有时的空状态
+- `home-map-entry.png` —— 首页新增的地图入口（默认态 + 按下态）
+- `pins-preview.png` —— 四个图钉资源本身（放大 + 1:1 实际像素两行）
 - `measurements.json` —— 每个关键元素的实际计算样式（字号、尺寸、是否溢出）
 - `*.html` —— 生成这些图的中间产物
 
 ## 怎么重新生成
 
 ```bash
-node scripts/ui-location.mjs      # 从真实 WXSS 生成 HTML
+node scripts/ui-location.mjs      # 首页 / 发布页 / 详情页 的 HTML
+node scripts/ui-map.mjs           # 地图页与首页入口的 HTML
 python scripts/location-shot.py   # 渲染成 PNG + 输出测量
 node scripts/check-location-contrast.mjs   # 对比度核验
+python scripts/gen-map-pins.py    # 重新生成地图图钉资源
 ```
 
 ## 一个刻意的做法：直接读真实 WXSS
 
-`ui-location.mjs` 不另写一份 CSS，而是把 `app.wxss` 与各页面的 `index.wxss`
-**原样读进来**，只做 `rpx → px` 的换算（375px 视口下 1rpx = 0.5px）。
+`ui-location.mjs` 与 `ui-map.mjs` 不另写一份 CSS，而是把 `app.wxss` 与各页面的
+`index.wxss` **原样读进来**，只做 `rpx → px` 的换算（375px 视口下 1rpx = 0.5px）。
+公共部分（读文件、单位换算、`page {}` → `:root`、组装页面）在
+`scripts/wxss-preview.mjs` 里，两个 mockup 脚本共用。
 
 理由：手抄一份 CSS 去画图，验的只是「我以为写成了什么样」。抄的时候会下意识
 把不合理的部分「抄对」，而真实文件里的问题（写错的属性、被覆盖的规则、
@@ -39,17 +48,41 @@ node scripts/check-location-contrast.mjs   # 对比度核验
 截图能看出「不好看」，看不出「为什么」。所以 `location-shot.py` 会把关键元素的
 实际计算样式打出来（字号、尺寸、是否溢出），把主观印象落到可核对的数字上。
 
-两个判据值得说明：
+三个判据值得说明：
 
 - **`<map>` 高度为 0** 是最典型的失败（原生组件不吃 `auto`）。
   首页地图实测 291×280、详情页 311×240，都是显式高度生效了。
 - **多行截断元素的「纵向溢出」不算问题**。`-webkit-line-clamp` 的元素
   内容本来就比盒子长。脚本会识别 `webkitLineClamp` 并跳过这类，
   避免有意截断被误报成布局缺陷 —— 否则真正的溢出会淹没在噪声里。
+- **视口高度必须与页面里的 `100vh` 口径一致**。地图页高度写的是
+  `calc(100vh - 116rpx)`，`position: fixed` 的 tabbar 也按视口算。
+  曾经视口给 900、裁剪给 812，fixed 的 tabbar 落在 841~900（页面之外），
+  截图里**整条都不见了** —— 于是「卡片有没有被 tabbar 盖住」这个问题
+  被截图掩盖掉了，看起来完全正常。改成 812 之后 tabbar 落在 753~812，
+  才看见卡片下半截被压住。**截图工具的参数错了，比没有截图更危险。**
+
+## 地图图钉：为什么自带图片、为什么用形状区分
+
+`<map>` 不给 `iconPath` 会退回微信默认的红色水滴，既跟主色冲突，
+也无法区分坐标来源。所以自带四个图钉（`pin-user` / `pin-estimate` 及各自的选中态）。
+
+区分方式是**实心 vs 带内芯**，不是只靠颜色：
+
+- 实心 = `coordinateSource = "user"`，发布者在图上亲手选的点，准；
+- 带芯 = `"dictionary"` / `"unknown"` / `"none"`，由地名推算，误差可达百米。
+
+只用颜色不行 —— 浅紫与深紫在小图钉上区分度很低，色觉障碍用户也分不出来。
+
+`gen-map-pins.py` 里记了三次画错的经过，结论是：**水滴形不要手写一条可能自交的
+路径给 PIL 填**（切线版受几何限制必然画反，贝塞尔版自交填出个「A」字形）。
+最后用「圆 + 三角」两个不可能自交的基本图形拼出实心水滴，描边版改成
+「实心 + 内芯圆」—— 因为外轮廓的两端（圆头正上方、尖端）本来就极窄，
+任何等宽描边到那里都会细到看不见。
 
 ## 对比度
 
-`check-location-contrast.mjs` 核验本次新增的 28 组配色，全部达标。
+`check-location-contrast.mjs` 核验本次新增的 **54 组**配色，全部达标。
 
 其中一条值得记住的结论：**白字压浅紫一律不达标**。
 实测从 `#f3e8f8`（1.19:1）到 `#b57ecb`（3.08:1）都低于 4.5:1，
@@ -61,3 +94,9 @@ node scripts/check-location-contrast.mjs   # 对比度核验
 
 换句话说：浅紫不是把强调色调淡，而是把强调色**拆成
 surface / text / solid 三个角色**，各用各的。
+
+地图页新增配色里也抓到一条：`--amber`（`#b06f1d`）压在 `--paper-deep` 上
+只有 **3.39:1**，不达标。「地名估算」这个标注需要暖色来表达
+「仅供参考」，所以新增了 `--amber-deep`（`#96591a`，4.65:1）专门用于浅底上的
+琥珀文字 —— 不直接用 `--amber-ink`（`#5a340b`，9.01:1），
+那会让这个次要标注比主色还重、抢视线。

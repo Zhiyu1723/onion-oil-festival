@@ -1,4 +1,4 @@
-﻿<view class="app-tabbar">
+<view class="app-tabbar">
   <view class="app-tabbar__inner">
     <button
       class="app-tabbar__item {{active === 'home' ? 'is-active' : ''}}"
@@ -8,6 +8,15 @@
       hover-class="is-pressed">
       <text class="app-tabbar__glyph">寻</text>
       <text>检索</text>
+    </button>
+    <button
+      class="app-tabbar__item {{active === 'map' ? 'is-active' : ''}}"
+      data-page="map"
+      bindtap="switchPage"
+      aria-label="校园地图"
+      hover-class="is-pressed">
+      <text class="app-tabbar__glyph">图</text>
+      <text>地图</text>
     </button>
     <button
       class="app-tabbar__item app-tabbar__item--primary {{active === 'publish' ? 'is-active' : ''}}"

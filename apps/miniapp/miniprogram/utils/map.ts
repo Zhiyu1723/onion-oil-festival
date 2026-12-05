@@ -25,6 +25,11 @@ export interface MapMarker {
   longitude: number;
   width: number;
   height: number;
+  /**
+   * 图钉图片。不传时 `<map>` 用微信默认的红色水滴 ——
+   * 那既跟本项目的主色冲突，也无法区分坐标来源，所以总是显式给一个。
+   */
+  iconPath: string;
   /** 气泡，点标记时显示。 */
   callout: {
     content: string;
@@ -56,6 +61,29 @@ export const CAMPUS_CENTER = {
 export const DEFAULT_MAP_SCALE = 17;
 
 /**
+ * 坐标来源对应的图钉。
+ *
+ * `user` 是实心（发布者亲手选的，准）；`dictionary` 带内芯
+ * （从地名推算的估算值，误差可达百米）。
+ *
+ * 用**形状**区分而不是只用颜色：浅紫与深紫在小图钉上区分度很低，
+ * 色觉障碍用户也分不出来。
+ *
+ * `active` 是选中态，用更深的紫。
+ */
+function pinFor(source: CoordinateSource, active: boolean): string {
+  const known = source === "user";
+  if (known) {
+    return active
+      ? "/assets/pin-user-active.png"
+      : "/assets/pin-user.png";
+  }
+  return active
+    ? "/assets/pin-estimate-active.png"
+    : "/assets/pin-estimate.png";
+}
+
+/**
  * 把列表转成地图标记。
  *
  * 没有坐标的条目会被跳过 —— 这是**正常情况**（迁移前发布的老数据都没有
@@ -66,7 +94,7 @@ export const DEFAULT_MAP_SCALE = 17;
  */
 export function buildMarkers(
   items: ItemSummary[],
-  options: { dark?: boolean } = {}
+  options: { dark?: boolean; activeIndex?: number } = {}
 ): { markers: MapMarker[]; mappedItems: ItemSummary[] } {
   const markers: MapMarker[] = [];
   const mappedItems: ItemSummary[] = [];
@@ -79,12 +107,21 @@ export function buildMarkers(
     const index = markers.length;
     mappedItems.push(item);
 
+    const active = options.activeIndex === index;
+
     markers.push({
       id: index,
       latitude: item.latitude as number,
       longitude: item.longitude as number,
-      width: 26,
-      height: 26,
+      /*
+       * 图钉给得比默认大一点：默认 24 太小，估算/实心的形状差异
+       * 在那个尺寸下看不出来，等于白做区分。
+       *
+       * 注意这是 CSS 像素，不是 rpx —— `<map>` 的 marker 尺寸用的是 px。
+       */
+      width: active ? 34 : 28,
+      height: active ? 42 : 35,
+      iconPath: pinFor(item.coordinateSource, active),
       callout: {
         // 标题可能很长，这里直接截断；气泡本身不支持多行省略。
         content: item.title.length > 12

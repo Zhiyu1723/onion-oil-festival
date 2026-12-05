@@ -63,6 +63,9 @@ const TOKENS = {
   accentSoft: "#f2e8f7",
   accentFaint: "#cca8e3",
   amber: "#b06f1d",
+  amberSoft: "#f7e6c9",
+  amberInk: "#5a340b",
+  amberDeep: "#96591a",
   success: "#245c44",
   placeholder: "#746b7f"
 };
@@ -117,7 +120,46 @@ const PAIRS = [
   // 详情页地图
   ["detail-map__title", TOKENS.ink, TOKENS.paperRaised, 4.5],
   ["detail-map__note", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
-  ["detail-map__hint", TOKENS.inkSoft, TOKENS.paperRaised, 4.5]
+  ["detail-map__hint", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+
+  // 地图页顶部浮层
+  ["map-hud 标题", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-hud 计数", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-tab 选中态文字", TOKENS.accentDeep, TOKENS.accentSoft, 4.5],
+  ["map-tab 未选中文字", TOKENS.inkSoft, TOKENS.paperDeep, 4.5],
+  ["map-legend 文字", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-hud 边框", TOKENS.line, TOKENS.paperRaised, 1.3],
+  ["map-legend 分隔线", TOKENS.line, TOKENS.paperRaised, 1.3],
+
+  // 地图页常驻提示（深底白字，悬浮在地图上）
+  ["map-note 文字", "#ffffff", "#382b47", 4.5],
+
+  // 地图页空状态
+  ["map-state 标题", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-state 正文", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+
+  // 点选标记后的卡片
+  ["map-sheet 类型", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-sheet 标题", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-sheet 地点", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-sheet 距离", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-sheet__glyph 寻物", TOKENS.accentDeep, TOKENS.accentSoft, 4.5],
+  ["map-sheet__glyph 招领", TOKENS.ink, TOKENS.paperDeep, 4.5],
+  // 来源标签：选点是确定的（深紫），估算是「仅供参考」（琥珀色）
+  ["map-sheet__source 选点", TOKENS.accentDeep, TOKENS.accentSoft, 4.5],
+  ["map-sheet__source 估算", TOKENS.amberDeep, TOKENS.paperDeep, 4.5],
+
+  // 首页的地图入口
+  ["map-entry 标题", TOKENS.ink, TOKENS.paperRaised, 4.5],
+  ["map-entry 副标题", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["map-entry 按下态标题", TOKENS.ink, TOKENS.accentSoft, 4.5],
+  ["map-entry 按下态副标题", TOKENS.inkSoft, TOKENS.accentSoft, 4.5],
+  ["map-entry 边框", TOKENS.line, TOKENS.paperRaised, 1.3],
+  ["map-entry 箭头", TOKENS.lineStrong, TOKENS.paperRaised, 3.0],
+
+  // 四格 tabbar（新增「地图」一栏）
+  ["tabbar 未选中文字", TOKENS.inkSoft, TOKENS.paperRaised, 4.5],
+  ["tabbar 选中文字", TOKENS.accent, TOKENS.accentSoft, 4.5]
 ];
 
 let failures = 0;

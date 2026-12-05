@@ -1,0 +1,960 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=375,initial-scale=1">
+<title>地图页 · 默认（全部）</title>
+<style>
+
+  html, body { width: 375px; margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+
+
+    :root { 
+  --paper: #f7f4fb;
+  --paper-raised: #ffffff;
+  --paper-deep: #eee7f6;
+  --ink: #24172f;
+  --ink-soft: #5f4f70;
+  --line: #ddd0ea;
+  --line-strong: #9f87b4;
+  --accent: #660874;
+  --accent-deep: #480554;
+  --accent-mid: #7f2592;
+  --accent-soft: #f2e8f7;
+  --accent-faint: #cca8e3;
+  --academy-gold: #a97c3e;
+  --academy-gold-soft: #f7ebd7;
+  --amber: #b06f1d;
+  --amber-soft: #f7e6c9;
+  --amber-ink: #5a340b;
+  --success: #245c44;
+  --success-soft: #e9f3ec;
+  --danger: #953b34;
+  --danger-soft: #f5dfdc;
+  /* 标题/字形图标/数字用的衬线族。
+     注意平台差异：iOS 上有 "Songti SC"（宋体）能出衬线效果；安卓上
+     Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
+     收拢成一个变量，是为了需要按平台调整时只改这一处，而不是散落 21 处。 */
+  --font-display: "Songti SC", STSong, SimSun, serif;
+  /* 正文无衬线族。显式写成变量，是为了让需要「与正文一致」的元素
+     （如底部导航的图标）能明确引用，而不是依赖继承——自定义组件里的
+     继承结果不方便验证，而这里必须确定。 */
+  --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* ---------- 动效 token ----------
+     这里刻意只有两组曲线、三档时长。动效最容易失控的地方就是每个组件各自
+     发明一个 cubic-bezier，最后整体节奏散掉；把可选项收窄，一致性就是结构
+     保证而不是纪律要求。 */
+
+  /* 曲线。不用 CSS 内置的 ease-out / ease-in-out —— 它们太弱，位移量一大
+     就「软」，看起来像掉帧而不是缓动。数值来自 WWDC「Designing Fluid
+     Interfaces」那套曲线的 web 对应值。 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* iOS 抽屉/面板曲线（Ionic 整理）。主导「面板从某处进来」这一族，
+     不能与 --ease-out 混用在同一元素上，否则进出不对称。 */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 时长。三档都对应「用户能感知到的不同场景」，不是随手取的数：
+     - press  按压反馈。必须 <200ms，否则手指已经抬起了还在缩。
+     - state  状态切换（选中/未选、显隐）。上千次/天的操作只能做到刚好可感知。
+     - enter  面板入场。唯一允许超过 300ms 的一档，因为它是「一次性的、
+               用户正在注视的」动作。 */
+  --dur-press: 110ms;
+  --dur-state: 200ms;
+  --dur-enter: 320ms;
+
+  /* 按压缩放。0.97 而不是更小：再小就像按钮「陷下去」，而不是「被碰到」。 */
+  --press-scale: 0.97;
+
+  min-height: 100%;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+ }
+    
+
+view,
+text,
+input,
+textarea,
+button,
+image,
+picker,
+swiper,
+swiper-item {
+  box-sizing: border-box;
+}
+
+/* 覆盖微信 style: "v2" (WeUI) 对 button:not([size='mini']) 注入的默认 184px 宽度与 8px 24px 内边距，
+   避免窄按钮（搜索、分段标签、底部导航）被挤压或横向溢出。 */
+button,
+button:not([size="mini"]) {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+button::after {
+  border: 0;
+}
+
+/* ---------- 按压反馈 ----------
+   整个界面几乎全是 button 组成的，所以这一条对「跟不跟手」的影响最大。
+
+   关键在时机：反馈必须发生在**按下**的瞬间，而不是等 tap 完成。原来的实现
+   没有任何按压态，手指按下去界面纹丝不动，直到松手才跳转 —— 这段空白正是
+   WWDC 说的「延迟感一旦出现，直接感就断崖式下跌」。
+
+   为什么不用 CSS `:active`：WXSS 对它的支持没有文档保证，而这是整个反馈
+   层的地基 —— 万一不生效，表现是「什么都没有」，不会报错，只会悄悄变差。
+   官方给小程序的原生机制是 `hover-class` 属性（button 默认 `button-hover`，
+   view 默认 `none`），有明确文档，所以统一走它：元素上写
+   `hover-class="is-pressed"`，样式集中在下面这一处。
+
+   只动 transform / opacity：两者不触发重排与重绘，直接走合成层。若去动
+   width / margin / top 之类，按压会变成整个列表的重排。
+
+   0.97 而不是 0.9：后者看起来像按钮「陷进去」，而不是「被指头碰到」。 */
+.is-pressed {
+  transform: scale(var(--press-scale));
+  opacity: 0.86;
+}
+
+/* 需要做状态过渡的元素。只列真正会变的属性，不用 `transition: all` ——
+   all 会把 border-radius、box-shadow 甚至字体一起卷进过渡，既慢又在
+   意料之外的地方产生动画。 */
+.button,
+button.button,
+.touch-link,
+.item-card,
+.landmark-chip,
+.app-tabbar__item,
+.privacy-gate__panel,
+.notice,
+.empty-state,
+.loading-state {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
+}
+
+input,
+textarea {
+  color: var(--ink);
+  font: inherit;
+}
+
+.page-wrap {
+  min-height: 100vh;
+  /* 老版本 Android WebView 不支持 env()，会导致整条声明被丢弃。
+     先写一条普通值兜底，再用 calc() 覆盖。 */
+  padding-bottom: 78px;
+  padding-bottom: calc(78px + env(safe-area-inset-bottom));
+}
+
+.page-wrap--plain {
+  padding-bottom: 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+.shell {
+  padding-inline: 14px;
+}
+
+.eyebrow {
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.button,
+button.button {
+  display: flex;
+  width: 100%;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border: 0.75px solid rgba(36, 23, 47, 0.22);
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.button--primary,
+button.button--primary {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--accent-mid), var(--accent) 60%, var(--accent-deep));
+  box-shadow: 0 4px 10px rgba(102, 8, 116, 0.24);
+}
+
+.button--primary[disabled],
+button.button--primary[disabled] {
+  border-color: var(--line-strong);
+  background: var(--line-strong);
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.button--secondary,
+button.button--secondary {
+  border-color: rgba(102, 8, 116, 0.22);
+  color: var(--accent-deep);
+  background: var(--paper-raised);
+}
+
+.button--compact,
+button.button--compact {
+  min-height: 37px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.button--danger,
+button.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--paper-raised);
+}
+
+.card {
+  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 4px 13px rgba(72, 5, 84, 0.08);
+}
+
+.field {
+  margin-bottom: 13px;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.field__hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.control {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fcfaff;
+  font-size: 14px;
+}
+
+.control--textarea {
+  min-height: 110px;
+  line-height: 1.75;
+}
+
+.placeholder {
+  color: #746b7f;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图选点卡片（发布页与编辑页共用）                                  */
+/*                                                                     */
+/* 放在 app.wxss 而不是某个页面里：编辑页通过全局的 .field/.control     */
+/* 复用发布页表单样式，选点卡片属于同一层。若只写在 publish/index.wxss， */
+/* 编辑页会没有任何样式 —— 而且不会报错，只是看起来是裸的。            */
+/*                                                                     */
+/* 视觉上比输入框「重」一点点：它是这组字段里唯一的可选动作，           */
+/* 需要能被看见，但不能抢必填项的注意力。用浅紫底 + 深紫字而不是        */
+/* 实心强调色 —— 实心色会被误读成「必须点」。                          */
+/* ------------------------------------------------------------------ */
+
+.map-pick {
+  display: flex;
+  margin-top: 8px;
+  padding: 11px 12px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0.75px solid var(--line);
+  border-radius: 7px;
+  background: #ffffff;
+  gap: 9px;
+  /* 只过渡会被改的属性。transition: all 会在每次状态变化时重算全部样式。 */
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out);
+}
+
+/*
+  已选点状态。
+  浅紫底配深紫字，而不是白字压浅紫 —— 白字在浅紫上最低只有 3.08:1，
+  达不到 4.5:1；这个组合是 8.49:1。这也是「浅紫」得以成立的方式：
+  把强调色拆成 surface / text / solid 三个角色，各用各的。
+*/
+.map-pick--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.map-pick__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4.5px;
+}
+
+.map-pick__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.map-pick__hint {
+  /* 两行截断：地址可能很长（「北京市海淀区清华园街道…」），
+     不能让它把卡片撑高。 */
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-pick__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-pick__btn {
+  display: flex;
+  min-width: 54px;
+  min-height: 30px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  border: 0.75px solid var(--accent);
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
+}
+
+/*
+  按压反馈。
+  小程序没有可靠的 :active 支持（WXSS 不保证该伪类），所以走 hover-class ——
+  这是官方提供的按压机制。配合 hover-start-time="0" 让反馈没有延迟：
+  默认 50ms 延迟在快点时根本看不到反馈。
+*/
+.map-pick__btn--press {
+  opacity: 0.72;
+  transform: scale(var(--press-scale));
+}
+
+/* 定位中：降低存在感并挡住重复点击（逻辑里另有 locating 守卫）。 */
+.map-pick__btn--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/* 次要动作（清除）用幽灵按钮，避免与主操作争夺注意力。 */
+.map-pick__btn--ghost {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.empty-state {
+  padding: 35px 17px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 11px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.78);
+  text-align: center;
+}
+
+.notice {
+  padding: 10px 11px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 7px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.notice--error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.touch-link,
+button.touch-link {
+  min-height: 36px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+  
+/*
+ * 地图页样式。
+ *
+ * 布局思路：地图铺满内容区，控件浮在上面。
+ * 这样地图有「一整张图」的分量，而不是列表里的一张插图 ——
+ * 这一页存在的意义就是看位置分布，不该被内容挤掉高度。
+ *
+ * 颜色与圆角一律走 app.wxss 里的 token，不写死色值。
+ */
+
+.map-page {
+  position: relative;
+  width: 100%;
+  /*
+   * 减掉自定义 tabbar 的高度（6px 上内边距 + 46px 按钮 + 6px 下内边距
+   * = 58px），地图不会压到导航栏底下。
+   *
+   * 用 100vh 而不是固定像素：`100vh` 是小程序里内容区的高度（不含系统导航栏），
+   * 与 app.wxss 里 `min-height: 100vh` 的口径一致。
+   */
+  height: calc(100vh - 58px);
+  overflow: hidden;
+  background: var(--paper-deep);
+}
+
+.map-page__canvas {
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------------- 顶部浮层 ---------------- */
+
+.map-hud {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: 12px;
+  padding: 10px 12px 8px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 16px rgba(36, 23, 47, 0.12);
+}
+
+.map-hud__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.map-hud__title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-hud__count {
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+/* 类型筛选 */
+
+.map-tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.map-tab {
+  flex: 1;
+  height: 30px;
+  line-height: 30px;
+  padding: 0;
+  margin: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-soft);
+  background: var(--paper-deep);
+  border: none;
+  transition: background var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out);
+}
+
+/*
+ * 选中态用浅紫底 + 深紫字。
+ * 不用深紫实底 + 白字：同一屏里已经有深紫图钉了，再弄一块深紫会把
+ * 视线从地图上抢走。浅紫足够表达「选中」。
+ */
+.map-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-weight: 600;
+}
+
+/* 图例 */
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1px solid var(--line);
+}
+
+.map-legend__item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+/* 图例里的图钉按比例缩小，保持与地图上一致的形状对比。 */
+.map-legend__pin {
+  width: 11px;
+  height: 14px;
+}
+
+/* ---------------- 状态与提示 ---------------- */
+
+.map-state {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  /* 覆盖层不要挡住地图手势以外的东西，所以只盖住可视区。 */
+  background: rgba(247, 244, 251, 0.86);
+}
+
+.map-state__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  max-width: 260px;
+  padding: 20px 18px;
+  border-radius: 14px;
+  background: var(--paper-raised);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+.map-state__card--error {
+  border-color: var(--danger);
+}
+
+.map-state__title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+/* 「另有 N 条未标位置」常驻提示，压在 tabbar 上方 */
+.map-note {
+  position: absolute;
+  left: 50%;
+  /* 抬到 tabbar（58px）之上，否则会被它盖住。 */
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: 320px;
+  padding: 6px 12px;
+  border-radius: 499.5px;
+  background: rgba(36, 23, 47, 0.82);
+  font-size: 11px;
+  color: #ffffff;
+  text-align: center;
+  /*
+   * 不许换行。
+   * 这是悬浮在地图上的 Pill 形提示，换行会把圆角撑成一个奇怪的胶囊，
+   * 也会多盖住一块地图。文案很短，一屏宽度足够放下；
+   * 万一以后文案变长，宁可截断也不要换行 —— 位置信息不该被遮。
+   */
+  white-space: nowrap;
+}
+
+/* ---------------- 点标记后的卡片 ---------------- */
+
+.sheet-mask {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  /*
+   * 遮罩和卡片都要停在 tabbar 上方。
+   *
+   * 页面高度已经减掉了 tabbar（58px），所以这里的 `bottom: 0` 指的是
+   * 「tabbar 顶边」。第一版给卡片写的是 `bottom: 0` 加安全区内边距，
+   * 结果卡片的下半截（两个操作按钮）被 tabbar 盖住 —— 截图核验时
+   * 才看出来：按钮露出来一半，点不到。
+   */
+  bottom: 0;
+  background: rgba(36, 23, 47, 0.24);
+}
+
+.map-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* 同上：贴着 tabbar 顶边，不再另加安全区内边距（那部分由 tabbar 占着）。 */
+  bottom: 0;
+  padding: 8px 16px 14px;
+  border-radius: 16px 16px 0 0;
+  background: var(--paper-raised);
+  box-shadow: 0 -6px 20px rgba(36, 23, 47, 0.18);
+  /*
+   * 与 app.wxss 里的 --ease-sheet 一致（iOS 的卡片式缓动）。
+   * 只做位移，不做高度动画 —— 高度动画会每帧触发重排。
+   */
+  animation: sheet-rise var(--dur-enter) var(--ease-sheet) both;
+}
+
+@keyframes sheet-rise {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+.map-sheet__grip {
+  width: 32px;
+  height: 4px;
+  margin: 0 auto 10px;
+  border-radius: 499.5px;
+  background: var(--line-strong);
+}
+
+.map-sheet__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-sheet__glyph {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.map-sheet__glyph--lost {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-sheet__glyph--found {
+  background: var(--paper-deep);
+  color: var(--ink);
+}
+
+.map-sheet__headline {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.map-sheet__type {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.map-sheet__title {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-sheet__facts {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.map-sheet__location {
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-sheet__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.map-sheet__source {
+  padding: 2px 7px;
+  border-radius: 499.5px;
+  font-size: 11px;
+}
+
+/*
+ * 两种来源给不同的视觉分量：用户选点是确定的，估算要点明「仅供参考」。
+ * 这样用户不会把估算点当成确切位置去找。
+ */
+.map-sheet__source--user {
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+}
+
+.map-sheet__source--estimate {
+  background: var(--paper-deep);
+  color: var(--amber);
+}
+
+.map-sheet__distance {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.map-sheet__actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.map-sheet__actions .button {
+  flex: 1;
+}
+
+.app-tabbar {
+  position: fixed;
+  z-index: 90;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  /* 不支持 env() 的旧 WebView 会丢弃整条简写声明，导致底部安全区留白消失。 */
+  padding: 6px 12px 6px;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  border-top: 0.5px solid rgba(102, 8, 116, 0.14);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -3px 12px rgba(72, 5, 84, 0.06);
+}
+
+.app-tabbar__inner {
+  display: grid;
+  max-width: 380px;
+  margin: 0 auto;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.app-tabbar__item,
+button.app-tabbar__item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* 图标与标签的间距用 margin 而不是 flex 的 `gap`：
+   旧版 Android WebView（Chrome < 84）会忽略 `gap`，这里会变成零间距，
+   正好表现为「图标和文字挤在一起、看着没对齐」。margin 到处都支持。 */
+.app-tabbar__item .app-tabbar__glyph {
+  margin-bottom: 2px;
+}
+
+/* 图标（寻/发/记）与标签：字体、字号、行高、对齐全部显式写死。 */
+.app-tabbar__glyph {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1;
+  text-align: center;
+}
+
+.app-tabbar__item > text:last-child {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+}
+
+.app-tabbar__item.is-active,
+button.app-tabbar__item.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.app-tabbar__item--primary,
+button.app-tabbar__item--primary {
+  color: var(--accent);
+}
+
+
+  .map-stub {
+    position: relative; width: 100%; height: 100%;
+    background: linear-gradient(160deg, #eef1e8 0%, #e6ebdf 60%, #dfe6d6 100%);
+    overflow: hidden;
+  }
+  /* 用细网格示意地图瓦片，纯装饰 */
+  .map-stub::before {
+    content: ""; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(120,140,110,0.14) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(120,140,110,0.14) 1px, transparent 1px);
+    background-size: 48px 48px;
+  }
+  .map-stub__roads { position: absolute; background: rgba(255,255,255,0.55); }
+  .map-stub__label {
+    position: absolute; bottom: 8px; left: 0; right: 0; text-align: center;
+    font-size: 10px; color: #6b7a6b;
+  }
+  .stub-pin { position: absolute; }
+  .stub-pin img { display: block; width: 100%; height: 100%; }
+
+
+  html, body { height: 812px; }
+
+
+
+  view { display: block; }
+  text { display: inline; }
+  button { font-family: inherit; border: none; background: none; padding: 0;
+           margin: 0; line-height: normal; }
+  button::after { border: none; }
+
+</style>
+</head>
+<body>
+
+      <div class="map-page">
+        <div class="map-page__canvas">
+    <div class="map-stub">
+      <div class="map-stub__roads" style="left:0;top:150px;right:0;height:10px"></div>
+      <div class="map-stub__roads" style="left:150px;top:0;bottom:0;width:10px"></div>
+      <div class="map-stub__roads" style="left:0;top:330px;right:0;height:6px"></div>
+      <div class="stub-pin" style="left:24px;top:210px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
+<div class="stub-pin" style="left:120px;top:176px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt=""></div>
+<div class="stub-pin" style="left:214px;top:238px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
+<div class="stub-pin" style="left:300px;top:196px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt=""></div>
+<div class="stub-pin" style="left:168px;top:300px;width:28px;height:35px"><img src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt=""></div>
+<div class="stub-pin" style="left:82px;top:330px;width:34px;height:42px"><img src="../../apps/miniapp/miniprogram/assets/pin-user-active.png" alt=""></div>
+      <div class="map-stub__label">（&lt;map&gt; 原生组件在浏览器里只能示意）</div>
+    </div>
+  </div>
+        
+    <div class="map-hud">
+      <div class="map-hud__head">
+        <text class="map-hud__title">校园地图</text>
+        <text class="map-hud__count">14 个位置</text>
+      </div>
+      <div class="map-tabs" role="tablist">
+        <button class="map-tab is-active">全部</button>
+        <button class="map-tab">寻物</button>
+        <button class="map-tab">招领</button>
+      </div>
+      <div class="map-legend">
+        <div class="map-legend__item">
+          <img class="map-legend__pin" src="../../apps/miniapp/miniprogram/assets/pin-user.png" alt="">
+          <text>发布者选点 · 4</text>
+        </div>
+        <div class="map-legend__item">
+          <img class="map-legend__pin" src="../../apps/miniapp/miniprogram/assets/pin-estimate.png" alt="">
+          <text>地名估算 · 5</text>
+        </div>
+      </div>
+    </div>
+  
+        <div class="map-note">另有 3 条未标位置，不在这张图上</div>
+        
+    <div class="app-tabbar">
+      <div class="app-tabbar__inner">
+        <button class="app-tabbar__item"><text class="app-tabbar__glyph">寻</text><text>检索</text></button>
+        <button class="app-tabbar__item is-active"><text class="app-tabbar__glyph">图</text><text>地图</text></button>
+        <button class="app-tabbar__item app-tabbar__item--primary"><text class="app-tabbar__glyph">发</text><text>发布</text></button>
+        <button class="app-tabbar__item"><text class="app-tabbar__glyph">记</text><text>我的</text></button>
+      </div>
+    </div>
+  
+      </div>
+    
+</body>
+</html>

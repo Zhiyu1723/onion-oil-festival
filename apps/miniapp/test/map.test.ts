@@ -46,6 +46,7 @@ function item(overrides: Partial<ItemSummary> = {}): ItemSummary {
     isOwner: false,
     latitude: 40.0034,
     longitude: 116.3288,
+    coordinateSource: "user",
     ...overrides
   };
 }
@@ -114,6 +115,66 @@ test("mappedItems 与 markers 一一对应（点击回查的前提）", () => {
   assert.equal(mappedItems[1].id, "c");
   assert.equal(markers[0].id, 0);
   assert.equal(markers[1].id, 1);
+});
+
+test("图钉按坐标来源分档：只有 user 用实心图钉", () => {
+  // 这是这次地图功能的核心表达：实心 = 发布者亲手选的点（准），
+  // 带内芯 = 从地名推算的估算值（误差可达百米）。
+  // 两者画成一样，用户就会照着估算点去找东西。
+  const { markers } = buildMarkers([
+    item({ id: "user-pin", coordinateSource: "user" }),
+    item({ id: "dict-pin", coordinateSource: "dictionary" }),
+    item({ id: "unknown-pin", coordinateSource: "unknown" }),
+    item({ id: "none-pin", coordinateSource: "none" })
+  ]);
+
+  assert.equal(markers[0].iconPath, "/assets/pin-user.png");
+  for (const index of [1, 2, 3]) {
+    assert.equal(
+      markers[index].iconPath,
+      "/assets/pin-estimate.png",
+      `来源 ${markers[index].iconPath} 应当归到估算图钉（宁可保守）`
+    );
+  }
+});
+
+test("每个标记都有 iconPath（不给的话会退回微信默认的红色水滴）", () => {
+  const { markers } = buildMarkers([item(), item({ id: "b" })]);
+  for (const marker of markers) {
+    assert.ok(
+      marker.iconPath && marker.iconPath.length > 0,
+      "iconPath 不能为空"
+    );
+  }
+});
+
+test("选中态换成更大的深色图钉，且不影响其它标记", () => {
+  const items = [item({ id: "a" }), item({ id: "b" }), item({ id: "c" })];
+  const { markers } = buildMarkers(items, { activeIndex: 1 });
+
+  // 选中的那个变大、换 active 图钉
+  assert.equal(markers[1].iconPath, "/assets/pin-user-active.png");
+  assert.ok(
+    markers[1].width > markers[0].width &&
+      markers[1].height > markers[0].height,
+    "选中态应当更大，否则看不出点的是哪个"
+  );
+
+  // 其余两个保持未选中
+  assert.equal(markers[0].iconPath, "/assets/pin-user.png");
+  assert.equal(markers[2].iconPath, "/assets/pin-user.png");
+  assert.equal(markers[0].width, markers[2].width);
+});
+
+test("activeIndex 越界时不崩，也不误标其它标记", () => {
+  // 切换筛选后原来的下标可能已经不在地图上了。
+  const { markers } = buildMarkers([item(), item({ id: "b" })], {
+    activeIndex: 99
+  });
+  assert.equal(markers.length, 2);
+  for (const marker of markers) {
+    assert.equal(marker.iconPath, "/assets/pin-user.png");
+  }
 });
 
 test("条目数据不被就地修改", () => {

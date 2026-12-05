@@ -215,6 +215,22 @@
       </view>
     </view>
 
+    <!--
+      地图入口。
+      之前地图只在「附近」模式下、且服务端返回了附近结果后才出现一个
+      展开按钮 —— 等于打开小程序看不到地图。这里给它一个常驻入口。
+    -->
+    <button class="map-entry" bindtap="goMap" hover-class="is-pressed" aria-label="在校园地图上查看位置">
+      <view class="map-entry__pin">
+        <image class="map-entry__pin-img" src="/assets/pin-user.png" mode="aspectFit" />
+      </view>
+      <view class="map-entry__text">
+        <text class="map-entry__title">在校园地图上看</text>
+        <text class="map-entry__sub">按位置看寻物与招领的分布</text>
+      </view>
+      <text class="map-entry__arrow">›</text>
+    </button>
+
     <view class="result-heading">
       <view>
         <text class="eyebrow">等待回应</text>

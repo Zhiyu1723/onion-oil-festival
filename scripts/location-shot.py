@@ -1,4 +1,4 @@
-﻿"""把 frontend-qa/location/*.html 截成 PNG。
+"""把 frontend-qa/location/*.html 截成 PNG。
 
 用 Python 而不是 Node：Playwright 在本机是 Python 包，Node 侧没有安装。
 `channel="chrome"` 走系统已装的 Chrome，不依赖 Playwright 自带浏览器。
@@ -31,6 +31,12 @@ PAGES = {
     "home-nearby": 1180,
     "publish-map-pick": 900,
     "detail-map": 1180,
+    # 地图页独立成页，高度与 ui-map.mjs 里固定的一致。
+    "map-page": 812,
+    "map-page-sheet": 812,
+    "map-page-empty": 812,
+    # 两张卡片（默认态 + 按下态）加外边距的总高度。
+    "home-map-entry": 200,
 }
 
 # 只测量本次新增/改动的元素，避免噪声。
@@ -58,6 +64,25 @@ MEASURE_SELECTORS = [
     ".item-card__distance",
     ".detail-map__canvas",
     ".detail-map__hint",
+    # 地图页
+    ".map-page",
+    ".map-page__canvas",
+    ".map-hud",
+    ".map-tab.is-active",
+    ".map-legend__item",
+    ".map-note",
+    ".map-sheet",
+    ".map-sheet__title",
+    ".map-sheet__source--user",
+    ".map-sheet__source--estimate",
+    ".map-state__card",
+    ".app-tabbar__inner",
+    ".app-tabbar__item",
+    ".app-tabbar__item.is-active",
+    # 首页地图入口
+    ".map-entry",
+    ".map-entry.is-pressed",
+    ".map-entry__title",
 ]
 
 MEASURE_JS = """
@@ -107,7 +132,7 @@ def shoot() -> None:
     with sync_playwright() as p:
         browser = p.chromium.launch(channel="chrome")
         page = browser.new_page(
-            viewport={"width": LOGICAL_WIDTH, "height": 900},
+            viewport={"width": LOGICAL_WIDTH, "height": 812},
             device_scale_factor=2,
         )
         for name, height in PAGES.items():
@@ -118,6 +143,13 @@ def shoot() -> None:
             page.goto(target.as_uri())
             page.wait_for_timeout(250)
             out = out_dir / f"{name}.png"
+            # 视口高度必须是 812 而不是随便给一个值。
+            #
+            # 地图页的高度写的是 `calc(100vh - 116rpx)`，`position: fixed` 的
+            # tabbar 也是按视口算的。视口给了 900、裁剪给 812 的时候，
+            # fixed 的 tabbar 落在 841~900（页面之外），截图里**整条都不见了** ——
+            # 于是「卡片有没有被 tabbar 盖住」这个问题就被截图掩盖掉了，
+            # 看起来完全正常。设成 812 之后 tabbar 刚好落在 753~812。
             page.screenshot(
                 path=str(out),
                 clip={"x": 0, "y": 0, "width": LOGICAL_WIDTH, "height": height},

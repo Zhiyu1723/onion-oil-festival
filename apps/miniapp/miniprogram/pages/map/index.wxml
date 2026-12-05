@@ -1,0 +1,134 @@
+<view class="map-page">
+  <!--
+    地图铺满整屏，控件浮在上面。
+    这样地图本身就有「一整张图」的分量，而不是列表里的一张插图。
+  -->
+  <map
+    id="campus-map"
+    class="map-page__canvas"
+    latitude="{{center.latitude}}"
+    longitude="{{center.longitude}}"
+    scale="{{scale}}"
+    markers="{{markers}}"
+    show-location="{{origin !== null}}"
+    enable-zoom="{{true}}"
+    enable-scroll="{{true}}"
+    enable-rotate="{{false}}"
+    bindmarkertap="onMarkerTap"
+  ></map>
+
+  <!-- 顶部浮层：标题 + 类型筛选 + 图例 -->
+  <view class="map-hud">
+    <view class="map-hud__head">
+      <text class="map-hud__title">校园地图</text>
+      <text class="map-hud__count">{{mappedCount}} 个位置</text>
+    </view>
+
+    <view class="map-tabs" role="tablist" aria-label="信息类型">
+      <button
+        class="map-tab {{filter === 'all' ? 'is-active' : ''}}"
+        data-filter="all"
+        bindtap="selectFilter"
+        hover-class="is-pressed">
+        全部
+      </button>
+      <button
+        class="map-tab {{filter === 'lost' ? 'is-active' : ''}}"
+        data-filter="lost"
+        bindtap="selectFilter"
+        hover-class="is-pressed">
+        寻物
+      </button>
+      <button
+        class="map-tab {{filter === 'found' ? 'is-active' : ''}}"
+        data-filter="found"
+        bindtap="selectFilter"
+        hover-class="is-pressed">
+        招领
+      </button>
+    </view>
+
+    <!--
+      图例必须把**形状**说清楚，而不是只说颜色。
+      实心 = 发布者在地图上亲手选的点；带芯 = 从地名推算的估算位置。
+      两者精度差着上百米，混在一起会让人以为都准。
+    -->
+    <view class="map-legend">
+      <view class="map-legend__item">
+        <image class="map-legend__pin" src="/assets/pin-user.png" mode="aspectFit" />
+        <text>发布者选点 · {{userCount}}</text>
+      </view>
+      <view class="map-legend__item">
+        <image class="map-legend__pin" src="/assets/pin-estimate.png" mode="aspectFit" />
+        <text>地名估算 · {{estimateCount}}</text>
+      </view>
+    </view>
+  </view>
+
+  <view wx:if="{{loading}}" class="map-state">
+    <view class="map-state__card">正在整理地点…</view>
+  </view>
+
+  <view wx:elif="{{error}}" class="map-state">
+    <view class="map-state__card map-state__card--error">
+      <text>{{error}}</text>
+      <button class="button button--compact button--secondary" bindtap="reload" hover-class="is-pressed">
+        重试
+      </button>
+    </view>
+  </view>
+
+  <view wx:elif="{{mappedCount === 0}}" class="map-state">
+    <view class="map-state__card">
+      <text class="map-state__title">这张地图上还没有位置</text>
+      <!--
+        分两种情况说清楚，别让用户以为是地图坏了：
+        要么筛选后确实一条都没有，要么有条目但都没标位置。
+      -->
+      <text wx:if="{{unmappedCount > 0}}">
+        {{total}} 条信息里没有一条标了位置（发布时可以在图上选点）。
+      </text>
+      <text wx:else>换个类型看看。</text>
+    </view>
+  </view>
+
+  <!--
+    「有 N 条没有位置」这行常驻显示。
+    地图上少几个点是看不出来的，不说的话用户会以为这些条目不存在。
+  -->
+  <view wx:if="{{!loading && !error && unmappedCount > 0}}" class="map-note">
+    另有 {{unmappedCount}} 条未标位置，不在这张图上
+  </view>
+
+  <!-- 点标记后弹出的条目卡片 -->
+  <view wx:if="{{sheet}}" class="sheet-mask" bindtap="closeSheet"></view>
+  <view wx:if="{{sheet}}" class="map-sheet">
+    <view class="map-sheet__grip"></view>
+    <view class="map-sheet__head">
+      <view class="map-sheet__glyph {{sheet.typeClass}}">{{sheet.glyph}}</view>
+      <view class="map-sheet__headline">
+        <text class="map-sheet__type">{{sheet.typeLabel}}</text>
+        <text class="map-sheet__title">{{sheet.title}}</text>
+      </view>
+    </view>
+
+    <view class="map-sheet__facts">
+      <text class="map-sheet__location">地点 · {{sheet.location}}</text>
+      <view class="map-sheet__meta">
+        <text class="map-sheet__source {{sheet.sourceClass}}">{{sheet.sourceLabel}}</text>
+        <text wx:if="{{sheet.distanceLabel}}" class="map-sheet__distance">{{sheet.distanceLabel}}</text>
+      </view>
+    </view>
+
+    <view class="map-sheet__actions">
+      <button class="button button--compact" bindtap="goDetail" hover-class="is-pressed">
+        查看详情
+      </button>
+      <button class="button button--compact button--secondary" bindtap="closeSheet" hover-class="is-pressed">
+        收起
+      </button>
+    </view>
+  </view>
+
+  <app-tabbar active="map" />
+</view>
