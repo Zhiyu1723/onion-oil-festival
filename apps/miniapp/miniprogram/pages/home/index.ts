@@ -21,6 +21,13 @@ import {
   describeMapScope,
   type MapMarker
 } from "../../utils/map";
+import {
+  locationCoordinate,
+  locationKeyword,
+  locationLandmark,
+  locationOff,
+  splitTransition
+} from "../../utils/location-filters";
 
 const EMPTY_FILTERS: ItemFilters = {
   q: "",
@@ -113,6 +120,13 @@ Page({
     /** 解析出来的中心地名（字典匹配时）。 */
     nearLabel: "",
     /** 坐标来源，决定地图文案与「是否敢说在你附近」。 */
+    /**
+     * 位置来源，决定地图是否显示蓝点、以及范围文案怎么说。
+     *
+     * 只有两处写它：本字段的初值，以及 loadItems 里用服务端响应覆盖。
+     * 界面上切换位置模式时由 location-filters 统一产出 —— 那里保证
+     * 每个转换都显式给出值，不会留下上一轮的陈旧值。
+     */
     nearSource: "none" as CoordinateSource,
     /** 定位中：用于禁用按钮并给出反馈。 */
     locating: false,
@@ -241,16 +255,12 @@ Page({
    */
   async toggleNearby() {
     if (this.data.nearby) {
-      // 关闭：清掉坐标与地名，回到普通列表。
-      this.setData(
-        { nearby: false, nearHint: "", nearLabel: "" },
-        () => {
-          this.setData(
-            { "filters.lat": "", "filters.lng": "", "filters.near": "" },
-            () => void this.loadItems(false)
-          );
-        }
-      );
+      // 关闭：整体切回「无位置筛选」。字段清理由 locationOff 统一决定，
+      // 页面不再自己拼字段名 —— 之前手工拼漏了 nearSource。
+      const off = splitTransition(locationOff(this.data.filters));
+      this.setData({ ...off.state }, () => {
+        this.setData({ ...off.filterPatch }, () => void this.loadItems(false));
+      });
       return;
     }
 
@@ -260,20 +270,10 @@ Page({
       if (!isUsableCoordinate(location.latitude, location.longitude)) {
         throw new Error("定位结果不可用，请改用下面的地点筛选");
       }
-      this.setData(
-        {
-          locating: false,
-          nearby: true,
-          nearLabel: "",
-          nearSource: "user",
-          "filters.lat": String(location.latitude),
-          "filters.lng": String(location.longitude),
-          "filters.near": "",
-          // 坐标定位时，地点文本筛选会让结果过窄，一并清掉。
-          "filters.location": ""
-        },
-        () => void this.loadItems(false)
-      );
+      const on = splitTransition(locationCoordinate(location));
+      this.setData({ locating: false, ...on.state }, () => {
+        this.setData({ ...on.filterPatch }, () => void this.loadItems(false));
+      });
     } catch (error) {
       this.setData({ locating: false });
       if (error instanceof LocationCancelledError) {
@@ -299,34 +299,19 @@ Page({
       this.data.nearby && this.data.filters.near === landmark;
 
     if (alreadyActive) {
-      this.setData(
-        { nearby: false, nearHint: "", nearLabel: "" },
-        () => {
-          this.setData(
-            { "filters.near": "" },
-            () => void this.loadItems(false)
-          );
-        }
-      );
+      // 再点一次同一个 chip = 关闭。与 toggleNearby 走同一条关闭路径，
+      // 保证两处不会各自漏清字段。
+      const off = splitTransition(locationOff(this.data.filters));
+      this.setData({ ...off.state }, () => {
+        this.setData({ ...off.filterPatch }, () => void this.loadItems(false));
+      });
       return;
     }
 
-    this.setData(
-      {
-        nearby: true,
-        nearLabel: landmark,
-        "filters.near": landmark,
-        // 地名与坐标互斥：同时给时服务端会用坐标，
-        // 那这里选的「中心」就被忽略了。必须清掉坐标。
-        "filters.lat": "",
-        "filters.lng": "",
-        // 同理清掉 location：否则服务端的 LIKE 过滤会先按名字砍掉一批，
-        // 「图书馆附近的六教线索」这类跨地点的附近结果就永远搜不出来，
-        // 而用户以为自己是在看「图书馆附近有什么」。
-        "filters.location": ""
-      },
-      () => void this.loadItems(false)
-    );
+    const on = splitTransition(locationLandmark(landmark));
+    this.setData({ ...on.state }, () => {
+      this.setData({ ...on.filterPatch }, () => void this.loadItems(false));
+    });
   },
 
   onKeywordInput(event: WechatMiniprogram.Input) {
@@ -370,21 +355,20 @@ Page({
   selectLandmark(event: WechatMiniprogram.TouchEvent) {
     const landmark = String(event.currentTarget.dataset.landmark ?? "");
     const next = this.data.filters.location === landmark ? "" : landmark;
-    // 地名筛选与附近是两条互斥的路径：地名筛选是「精确按名字过滤」，
-    // 附近是「按距离排序」。同时开着会让用户看到「筛选了六教、结果却按
-    // 图书馆的距离排序」这种自相矛盾的状态，所以开一个就关掉另一个。
-    this.setData(
-      {
-        "filters.location": next,
-        nearby: next ? false : this.data.nearby,
-        nearHint: next ? "" : this.data.nearHint,
-        nearLabel: next ? "" : this.data.nearLabel,
-        "filters.lat": next ? "" : this.data.filters.lat,
-        "filters.lng": next ? "" : this.data.filters.lng,
-        "filters.near": next ? "" : this.data.filters.near
-      },
-      () => void this.loadItems(false)
-    );
+    /*
+     * 地名筛选与「附近」互斥：前者是「按名字精确过滤」，后者是「按距离排序」。
+     * 同时生效会让用户看到「筛了六教、结果却按图书馆的距离排序」
+     * 这种自相矛盾的状态。
+     *
+     * 用 locationKeyword 而不是手工拼字段：手写的那版在取消选中时
+     * 只清了 `nearby`/`nearHint`，把 `nearSource` 留成了上一轮的值，
+     * 于是列表已经回到普通模式、地图却还挂着旧定位的蓝点。
+     */
+    const transition = locationKeyword(next);
+    const patch = splitTransition(transition);
+    this.setData({ ...patch.state }, () => {
+      this.setData({ ...patch.filterPatch }, () => void this.loadItems(false));
+    });
   },
 
   toggleFilters() {
@@ -406,17 +390,11 @@ Page({
   },
 
   onLocationInput(event: WechatMiniprogram.Input) {
-    // 手打地名时退出附近模式：用户改成了「按名字精确筛」，
-    // 而附近模式要求不加 location 过滤（否则跨地点的附近结果会被砍掉）。
-    this.setData({
-      "filters.location": event.detail.value,
-      nearby: false,
-      nearHint: "",
-      nearLabel: "",
-      "filters.lat": "",
-      "filters.lng": "",
-      "filters.near": ""
-    });
+    // 手打地名 = 切到「按名字精确筛」，因此要退出附近模式：
+    // 附近模式要求不加 location 过滤，否则跨地点的附近结果会被砍掉。
+    const patch = splitTransition(locationKeyword(event.detail.value));
+    this.setData({ ...patch.state });
+    this.setData({ ...patch.filterPatch });
   },
 
   onFromChange(event: WechatMiniprogram.PickerChange) {
@@ -436,19 +414,11 @@ Page({
   },
 
   resetFilters() {
-    this.setData(
-      {
-        filters: { ...EMPTY_FILTERS },
-        categoryIndex: 0,
-        // 重置必须连附近状态一起清掉，否则会出现
-        // 「按钮显示未开启、请求却还带着坐标」的不一致。
-        nearby: false,
-        nearHint: "",
-        nearLabel: "",
-        nearSource: "none"
-      },
-      () => void this.loadItems(false)
-    );
+    // 重置也必须走同一套转换：之前手工清字段时漏过 nearSource，
+    // 造成「按钮显示未开启、请求却还带着坐标」的不一致。
+    const off = splitTransition(locationOff(EMPTY_FILTERS));
+    this.setData({ filters: { ...EMPTY_FILTERS }, categoryIndex: 0 });
+    this.setData({ ...off.state }, () => void this.loadItems(false));
   },
 
   goPublish() {
