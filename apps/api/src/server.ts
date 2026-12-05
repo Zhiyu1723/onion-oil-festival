@@ -1044,11 +1044,17 @@ export async function buildServer(
     bodyLimit: 2 * 1024 * 1024
   });
 
-  if (backfilled.filled > 0 || backfilled.remaining > 0) {
-    app.log.info(
-      `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点`
-    );
-  }
+  /*
+   * 无条件打印回填结果，**成功也打印**。
+   *
+   * 原先只在「补了东西或还剩东西」时打印，于是最常见的情况
+   * （没有缺坐标的行）反而静默 —— 部署之后无法从日志确认这一趟到底跑了没跑、
+   * 有没有生效，只能去翻数据库。一次启动多一行日志的代价，
+   * 换「出问题时能一眼看出是哪一种」：补了 N 条 / 没有可补的 / 还剩 N 条。
+   */
+  app.log.info(
+    `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点`
+  );
 
   /**
    * 容忍「声明了 application/json 但没有请求体」的请求。
