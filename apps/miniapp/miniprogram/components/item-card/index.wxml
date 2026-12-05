@@ -1,10 +1,10 @@
-<view
+﻿<view
   wx:if="{{viewModel}}"
   class="item-card item-card--{{viewModel.type}}"
   bindtap="openItem"
   aria-role="button"
   aria-label="{{viewModel.typeLabel}}：{{viewModel.title}}，查看详情"
->
+  hover-class="is-pressed">
   <view class="item-card__stub">
     <text class="item-card__glyph">{{viewModel.glyph}}</text>
     <text class="item-card__type">{{viewModel.typeLabel}}</text>

@@ -8,8 +8,19 @@
   position: absolute;
   inset: 0;
   background: rgba(24, 16, 34, 0.52);
+  animation: gate-scrim var(--dur-state) var(--ease-out) both;
 }
 
+/* 面板从下方到达：位移方向与它「停靠在底部」的位置一致，也与用户
+   「把它拉上来」的心理动作方向一致。用 --ease-sheet（iOS 抽屉曲线）而不是
+   --ease-out，是因为这一族动效属于「面板进场」，曲线要与其它面板保持一致，
+   不能一个面板一套曲线。
+
+   注意 **退出没有动画**：这个组件是靠 `wx:if="{{visible}}"` 挂载/卸载的，
+   节点一卸载就没有可动画的对象了。要做到对称退场，得把「可见」与「已挂载」
+   拆成两个状态（先播退场动画，结束后再摘节点）。这里没做，因为交互上关闭
+   *只能* 通过按钮触发，而按钮本身已有按压反馈，不会显得突兀；
+   如果以后加了「点遮罩关闭」，那就必须补上退场，否则会突然消失。 */
 .privacy-gate__panel {
   position: absolute;
   right: 40rpx;
@@ -19,6 +30,27 @@
   border-radius: 28rpx;
   background: var(--paper-raised, #fefcff);
   box-shadow: 0 24rpx 60rpx rgba(24, 16, 34, 0.24);
+  animation: gate-panel var(--dur-enter) var(--ease-sheet) both;
+}
+
+@keyframes gate-scrim {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes gate-panel {
+  from {
+    opacity: 0;
+    transform: translateY(48rpx) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .privacy-gate__title {

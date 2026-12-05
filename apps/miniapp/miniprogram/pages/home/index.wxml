@@ -1,4 +1,4 @@
-<view class="page-wrap">
+﻿<view class="page-wrap">
   <view class="hero">
     <view class="hero__ripple" aria-hidden="true"></view>
     <view class="hero__brand">
@@ -19,7 +19,7 @@
     <text class="hero__copy">
       把分散的寻物与招领信息集中到一起。只整理公开线索，不判断物品归属。
     </text>
-    <button class="button hero__cta" bindtap="goPublish">
+    <button class="button hero__cta" bindtap="goPublish" hover-class="is-pressed">
       发布一条信息
     </button>
     <image
@@ -48,14 +48,14 @@
           bindinput="onKeywordInput"
           bindconfirm="onKeywordConfirm"
         />
-        <button class="search-box__submit" bindtap="search">检索</button>
+        <button class="search-box__submit" bindtap="search" hover-class="is-pressed">检索</button>
       </view>
 
       <view class="search-actions">
-        <button class="button button--compact button--ai" bindtap="runAiSearch">
+        <button class="button button--compact button--ai" bindtap="runAiSearch" hover-class="is-pressed">
           AI 语义搜索
         </button>
-        <button class="button button--compact button--secondary" bindtap="toggleFilters">
+        <button class="button button--compact button--secondary" bindtap="toggleFilters" hover-class="is-pressed">
           {{showFilters ? '收起筛选' : '更多筛选'}}
         </button>
       </view>
@@ -65,21 +65,21 @@
           class="type-tab {{filters.type === '' ? 'is-active' : ''}}"
           data-type=""
           bindtap="selectType"
-        >
+          hover-class="is-pressed">
           全部
         </button>
         <button
           class="type-tab {{filters.type === 'lost' ? 'is-active' : ''}}"
           data-type="lost"
           bindtap="selectType"
-        >
+          hover-class="is-pressed">
           寻物
         </button>
         <button
           class="type-tab {{filters.type === 'found' ? 'is-active' : ''}}"
           data-type="found"
           bindtap="selectType"
-        >
+          hover-class="is-pressed">
           招领
         </button>
       </view>
@@ -93,7 +93,7 @@
             class="landmark-chip {{filters.location === item ? 'is-active' : ''}}"
             data-landmark="{{item}}"
             bindtap="selectLandmark"
-          >
+            hover-class="is-pressed">
             {{item}}
           </button>
         </view>
@@ -138,10 +138,10 @@
         </view>
 
         <view class="filter-actions">
-          <button class="button button--compact button--primary" bindtap="applyFilters">
+          <button class="button button--compact button--primary" bindtap="applyFilters" hover-class="is-pressed">
             应用筛选
           </button>
-          <button class="button button--compact button--secondary" bindtap="resetFilters">
+          <button class="button button--compact button--secondary" bindtap="resetFilters" hover-class="is-pressed">
             清空
           </button>
         </view>

@@ -19,6 +19,7 @@ import {
   statusLabel,
   typeLabel
 } from "../../utils/catalog";
+import { hapticDestructive, hapticSuccess } from "../../utils/haptics";
 
 interface ClaimView extends Claim {
   statusLabel: string;
@@ -186,6 +187,8 @@ Page({
   async confirmCloseItem(itemId: string) {
     try {
       await closeItem(itemId);
+      // 关闭是可逆的（还能重新发布），所以只给「完成」级触觉，不给破坏性级。
+      hapticSuccess();
       wx.showToast({ title: "信息已关闭", icon: "success" });
       await this.loadRecords();
     } catch (error) {
@@ -218,6 +221,8 @@ Page({
   async confirmDeleteItem(itemId: string) {
     try {
       await deleteItem(itemId);
+      // 删除不可撤销，用更重的触觉：手指要在视觉确认之前先感到「这次不一样」。
+      hapticDestructive();
       wx.showToast({ title: "信息已删除", icon: "success" });
       await this.loadRecords();
     } catch (error) {

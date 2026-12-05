@@ -1,4 +1,4 @@
-<view class="page-wrap">
+﻿<view class="page-wrap">
   <view class="publish-hero">
     <text class="eyebrow">编辑公开线索</text>
     <text class="publish-hero__title">改完记得保存</text>
@@ -24,7 +24,7 @@
               class="type-choice__item {{type === 'lost' ? 'is-selected' : ''}}"
               data-type="lost"
               bindtap="selectType"
-            >
+              hover-class="is-pressed">
               <text class="type-choice__glyph">寻</text>
               <text>我丢了东西</text>
             </button>
@@ -32,7 +32,7 @@
               class="type-choice__item {{type === 'found' ? 'is-selected' : ''}}"
               data-type="found"
               bindtap="selectType"
-            >
+              hover-class="is-pressed">
               <text class="type-choice__glyph">招</text>
               <text>我拾到了东西</text>
             </button>
@@ -144,7 +144,7 @@
                 data-index="{{index}}"
                 bindtap="removeImage"
                 aria-label="移除图片"
-              >
+                hover-class="is-pressed">
                 ×
               </button>
             </view>
@@ -154,7 +154,7 @@
                 class="photo-action"
                 data-source="camera"
                 bindtap="addImages"
-              >
+                hover-class="is-pressed">
                 <text class="photo-action__glyph">拍</text>
                 <text>拍照</text>
               </button>
@@ -162,7 +162,7 @@
                 class="photo-action"
                 data-source="album"
                 bindtap="addImages"
-              >
+                hover-class="is-pressed">
                 <text class="photo-action__glyph">册</text>
                 <text>相册</text>
               </button>
@@ -181,7 +181,7 @@
           loading="{{submitting}}"
           disabled="{{submitting}}"
           bindtap="submit"
-        >
+          hover-class="is-pressed">
           {{submitting ? '正在保存…' : '保存修改'}}
         </button>
       </view>

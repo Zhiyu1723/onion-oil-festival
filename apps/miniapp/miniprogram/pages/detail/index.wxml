@@ -1,4 +1,4 @@
-<view class="page-wrap page-wrap--plain">
+﻿<view class="page-wrap page-wrap--plain">
   <view wx:if="{{loading}}" class="detail-loading">
     <view class="detail-loading__mark"></view>
     <text>正在读取公开线索…</text>
@@ -6,7 +6,7 @@
 
   <view wx:elif="{{error}}" class="shell detail-error">
     <view class="notice notice--error">{{error}}</view>
-    <button class="button button--primary" bindtap="goMyRecords">返回我的记录</button>
+    <button class="button button--primary" bindtap="goMyRecords" hover-class="is-pressed">返回我的记录</button>
   </view>
 
   <block wx:elif="{{view}}">
@@ -74,7 +74,7 @@
         <text>
           申请人的说明与联系方式只在“我的记录”中展示。请勿在公开描述里追加他人的隐私信息。
         </text>
-        <button class="button button--secondary button--compact" bindtap="goMyRecords">
+        <button class="button button--secondary button--compact" bindtap="goMyRecords" hover-class="is-pressed">
           查看收到的申请
         </button>
       </view>
@@ -85,7 +85,7 @@
           <text class="claim-panel__copy">
             请补充只有失主或拾获者才知道的特征。系统只转交联系线索，不代表已经确认归属。
           </text>
-          <button class="button button--primary" bindtap="toggleClaimForm">
+          <button class="button button--primary" bindtap="toggleClaimForm" hover-class="is-pressed">
             提交联系申请
           </button>
         </view>
@@ -93,7 +93,7 @@
         <view wx:else class="claim-form">
           <view class="claim-form__heading">
             <text class="claim-panel__title">补充辨认线索</text>
-            <button class="touch-link" bindtap="toggleClaimForm">收起</button>
+            <button class="touch-link" bindtap="toggleClaimForm" hover-class="is-pressed">收起</button>
           </view>
           <view class="field">
             <text class="field__label">物品特征说明</text>
@@ -126,7 +126,7 @@
             loading="{{claimSubmitting}}"
             disabled="{{claimSubmitting}}"
             bindtap="submitClaim"
-          >
+            hover-class="is-pressed">
             {{claimSubmitting ? '正在提交…' : '提交联系申请'}}
           </button>
         </view>
@@ -142,7 +142,7 @@
             <text class="eyebrow">仅供参考</text>
             <text class="section-title">可能的关联线索</text>
           </view>
-          <button class="touch-link" bindtap="loadMatches">重新匹配</button>
+          <button class="touch-link" bindtap="loadMatches" hover-class="is-pressed">重新匹配</button>
         </view>
         <text class="matches-copy">
           自动匹配只整理公开文字与图片线索，不判断物品归属，也不能替代线下核验。

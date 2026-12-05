@@ -21,12 +21,34 @@
   pointer-events: none;
 }
 
+/* 品牌区的一次性入场。这是整个小程序里**唯一**一处纯粹的「到达感」动效，
+   放在这里而不是列表项，理由是：列表项每次刷新都会重新入场，而失物招领是
+   「读」的界面，内容不断挪动会直接伤害可读性 —— 那属于宁可不动的一类。
+   而校徽代表这个小程序的身份，启动时到达一次是恰当的欢迎，不是干扰。
+
+   420ms 超过常规 UI 的 300ms 上限，是有意的：这条曲线前段走得快、后段极慢，
+   实际观感比 200ms 的线性位移更短促；它也是一次性的，不会反复打断用户。
+
+   0.94 起步而不是 scale(0)：现实里没有东西是从「无」出现的，从 0 放大
+   会读成「凭空冒出来」。 */
 .hero__brand {
   position: relative;
   z-index: 1;
   display: flex;
   align-items: center;
   gap: 18rpx;
+  animation: hero-arrive var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes hero-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(14rpx) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .hero__seal {
@@ -400,6 +422,29 @@ button.landmark-chip.is-active {
   border-top-color: var(--accent);
   border-radius: 50%;
   animation: turn 0.9s linear infinite;
+}
+
+/* 提示条与空态是 `wx:if` 挂上去的，原来会「啪」地占位并把下面的列表整体推走。
+   加一次极短的入场把这次跳变接住 —— 目的只是「防止一次突兀的变化」，不是
+   要让提示条本身成为表演。所以位移只有 8rpx、时长 200ms 档：能感知到「它来了」，
+   但不会让人等它。
+   
+   这里用 @keyframes 而不是 transition，因为元素是被插入的，没有「前一个值」
+   可供过渡。 */
+.notice,
+.empty-state {
+  animation: soft-rise var(--dur-state) var(--ease-out) both;
+}
+
+@keyframes soft-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .empty-state__title {

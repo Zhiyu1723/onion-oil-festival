@@ -1,4 +1,4 @@
-<view class="page-wrap">
+﻿<view class="page-wrap">
   <view class="me-header">
     <text class="eyebrow">MY RECORDS</text>
     <text class="me-header__title">我的失物招领记录</text>
@@ -27,8 +27,8 @@
       <text class="link-check__url" user-select>{{apiUrl || '（未配置）'}}</text>
       <text class="link-check__detail">{{apiDetail}}</text>
       <view class="link-check__actions">
-        <button class="link-check__button" bindtap="checkConnection">重新检测</button>
-        <button class="link-check__button" bindtap="onCopyApiUrl">复制地址</button>
+        <button class="link-check__button" bindtap="checkConnection" hover-class="is-pressed">重新检测</button>
+        <button class="link-check__button" bindtap="onCopyApiUrl" hover-class="is-pressed">复制地址</button>
       </view>
     </view>
   </view>
@@ -39,7 +39,7 @@
         class="record-tab {{activeTab === 'items' ? 'is-active' : ''}}"
         data-tab="items"
         bindtap="switchTab"
-      >
+        hover-class="is-pressed">
         我的发布
         <text>{{ownerItems.length}}</text>
       </button>
@@ -47,7 +47,7 @@
         class="record-tab {{activeTab === 'claims' ? 'is-active' : ''}}"
         data-tab="claims"
         bindtap="switchTab"
-      >
+        hover-class="is-pressed">
         我的申请
         <text>{{myClaims.length}}</text>
       </button>
@@ -64,7 +64,7 @@
       <view wx:if="{{ownerItems.length === 0}}" class="empty-state">
         <text class="empty-state__title">还没有发布记录</text>
         <text>发布寻物或招领信息后，会在这里看到收到的申请。</text>
-        <button class="button button--primary empty-state__button" bindtap="goPublish">
+        <button class="button button--primary empty-state__button" bindtap="goPublish" hover-class="is-pressed">
           去发布
         </button>
       </view>
@@ -80,7 +80,7 @@
                 class="touch-link"
                 data-item-id="{{item.id}}"
                 bindtap="editItem"
-              >
+                hover-class="is-pressed">
                 编辑
               </button>
               <button
@@ -88,14 +88,14 @@
                 class="touch-link"
                 data-item-id="{{item.id}}"
                 bindtap="closeItem"
-              >
+                hover-class="is-pressed">
                 关闭信息
               </button>
               <button
                 class="touch-link touch-link--danger"
                 data-item-id="{{item.id}}"
                 bindtap="deleteItem"
-              >
+                hover-class="is-pressed">
                 删除
               </button>
             </view>
@@ -131,7 +131,7 @@
                 class="button button--secondary button--compact"
                 data-claim-id="{{claim.id}}"
                 bindtap="markContacted"
-              >
+                hover-class="is-pressed">
                 标记为已联系
               </button>
             </view>
@@ -153,7 +153,7 @@
           class="my-claim-card"
           data-id="{{item.itemId}}"
           bindtap="openItem"
-        >
+          hover-class="is-pressed">
           <view class="my-claim-card__head">
             <text>{{item.typeLabel}} · {{item.itemStatusLabel}}</text>
             <text>{{item.createdAtLabel}}</text>

@@ -6,6 +6,7 @@ import {
   todayDateValue
 } from "../../utils/catalog";
 import { pickImages, type ImageSource } from "../../utils/image";
+import { hapticSuccess } from "../../utils/haptics";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发布没有完成，请稍后再试";
@@ -165,6 +166,10 @@ Page({
       });
 
       this.setData({ progress: "发布完成" });
+      // 发布是整个流程里最有分量的一步，也是唯一一个用户「等了一会儿」的动作，
+      // 先用触觉确认它落地，再让 toast 做视觉确认。顺序刻意如此：震动没有渲染
+      // 开销，能在 toast 出现之前就先到。
+      hapticSuccess();
       wx.showToast({
         title: "信息已发布",
         icon: "success"

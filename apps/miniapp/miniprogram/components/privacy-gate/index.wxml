@@ -1,4 +1,6 @@
-<view wx:if="{{visible}}" class="privacy-gate">
+﻿<view wx:if="{{visible}}" class="privacy-gate">
+  <!-- 遮罩刻意不给 hover-class：它是一层全屏 scrim，缩小会在四周露出没被
+       遮住的背景，看起来像坏掉；而且「点遮罩」本身不是需要确认的操作。 -->
   <view class="privacy-gate__mask" catchtap="noop"></view>
   <view class="privacy-gate__panel">
     <view class="privacy-gate__title">隐私保护提示</view>
@@ -20,13 +22,13 @@
       class="privacy-gate__button privacy-gate__button--primary"
       open-type="agreePrivacyAuthorization"
       bindagreeprivacyauthorization="onAgree"
-    >
+      hover-class="is-pressed">
       同意并继续
     </button>
     <button
       class="privacy-gate__button privacy-gate__button--ghost"
       bindtap="onDisagree"
-    >
+      hover-class="is-pressed">
       暂不同意
     </button>
   </view>

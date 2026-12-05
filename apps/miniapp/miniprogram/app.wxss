@@ -29,6 +29,33 @@ page {
      （如底部导航的图标）能明确引用，而不是依赖继承——自定义组件里的
      继承结果不方便验证，而这里必须确定。 */
   --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* ---------- 动效 token ----------
+     这里刻意只有两组曲线、三档时长。动效最容易失控的地方就是每个组件各自
+     发明一个 cubic-bezier，最后整体节奏散掉；把可选项收窄，一致性就是结构
+     保证而不是纪律要求。 */
+
+  /* 曲线。不用 CSS 内置的 ease-out / ease-in-out —— 它们太弱，位移量一大
+     就「软」，看起来像掉帧而不是缓动。数值来自 WWDC「Designing Fluid
+     Interfaces」那套曲线的 web 对应值。 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* iOS 抽屉/面板曲线（Ionic 整理）。主导「面板从某处进来」这一族，
+     不能与 --ease-out 混用在同一元素上，否则进出不对称。 */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 时长。三档都对应「用户能感知到的不同场景」，不是随手取的数：
+     - press  按压反馈。必须 <200ms，否则手指已经抬起了还在缩。
+     - state  状态切换（选中/未选、显隐）。上千次/天的操作只能做到刚好可感知。
+     - enter  面板入场。唯一允许超过 300ms 的一档，因为它是「一次性的、
+               用户正在注视的」动作。 */
+  --dur-press: 110ms;
+  --dur-state: 200ms;
+  --dur-enter: 320ms;
+
+  /* 按压缩放。0.97 而不是更小：再小就像按钮「陷下去」，而不是「被碰到」。 */
+  --press-scale: 0.97;
+
   min-height: 100%;
   color: var(--ink);
   background-color: var(--paper);
@@ -67,6 +94,50 @@ button:not([size="mini"]) {
 
 button::after {
   border: 0;
+}
+
+/* ---------- 按压反馈 ----------
+   整个界面几乎全是 button 组成的，所以这一条对「跟不跟手」的影响最大。
+
+   关键在时机：反馈必须发生在**按下**的瞬间，而不是等 tap 完成。原来的实现
+   没有任何按压态，手指按下去界面纹丝不动，直到松手才跳转 —— 这段空白正是
+   WWDC 说的「延迟感一旦出现，直接感就断崖式下跌」。
+
+   为什么不用 CSS `:active`：WXSS 对它的支持没有文档保证，而这是整个反馈
+   层的地基 —— 万一不生效，表现是「什么都没有」，不会报错，只会悄悄变差。
+   官方给小程序的原生机制是 `hover-class` 属性（button 默认 `button-hover`，
+   view 默认 `none`），有明确文档，所以统一走它：元素上写
+   `hover-class="is-pressed"`，样式集中在下面这一处。
+
+   只动 transform / opacity：两者不触发重排与重绘，直接走合成层。若去动
+   width / margin / top 之类，按压会变成整个列表的重排。
+
+   0.97 而不是 0.9：后者看起来像按钮「陷进去」，而不是「被指头碰到」。 */
+.is-pressed {
+  transform: scale(var(--press-scale));
+  opacity: 0.86;
+}
+
+/* 需要做状态过渡的元素。只列真正会变的属性，不用 `transition: all` ——
+   all 会把 border-radius、box-shadow 甚至字体一起卷进过渡，既慢又在
+   意料之外的地方产生动画。 */
+.button,
+button.button,
+.touch-link,
+.item-card,
+.landmark-chip,
+.app-tabbar__item,
+.privacy-gate__panel,
+.notice,
+.empty-state,
+.loading-state {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
 }
 
 input,
