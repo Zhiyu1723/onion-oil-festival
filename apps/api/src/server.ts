@@ -1,4 +1,4 @@
-﻿import { randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
@@ -32,8 +32,11 @@ import {
 import {
   CoordinateError,
   parseCoordinates,
+  type CoordinateSource,
   type Coordinates
 } from "./coordinates.js";
+import { nearbyItems } from "./geo.js";
+import { resolveLandmark } from "./landmarks.js";
 import {
   createImageStorage,
   type ImageStorage
@@ -266,6 +269,47 @@ function parseCoordinatesOrFail(
     }
     throw error;
   }
+}
+
+/**
+ * 「附近」查询的默认半径（米）。
+ *
+ * 取 1000 米而不是更小：清华园东西向约 1.5 公里、南北向约 1.2 公里，
+ * 1 公里足以覆盖「同一个教学区」，又不至于把整个校园都算进来。
+ * 更小（如 200 米）会让字典坐标的估算误差（可达百米级）把结果误筛掉。
+ */
+const NEARBY_DEFAULT_RADIUS_METERS = 1000;
+
+/**
+ * 把「用户输入的地点文本」解析成坐标。这是**模糊匹配的实际用武之地**。
+ *
+ * 用户会写「六教」「第六教学楼」「6教A座三层」，也会写「图书馆北馆」。
+ * 这些都不该要求用户去地图上点一次 —— 只要文本能唯一对应到校园里
+ * 一个地点，就应当直接用它做附近筛选。
+ *
+ * 解析不出来时返回 null（而不是抛错）。理由：
+ *   - 附近筛选是**增强**功能，不该因为地名不在字典里就让整个请求失败；
+ *   - 解析失败时接口退化成纯文字匹配，用户仍然拿得到结果。
+ *
+ * 返回的 `source` 很重要：`dictionary` 表示坐标是根据地名估算的
+ * （误差可达百米），前端据此决定措辞 —— 不能对估算坐标说「就在你附近」。
+ */
+function resolveLocationInput(
+  text: string | undefined
+): { coordinates: Coordinates; source: CoordinateSource; landmarkName: string } | null {
+  if (!text?.trim()) return null;
+
+  const resolved = resolveLandmark(text);
+  if (!resolved) return null;
+
+  return {
+    coordinates: {
+      latitude: resolved.landmark.latitude,
+      longitude: resolved.landmark.longitude
+    },
+    source: "dictionary",
+    landmarkName: resolved.landmark.name
+  };
 }
 
 /**
@@ -716,6 +760,8 @@ async function readItemDetail(
         i.created_at AS createdAt,
         i.updated_at AS updatedAt,
         i.closed_at AS closedAt,
+        i.latitude,
+        i.longitude,
         (
           SELECT url FROM item_images
           WHERE item_id = i.id
@@ -1006,6 +1052,34 @@ export async function buildServer(
     const conditions: string[] = [];
     const params: Array<string | number> = [userId ?? ""];
 
+    /**
+     * 附近筛选的参照点。两种给法，优先级从高到低：
+     *
+     *   1. `lat`/`lng` 查询参数 —— 客户端拿到了真实定位，最准；
+     *   2. `near` 查询参数（地点文本）—— 走地名模糊匹配，坐标是估算值。
+     *
+     * 显式坐标优先是刻意的：用户真的站在某个地方时，
+     * 那个坐标比字典里手工估的值可信得多。
+     *
+     * `nearSource` 记录来源，让前端知道能不能说「就在你附近」。
+     */
+    let origin: Coordinates | null = null;
+    let nearSource: CoordinateSource = "none";
+    let nearLabel: string | null = null;
+
+    const explicit = parseCoordinatesOrFail(query.lat, query.lng);
+    if (explicit) {
+      origin = explicit;
+      nearSource = "user";
+    } else {
+      const fromText = resolveLocationInput(query.near);
+      if (fromText) {
+        origin = fromText.coordinates;
+        nearSource = fromText.source;
+        nearLabel = fromText.landmarkName;
+      }
+    }
+
     if (query.includeClosed !== "1") {
       conditions.push("i.status <> 'closed'");
     }
@@ -1067,7 +1141,14 @@ export async function buildServer(
       .all(...params) as unknown as PublicItemRow[];
 
     let resultItems = rows.map(publicItem);
-    let matchMode: "recent" | "fuzzy" | "ai" = "recent";
+    let matchMode: "recent" | "fuzzy" | "nearby" | "ai" = "recent";
+    /**
+     * 只给了地点时的结果。与 `resultItems` 互斥：有关键词走文字匹配，
+     * 没有关键词但有地点才走距离排序。
+     */
+    let resultsByDistance:
+      | Array<{ item: MatchableItem; distanceMeters: number }>
+      | null = null;
     let aiMetadata: AiResponseMetadata = {
       configured: ai.enabled,
       requested: query.ai === "1",
@@ -1077,7 +1158,12 @@ export async function buildServer(
     };
 
     if (keyword) {
-      const fuzzyMatches = rankFuzzySearch(keyword, rows.map(aiCandidate));
+      const fuzzyMatches = rankFuzzySearch(
+        keyword,
+        rows.map(aiCandidate),
+        60,
+        origin
+      );
       matchMode = "fuzzy";
       resultItems = fuzzyMatches.map((match) => ({
         ...publicItem(
@@ -1133,12 +1219,44 @@ export async function buildServer(
       }
     } else if (query.ai === "1") {
       aiMetadata.message = "请输入关键词后再使用 AI 语义搜索";
+    } else if (origin) {
+      /**
+       * **只给了地点、没给关键词** —— 这是「看看我附近有什么」的主场景。
+       *
+       * 若不做这一步，请求会直接返回按时间倒序的全部结果，等于忽略了地点：
+       * 用户明明说了「我在六教附近」，却拿到一堆无关的东西。
+       */
+      matchMode = "nearby";
+      resultsByDistance = nearbyItems(
+        origin,
+        rows.map(aiCandidate),
+        NEARBY_DEFAULT_RADIUS_METERS
+      );
     }
 
     return {
-      items: resultItems,
-      total: resultItems.length,
+      items: resultsByDistance
+        ? resultsByDistance.map((entry) => ({
+            ...publicItem(
+              rows.find((row) => row.id === entry.item.id) as PublicItemRow
+            ),
+            // 距离一并返回，前端不必自己再算一遍，
+            // 也避免前后端用了不同的公式而显示出不一致的数字。
+            distanceMeters: Math.round(entry.distanceMeters)
+          }))
+        : resultItems,
+      total: resultsByDistance
+        ? resultsByDistance.length
+        : resultItems.length,
       matchMode,
+      near:
+        nearSource === "none"
+          ? null
+          : {
+              source: nearSource,
+              label: nearLabel,
+              radiusMeters: NEARBY_DEFAULT_RADIUS_METERS
+            },
       ai: aiMetadata
     };
   });
