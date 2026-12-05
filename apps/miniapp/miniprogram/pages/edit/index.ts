@@ -7,6 +7,7 @@ import {
   timeValueOf
 } from "../../utils/catalog";
 import { pickImages, type ImageSource } from "../../utils/image";
+import { LocationCancelledError, pickLocation } from "../../utils/location";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "保存没有完成，请稍后再试";
@@ -23,6 +24,17 @@ Page({
     categoryIndex: 0,
     categories: [...CATEGORIES],
     location: "",
+    /**
+     * 编辑页的坐标。
+     *
+     * 回填规则值得注意：**只在条目本来就有坐标时才回填**。
+     * 老数据（迁移前发布的）没有坐标，此时保持 null ——
+     * 若在这里凭空生成一个坐标，就等于把「不知道」变成了「就在这里」。
+     */
+    latitude: null as number | null,
+    longitude: null as number | null,
+    pickedAddress: "",
+    locating: false,
     occurredDate: "",
     occurredTime: "",
     description: "",
@@ -70,6 +82,11 @@ Page({
         title: item.title,
         categoryIndex: categoryIndex >= 0 ? categoryIndex : CATEGORIES.length - 1,
         location: item.location,
+        // 老数据没有坐标时保持 null，不凭空生成 ——
+        // 那会把「不知道位置」谎报成「就在这里」。
+        latitude: item.latitude ?? null,
+        longitude: item.longitude ?? null,
+        pickedAddress: "",
         occurredDate: dateValueOf(item.occurredAt),
         occurredTime: timeValueOf(item.occurredAt),
         description: item.description,
@@ -98,7 +115,54 @@ Page({
   },
 
   onLocationInput(event: WechatMiniprogram.Input) {
-    this.setData({ location: event.detail.value });
+    // 与发布页同理：地名改了，旧坐标就失效了。
+    this.setData({
+      location: event.detail.value,
+      latitude: null,
+      longitude: null,
+      pickedAddress: ""
+    });
+  },
+
+  async chooseOnMap() {
+    if (this.data.locating) {
+      return;
+    }
+    this.setData({ locating: true });
+
+    try {
+      const picked = await pickLocation();
+      const name = picked.name.trim();
+      const shouldFillName =
+        this.data.location.trim().length === 0 ||
+        this.data.location.trim() === this.data.pickedAddress;
+
+      this.setData({
+        locating: false,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+        pickedAddress: name || picked.address,
+        location: shouldFillName && name ? name : this.data.location
+      });
+    } catch (error) {
+      this.setData({ locating: false });
+      if (error instanceof LocationCancelledError) {
+        return;
+      }
+      wx.showToast({
+        title: errorMessage(error),
+        icon: "none",
+        duration: 2600
+      });
+    }
+  },
+
+  clearLocation() {
+    this.setData({
+      latitude: null,
+      longitude: null,
+      pickedAddress: ""
+    });
   },
 
   onDateChange(event: WechatMiniprogram.PickerChange) {
@@ -218,7 +282,9 @@ Page({
         occurredAt: occurredAt.toISOString(),
         description,
         contactOwner,
-        imageUrls: this.data.images
+        imageUrls: this.data.images,
+        latitude: this.data.latitude,
+        longitude: this.data.longitude
       });
 
       wx.showToast({ title: "修改已保存", icon: "success" });

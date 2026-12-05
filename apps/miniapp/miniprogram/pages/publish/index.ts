@@ -7,6 +7,7 @@ import {
 } from "../../utils/catalog";
 import { pickImages, type ImageSource } from "../../utils/image";
 import { hapticSuccess } from "../../utils/haptics";
+import { LocationCancelledError, pickLocation } from "../../utils/location";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发布没有完成，请稍后再试";
@@ -19,6 +20,18 @@ Page({
     categoryIndex: 0,
     categories: [...CATEGORIES],
     location: "",
+    /**
+     * 地图选点得到的坐标。
+     *
+     * `null` 表示「没有标位置」—— 这是**正常状态**，不是错误。
+     * 服务端把「只给一半坐标」判为错误，所以提交时必须显式传 null，
+     * 不能省略字段。
+     */
+    latitude: null as number | null,
+    longitude: null as number | null,
+    /** 选点得到的详细地址，用于展示「位置已标记」的确认文案。 */
+    pickedAddress: "",
+    locating: false,
     occurredDate: todayDateValue(),
     occurredTime: currentTimeValue(),
     description: "",
@@ -46,7 +59,66 @@ Page({
   },
 
   onLocationInput(event: WechatMiniprogram.Input) {
-    this.setData({ location: event.detail.value });
+    // 手打地名时把坐标清掉：用户改了地点，之前的坐标就对不上了。
+    // 保留旧坐标会造成「地点写着 A、地图上标着 B」的矛盾状态。
+    this.setData({
+      location: event.detail.value,
+      latitude: null,
+      longitude: null,
+      pickedAddress: ""
+    });
+  },
+
+  /**
+   * 在地图上选点。
+   *
+   * 选点会**回填地名**到 `location`，因为 `wx.chooseLocation` 返回的
+   * `name` 比用户手打的准确得多（通常是「清华大学第六教学楼」这类全称）。
+   * 但只在用户没填过、或明确要覆盖时才回填，避免把用户仔细写的位置描述
+   * （如「A 座二层自习区」）冲掉 —— 后者对找东西的人更有用。
+   */
+  async chooseOnMap() {
+    if (this.data.locating) {
+      return;
+    }
+    this.setData({ locating: true });
+
+    try {
+      const picked = await pickLocation();
+      const name = picked.name.trim();
+
+      // 只有当 location 还是空的、或它正好等于上一次选点回填的名字时才覆盖。
+      const shouldFillName =
+        this.data.location.trim().length === 0 ||
+        this.data.location.trim() === this.data.pickedAddress;
+
+      this.setData({
+        locating: false,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+        pickedAddress: name || picked.address,
+        location: shouldFillName && name ? name : this.data.location
+      });
+    } catch (error) {
+      this.setData({ locating: false });
+      // 用户主动取消不该报错。
+      if (error instanceof LocationCancelledError) {
+        return;
+      }
+      wx.showToast({
+        title: errorMessage(error),
+        icon: "none",
+        duration: 2600
+      });
+    }
+  },
+
+  clearLocation() {
+    this.setData({
+      latitude: null,
+      longitude: null,
+      pickedAddress: ""
+    });
   },
 
   onDateChange(event: WechatMiniprogram.PickerChange) {
@@ -162,7 +234,11 @@ Page({
         occurredAt: occurredAt.toISOString(),
         description,
         contactOwner,
-        imageUrls
+        imageUrls,
+        // 显式传 null 而不是省略：服务端把「只给一个坐标」判成错误，
+        // 而「两个都是 null」才是「我没标位置」。
+        latitude: this.data.latitude,
+        longitude: this.data.longitude
       });
 
       this.setData({ progress: "发布完成" });

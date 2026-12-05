@@ -1,0 +1,206 @@
+/**
+ * 地图标记构造与中心点决策的测试。
+ *
+ * ## 为什么这些纯函数值得测
+ *
+ * `<map>` 组件的数据格式有几条**静默失败**的约束：写错不报错，
+ * 只是标记不显示。这类问题在真机上表现为「地图是空的」，
+ * 很难判断是数据没取到、还是格式不对。
+ *
+ * 具体钉死这几点：
+ *   - `marker.id` 必须是**数字**（字符串会被忽略）；
+ *   - 坐标必须是数字，缺字段的标记会被整体跳过；
+ *   - 传入的 `items` 不应被修改（setData 的数据源被就地改动很难查）。
+ *
+ * 中心点的兜底逻辑同样重要：没定位时若回落到一个空点，
+ * 用户会看到一张空地图，误以为功能坏了。
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import type { ItemSummary } from "../miniprogram/types.js";
+import {
+  buildMarkers,
+  CAMPUS_CENTER,
+  decideMapCenter,
+  DEFAULT_MAP_SCALE,
+  describeMapScope
+} from "../miniprogram/utils/map.js";
+
+/** 造一个最小可用的条目。 */
+function item(overrides: Partial<ItemSummary> = {}): ItemSummary {
+  return {
+    id: "item-1",
+    type: "found",
+    title: "捡到一张校园卡",
+    category: "证件卡包",
+    location: "六教",
+    occurredAt: "2026-12-01T10:00:00.000Z",
+    description: "在教室捡到的",
+    status: "open",
+    createdAt: "2026-12-01T10:00:00.000Z",
+    updatedAt: "2026-12-01T10:00:00.000Z",
+    closedAt: null,
+    coverImage: null,
+    claimCount: 0,
+    isOwner: false,
+    latitude: 40.0034,
+    longitude: 116.3288,
+    ...overrides
+  };
+}
+
+test("标记的 id 是数字（字符串 id 会被 <map> 忽略）", () => {
+  const { markers } = buildMarkers([item(), item({ id: "item-2" })]);
+  assert.equal(markers.length, 2);
+  for (const marker of markers) {
+    assert.equal(
+      typeof marker.id,
+      "number",
+      `marker.id 必须是数字，实际是 ${typeof marker.id}`
+    );
+  }
+  // id 应当互不相同，否则只会显示一个。
+  assert.notEqual(markers[0].id, markers[1].id);
+});
+
+test("标记的坐标是数字且与条目一致", () => {
+  const { markers } = buildMarkers([item()]);
+  assert.equal(markers.length, 1);
+  assert.equal(typeof markers[0].latitude, "number");
+  assert.equal(typeof markers[0].longitude, "number");
+  assert.equal(markers[0].latitude, 40.0034);
+  assert.equal(markers[0].longitude, 116.3288);
+});
+
+test("没有坐标的条目被跳过，但有坐标的仍然显示", () => {
+  const { markers, mappedItems } = buildMarkers([
+    item({ id: "no-coord", latitude: null, longitude: null }),
+    item({ id: "has-coord" })
+  ]);
+
+  assert.equal(markers.length, 1, "只有一条能上图");
+  assert.equal(mappedItems.length, 1);
+  assert.equal(
+    mappedItems[0].id,
+    "has-coord",
+    "跳过的必须是没有坐标的那条"
+  );
+});
+
+test("(0,0) 不被当成有效坐标", () => {
+  // 这是定位失败的典型返回值，落在几内亚湾。
+  // 若把它当有效坐标，地图上会出现一个跑到非洲的点，
+  // 而且所有定位失败的条目都会叠在同一个位置。
+  const { markers } = buildMarkers([
+    item({ id: "null-island", latitude: 0, longitude: 0 })
+  ]);
+  assert.equal(markers.length, 0);
+});
+
+test("mappedItems 与 markers 一一对应（点击回查的前提）", () => {
+  const items = [
+    item({ id: "a", latitude: null, longitude: null }),
+    item({ id: "b" }),
+    item({ id: "c", latitude: 40.0022, longitude: 116.3203 }),
+    item({ id: "d", latitude: null, longitude: null })
+  ];
+  const { markers, mappedItems } = buildMarkers(items);
+
+  assert.equal(markers.length, 2);
+  assert.equal(mappedItems.length, 2);
+  // 下标必须对齐，否则点标记会打开错误的条目。
+  assert.equal(mappedItems[0].id, "b");
+  assert.equal(mappedItems[1].id, "c");
+  assert.equal(markers[0].id, 0);
+  assert.equal(markers[1].id, 1);
+});
+
+test("条目数据不被就地修改", () => {
+  const items = [item()];
+  const snapshot = JSON.stringify(items);
+  buildMarkers(items);
+  assert.equal(
+    JSON.stringify(items),
+    snapshot,
+    "buildMarkers 不应改动传入的数据"
+  );
+});
+
+test("过长的标题在气泡里被截断", () => {
+  const { markers } = buildMarkers([
+    item({ title: "在六教一层大厅捡到的黑色雨伞和一个钥匙串" })
+  ]);
+  const content = markers[0].callout.content;
+  assert.ok(content.length <= 13, `气泡内容过长：${content}`);
+  assert.ok(content.endsWith("…"), "截断后应有省略号");
+});
+
+test("短标题保持完整，不加省略号", () => {
+  const { markers } = buildMarkers([item({ title: "校园卡" })]);
+  assert.equal(markers[0].callout.content, "校园卡");
+});
+
+test("空列表不报错", () => {
+  const { markers, mappedItems } = buildMarkers([]);
+  assert.deepEqual(markers, []);
+  assert.deepEqual(mappedItems, []);
+});
+
+test("有参照点时以参照点为中心", () => {
+  const center = decideMapCenter(
+    { latitude: 40.0034, longitude: 116.3288 },
+    [item()]
+  );
+  assert.deepEqual(center, { latitude: 40.0034, longitude: 116.3288 });
+});
+
+test("没有参照点时落到第一个有坐标的条目，而不是校园中心", () => {
+  // 这条很关键：若直接回落到校园中心，用户看到的地图可能完全
+  // 看不到任何标记 —— 看起来像「功能坏了」，其实只是没开定位。
+  const center = decideMapCenter(null, [
+    item({ id: "no-coord", latitude: null, longitude: null }),
+    item({ id: "b", latitude: 40.0022, longitude: 116.3203 })
+  ]);
+  assert.deepEqual(center, { latitude: 40.0022, longitude: 116.3203 });
+});
+
+test("既没有参照点也没有有效条目时才用校园中心", () => {
+  const center = decideMapCenter(null, [
+    item({ latitude: null, longitude: null })
+  ]);
+  assert.deepEqual(center, { ...CAMPUS_CENTER });
+});
+
+test("参照点本身无效时被忽略", () => {
+  const center = decideMapCenter({ latitude: 0, longitude: 0 }, [item()]);
+  assert.deepEqual(center, { latitude: 40.0034, longitude: 116.3288 });
+});
+
+test("默认缩放级别在合理区间（能看清一个教学区）", () => {
+  // 14 太小（整个校园挤一屏）、19 太大（只剩一栋楼）。
+  assert.ok(
+    DEFAULT_MAP_SCALE >= 15 && DEFAULT_MAP_SCALE <= 18,
+    `默认缩放 ${DEFAULT_MAP_SCALE} 不在合理区间`
+  );
+});
+
+test("地图范围文案区分真实定位与字典估算", () => {
+  // 这个区分必须体现在文案上：字典坐标误差可达百米，
+  // 说「以你的位置为中心」会误导用户。
+  assert.match(describeMapScope("user", ""), /你的位置/);
+  assert.match(describeMapScope("dictionary", "六教"), /六教/);
+  assert.doesNotMatch(describeMapScope("dictionary", "六教"), /你的位置/);
+  assert.match(describeMapScope("none", ""), /清华园/);
+});
+
+test("dark 选项只影响气泡配色，不影响坐标", () => {
+  const light = buildMarkers([item()], { dark: false });
+  const dark = buildMarkers([item()], { dark: true });
+
+  assert.equal(light.markers[0].latitude, dark.markers[0].latitude);
+  assert.notEqual(
+    light.markers[0].callout.bgColor,
+    dark.markers[0].callout.bgColor,
+    "深色模式的气泡底色应当不同"
+  );
+});

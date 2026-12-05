@@ -1,4 +1,4 @@
-﻿<view
+<view
   wx:if="{{viewModel}}"
   class="item-card item-card--{{viewModel.type}}"
   bindtap="openItem"
@@ -35,8 +35,20 @@
     </view>
 
     <view class="item-card__footer">
-      <text class="item-card__location">{{viewModel.location}}</text>
-      <text>{{viewModel.timeLabel}}</text>
+      <view class="item-card__place">
+        <!--
+          定位图标表示「这条有坐标，能在地图上找到」。
+          没有坐标的老数据不显示图标 —— 不假装有位置信息。
+        -->
+        <text wx:if="{{viewModel.hasCoordinate}}" class="item-card__pin" aria-hidden="true">◆</text>
+        <text class="item-card__location">{{viewModel.location}}</text>
+      </view>
+      <view class="item-card__aside">
+        <text wx:if="{{viewModel.distanceLabel}}" class="item-card__distance">
+          {{viewModel.distanceLabel}}
+        </text>
+        <text>{{viewModel.timeLabel}}</text>
+      </view>
     </view>
   </view>
 </view>

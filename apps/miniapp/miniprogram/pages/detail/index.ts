@@ -12,6 +12,13 @@ import {
   typeGlyph,
   typeLabel
 } from "../../utils/catalog";
+import { isUsableCoordinate } from "../../utils/location";
+import {
+  buildMarkers,
+  CAMPUS_CENTER,
+  DEFAULT_MAP_SCALE,
+  type MapMarker
+} from "../../utils/map";
 
 interface DetailViewModel {
   id: string;
@@ -62,7 +69,16 @@ Page({
     claimDescription: "",
     claimContact: "",
     claimSubmitting: false,
-    claimError: ""
+    claimError: "",
+
+    /** 位置地图：只有条目有坐标时才显示。 */
+    mapMarkers: [] as MapMarker[],
+    mapCenter: {
+      latitude: CAMPUS_CENTER.latitude as number,
+      longitude: CAMPUS_CENTER.longitude as number
+    },
+    mapScale: DEFAULT_MAP_SCALE,
+    hasCoordinate: false
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -103,6 +119,24 @@ Page({
           canClaim: !item.isOwner && item.status !== "closed"
         },
         images: item.images.map(resolveAssetUrl),
+        /*
+         * 地图只在有坐标时才有意义。
+         * 没有坐标是老数据的正常情况，此时直接不渲染地图块 ——
+         * 显示一张没有标记的空地图比不显示更让人困惑。
+         */
+        hasCoordinate: isUsableCoordinate(item.latitude, item.longitude),
+        mapMarkers: isUsableCoordinate(item.latitude, item.longitude)
+          ? buildMarkers([item]).markers
+          : [],
+        mapCenter: isUsableCoordinate(item.latitude, item.longitude)
+          ? {
+              latitude: item.latitude as number,
+              longitude: item.longitude as number
+            }
+          : {
+              latitude: CAMPUS_CENTER.latitude as number,
+              longitude: CAMPUS_CENTER.longitude as number
+            },
         loading: false
       });
 

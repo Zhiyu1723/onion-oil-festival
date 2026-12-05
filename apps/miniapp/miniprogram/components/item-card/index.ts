@@ -6,6 +6,7 @@ import {
   typeGlyph,
   typeLabel
 } from "../../utils/catalog";
+import { formatDistance, isUsableCoordinate } from "../../utils/location";
 
 interface CardViewModel {
   id: string;
@@ -22,6 +23,10 @@ interface CardViewModel {
   imageUrl: string;
   matchReason: string;
   scoreLabel: string;
+  /** 「就在附近 / 约 120 米」。仅附近模式下有值。 */
+  distanceLabel: string;
+  /** 是否已有地图标记（决定要不要显示定位图标）。 */
+  hasCoordinate: boolean;
 }
 
 Component({
@@ -66,7 +71,16 @@ Component({
           scoreLabel:
             typeof value.relevanceScore === "number"
               ? `线索相似 ${value.relevanceScore}%`
-              : ""
+              : "",
+          /*
+           * 距离只在服务端返回了 `distanceMeters` 时才显示。
+           *
+           * 刻意不在客户端自己算：列表里卡片没有「参照点」的上下文，
+           * 若自己拿某个默认中心去算，会给出与「附近」排序不一致的数字。
+           * 服务端什么时候给、就什么时候显示。
+           */
+          distanceLabel: formatDistance(value.distanceMeters),
+          hasCoordinate: isUsableCoordinate(value.latitude, value.longitude)
         }
       });
     }

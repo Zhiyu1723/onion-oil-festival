@@ -258,6 +258,56 @@
   margin-top: 44rpx;
 }
 
+/* ------------------------------------------------------------------ */
+/* 位置地图                                                            */
+/* ------------------------------------------------------------------ */
+
+.detail-map {
+  margin-top: 22rpx;
+  padding-top: 22rpx;
+  border-top: 1rpx solid var(--line);
+}
+
+.detail-map__head {
+  display: flex;
+  margin-bottom: 14rpx;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.detail-map__title {
+  color: var(--ink);
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.detail-map__note {
+  color: var(--ink-soft);
+  font-size: 20rpx;
+}
+
+/*
+  <map> 是原生组件，高度必须显式给值（auto 会塌成 0）。
+  480rpx 约 240px —— 比首页的地图矮一些：详情页的地图是补充信息，
+  不该把「申请认领」这类主要动作推到屏外。
+*/
+.detail-map__canvas {
+  width: 100%;
+  height: 480rpx;
+  overflow: hidden;
+  border: 1.5rpx solid var(--line);
+  border-radius: 14rpx;
+}
+
+.detail-map__hint {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  line-height: 1.6;
+}
+
 @keyframes detail-turn {
   to {
     transform: rotate(360deg);

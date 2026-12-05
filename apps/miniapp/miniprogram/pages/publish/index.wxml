@@ -1,4 +1,4 @@
-﻿<view class="page-wrap">
+<view class="page-wrap">
   <view class="publish-hero">
     <text class="eyebrow">发布公开线索</text>
     <text class="publish-hero__title">把线索写清楚，让回应更快</text>
@@ -68,6 +68,45 @@
           placeholder-class="placeholder"
           bindinput="onLocationInput"
         />
+
+        <!--
+          地图选点是**可选**的，不是必填。用一张并列的卡片而不是把按钮
+          塞进输入框，是为了让「不标位置也能发布」一眼可见 ——
+          不想授权位置的用户不该被挡住。
+        -->
+        <view class="map-pick {{latitude === null ? '' : 'map-pick--on'}}">
+          <view class="map-pick__body">
+            <text class="map-pick__title">
+              {{latitude === null ? '在地图上标出位置' : '已在图上标出位置'}}
+            </text>
+            <text class="map-pick__hint">
+              {{latitude === null
+                ? '标出位置后，寻物的人能看到距离并匹配附近线索'
+                : (pickedAddress || '已记录坐标')}}
+            </text>
+          </view>
+          <view class="map-pick__actions">
+            <view
+              class="map-pick__btn {{locating ? 'map-pick__btn--busy' : ''}}"
+              hover-class="map-pick__btn--press"
+              hover-start-time="0"
+              hover-stay-time="120"
+              bindtap="chooseOnMap"
+            >
+              {{locating ? '定位中…' : (latitude === null ? '选点' : '重选')}}
+            </view>
+            <view
+              wx:if="{{latitude !== null}}"
+              class="map-pick__btn map-pick__btn--ghost"
+              hover-class="map-pick__btn--press"
+              hover-start-time="0"
+              hover-stay-time="120"
+              bindtap="clearLocation"
+            >
+              清除
+            </view>
+          </view>
+        </view>
       </view>
 
       <view class="field">

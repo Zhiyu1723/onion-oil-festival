@@ -8,6 +8,7 @@ import type {
   MyClaim,
   OwnerItem
 } from "../types";
+import { ApiError } from "./errors";
 import {
   clearSession,
   ensureSession,
@@ -38,16 +39,9 @@ interface RequestOptions {
   data?: WechatMiniprogram.IAnyObject;
 }
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly statusCode = 0,
-    readonly code = "REQUEST_FAILED"
-  ) {
-    super(message);
-    this.name = "ApiError";
-  }
-}
+// ApiError 已下沉到 utils/errors.ts（location.ts 也要用它，避免循环依赖）。
+// 这里重新导出，页面原有的 `import { ApiError } from "utils/api"` 不受影响。
+export { ApiError };
 
 export interface ApiHealth {
   /** 实际请求的完整地址，用于在真机上排查连不上的原因。 */
@@ -287,6 +281,27 @@ export function listItems(
 
   const suffix = query.length > 0 ? `?${query.join("&")}` : "";
   return request(`/api/items${suffix}`);
+}
+
+/**
+ * 「看看我附近有什么」。
+ *
+ * 传坐标时服务端直接用（最准）；只有地名文本时服务端会做模糊匹配，
+ * 把「第六教学楼」这类写法归一成标准校园地点。
+ *
+ * 两者都给时坐标优先 —— 真实定位比字典里的估算值可信。
+ */
+export function listNearbyItems(
+  filters: ItemFilters,
+  origin: { latitude: number; longitude: number } | null,
+  nearText = ""
+): Promise<ItemSearchResponse> {
+  return listItems({
+    ...filters,
+    lat: origin ? String(origin.latitude) : "",
+    lng: origin ? String(origin.longitude) : "",
+    near: nearText
+  });
 }
 
 export function getItem(id: string): Promise<ItemDetail> {

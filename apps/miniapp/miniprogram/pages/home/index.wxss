@@ -329,6 +329,154 @@ button.landmark-chip.is-active {
   background: var(--accent);
 }
 
+/* ------------------------------------------------------------------ */
+/* 附近筛选                                                            */
+/*                                                                     */
+/* 与上面的「清华地点」在语义上不同：那是按地名精确过滤，              */
+/* 这里是以地点为圆心按距离排序。视觉上用一条虚线分隔，免得用户        */
+/* 把两组芯片当成同一件事。                                            */
+/* ------------------------------------------------------------------ */
+
+.near-block {
+  margin-top: 20rpx;
+  padding-top: 18rpx;
+  border-top: 1rpx dashed var(--line);
+}
+
+.near-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+/* 让 label 的 margin-bottom 不参与 flex 对齐。 */
+.near-head .landmark-strip__label {
+  margin-bottom: 0;
+}
+
+.near-toggle {
+  display: inline-flex;
+  min-height: 56rpx;
+  padding: 0 22rpx;
+  align-items: center;
+  border: 1.5rpx solid var(--accent);
+  border-radius: 999rpx;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 21rpx;
+  font-weight: 600;
+  gap: 10rpx;
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+/* 开启态用浅紫底 + 深紫字（8.49:1），而不是白字压浅紫（最低 3.08:1）。 */
+.near-toggle--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.near-toggle--press {
+  transform: scale(var(--press-scale));
+}
+
+.near-toggle--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/*
+  状态点。
+  用一个小圆点表达「已定位」，比纯文字更快读懂 ——
+  开启态下它是实心的强调色，关闭态是空心的。
+*/
+.near-toggle__dot {
+  width: 12rpx;
+  height: 12rpx;
+  border: 2rpx solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--dur-state) var(--ease-out);
+}
+
+.near-toggle--on .near-toggle__dot {
+  background: var(--accent);
+}
+
+.landmark-chips--near {
+  margin-top: 4rpx;
+}
+
+.near-hint {
+  display: flex;
+  margin-top: 14rpx;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-size: 21rpx;
+  gap: 16rpx;
+}
+
+.near-hint__toggle {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图面板                                                            */
+/* ------------------------------------------------------------------ */
+
+.map-panel {
+  margin-top: 22rpx;
+  padding: 20rpx;
+  border: 1.5rpx solid var(--line);
+  border-radius: 18rpx;
+  background: var(--paper-raised);
+}
+
+.map-panel__head {
+  display: flex;
+  margin-bottom: 14rpx;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+
+.map-panel__scope {
+  color: var(--ink);
+  font-size: 24rpx;
+  font-weight: 700;
+}
+
+.map-panel__count {
+  color: var(--ink-soft);
+  font-size: 20rpx;
+}
+
+/*
+  <map> 是原生组件，高度必须有明确的值 —— 用 auto 会塌成 0。
+  560rpx 约合 280px，在一屏内既看得清也不会把列表挤下去。
+*/
+.home-map {
+  width: 100%;
+  height: 560rpx;
+  overflow: hidden;
+  border-radius: 12rpx;
+}
+
+.map-panel__hint {
+  display: block;
+  margin-top: 12rpx;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  text-align: center;
+}
+
 .filter-panel {
   margin-top: 24rpx;
   padding-top: 24rpx;

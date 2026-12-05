@@ -1,7 +1,24 @@
 export type ItemType = "lost" | "found";
 export type ItemStatus = "open" | "contacted" | "closed";
 export type ClaimStatus = "pending" | "contacted";
-export type MatchMode = "recent" | "fuzzy" | "ai";
+/**
+ * 列表的排序方式。
+ *
+ * `nearby` 是「只给了地点、没给关键词」时的模式：按距离升序。
+ * 它与 `recent` 的区别必须让界面能感知到 —— 否则用户看到顺序变了
+ * 却不知道为什么。
+ */
+export type MatchMode = "recent" | "fuzzy" | "nearby" | "ai";
+
+/**
+ * 坐标的来源。
+ *
+ * - `user`：用户在地图上亲自选的点或真实定位，准确；
+ * - `dictionary`：根据用户填的地名从校园地点字典里查出来的估算值，
+ *   误差可达百米 —— 界面**不能**对这种情况说「就在你附近」；
+ * - `none`：没有位置信息。
+ */
+export type CoordinateSource = "user" | "dictionary" | "none";
 
 export interface AiMatchMetadata {
   configured: boolean;
@@ -26,8 +43,13 @@ export interface ItemSummary {
   coverImage: string | null;
   claimCount: number;
   isOwner: boolean;
+  /** 可选坐标（gcj02）。老数据为 null。 */
+  latitude: number | null;
+  longitude: number | null;
   relevanceScore?: number;
   matchReason?: string;
+  /** 仅「附近」模式下由服务端返回，单位米。 */
+  distanceMeters?: number;
 }
 
 export interface ItemDetail extends ItemSummary {
@@ -68,6 +90,17 @@ export interface ItemFilters {
   location: string;
   from: string;
   to: string;
+  /**
+   * 参照点坐标（字符串形式，直接拼进查询串）。
+   *
+   * 为什么用字符串而不是 number：这些值最终要进 URL 查询串，
+   * 而 `ItemFilters` 的其它字段全都是可空的字符串。
+   * 保持同一种类型可以让序列化逻辑保持简单（见 `listItems`）。
+   */
+  lat: string;
+  lng: string;
+  /** 地名文本，服务端做模糊匹配。与 lat/lng 同时给时，坐标优先。 */
+  near: string;
 }
 
 export interface CreateItemInput {
@@ -79,12 +112,29 @@ export interface CreateItemInput {
   description: string;
   contactOwner: string;
   imageUrls: string[];
+  /**
+   * 可选坐标（gcj02），来自 `wx.chooseLocation`。
+   *
+   * 必须是 `null` 而不是缺省：服务端把「只给一个坐标」判为错误，
+   * 显式传 null 才是「我没标位置」。
+   */
+  latitude: number | null;
+  longitude: number | null;
+}
+
+/** 「附近」筛选的元信息，用于告诉用户当前是基于什么在排序。 */
+export interface NearMetadata {
+  source: CoordinateSource;
+  label: string | null;
+  radiusMeters: number;
 }
 
 export interface ItemSearchResponse {
   items: ItemSummary[];
   total: number;
   matchMode: MatchMode;
+  /** 未启用附近筛选时为 null。 */
+  near: NearMetadata | null;
   ai: AiMatchMetadata;
 }
 

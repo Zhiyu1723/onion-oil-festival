@@ -1,4 +1,4 @@
-﻿<view class="page-wrap page-wrap--plain">
+<view class="page-wrap page-wrap--plain">
   <view wx:if="{{loading}}" class="detail-loading">
     <view class="detail-loading__mark"></view>
     <text>正在读取公开线索…</text>
@@ -66,6 +66,30 @@
             <text>发布记录</text>
             <text>{{view.createdAt}} · {{view.claimCount}} 条申请</text>
           </view>
+        </view>
+
+        <!--
+          位置地图。
+          只在条目有坐标时渲染 —— 老数据没有坐标是正常情况，
+          显示一张没有标记的空地图比不显示更让人困惑。
+        -->
+        <view wx:if="{{hasCoordinate}}" class="detail-map">
+          <view class="detail-map__head">
+            <text class="detail-map__title">位置</text>
+            <text class="detail-map__note">发布者在地图上标出的位置</text>
+          </view>
+          <map
+            class="detail-map__canvas"
+            latitude="{{mapCenter.latitude}}"
+            longitude="{{mapCenter.longitude}}"
+            scale="{{mapScale}}"
+            markers="{{mapMarkers}}"
+            enable-zoom="{{true}}"
+            enable-scroll="{{true}}"
+          ></map>
+          <text class="detail-map__hint">
+            坐标由发布者标记，仅供参考；物品实际位置可能与此有出入。
+          </text>
         </view>
       </view>
 
