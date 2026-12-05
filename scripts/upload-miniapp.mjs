@@ -208,6 +208,27 @@ function ensureLoggedIn(cli) {
 }
 
 /**
+ * 读出 config.local.ts 里的云托管环境 ID。
+ *
+ * 空字符串表示走局域网 HTTP，非空表示走 `wx.cloud.callContainer`。
+ * 这两种模式的部署前提完全不同，上传后续提示必须分开说。
+ */
+function readCloudEnvId() {
+  const localConfigPath = path.join(
+    projectRoot,
+    "miniprogram",
+    "config.local.ts"
+  );
+  if (!existsSync(localConfigPath)) {
+    return "";
+  }
+  const content = readFileSync(localConfigPath, "utf8");
+  return (
+    /export\s+const\s+cloudEnvId\s*=\s*["']([^"']*)["']/.exec(content)?.[1] ?? ""
+  );
+}
+
+/**
  * 上传前确认「包里的 API 地址」还是本机当前地址。
  *
  * 域名模式下这个地址是电脑的局域网 IP，由 DHCP 分配，换 WiFi 后会变。
@@ -277,10 +298,23 @@ function main() {
     process.exit(1);
   }
 
+  /*
+   * 后续提示必须按模式分开说。
+   *
+   * 之前这里写死「用户需与 API 在同一局域网」—— 那是域名模式的前提。
+   * 云托管模式下走的是 `wx.cloud.callContainer`，由微信内网回源，
+   * 手机用什么网络都行。照着错的那句去排查，会白折腾半天。
+   */
+  const usesCloud = Boolean(readCloudEnvId().trim());
+  const nextSteps = usesCloud
+    ? `  提醒：这是**开发版**，走云托管（wx.cloud.callContainer），不要求手机与电脑同网。\n` +
+      `  前提是云托管服务已部署、数据库可连；这两件在别处，包里看不出来。`
+    : `  提醒：这是**开发版**。项目成员可扫码体验，但用户需与 API 在同一局域网。`;
+
   console.log(
     `\n✓ 上传完成。\n` +
       `  去 微信公众平台 → 管理 → 版本管理 查看（微信开发者工具 → 上传 也能看到）。\n` +
-      `  提醒：这是**开发版**。项目成员可扫码体验，但用户需与 API 在同一局域网。`
+      nextSteps
   );
 }
 
