@@ -24,11 +24,11 @@ export function Layout() {
             aria-label="“宝贝回家”——沐沐寻物"
           >
             <span className="brand-seal" aria-hidden="true">
-              <img src="/shuimu-emblem-official.png" alt="" />
+              <img src="/tsinghua-crest.png" alt="" />
             </span>
             <span>
               <strong>宝贝回家</strong>
-              <small>沐沐寻物 · 水木书院失物招领信息板</small>
+              <small>清华大学 · 水木书院 · 沐沐寻物</small>
             </span>
           </Link>
           <nav
@@ -51,10 +51,25 @@ export function Layout() {
 
       <footer className="site-footer">
         <div className="shell footer-inner">
-          <p>
-            “宝贝回家”——沐沐寻物 · 水木书院从游节　|　只提供信息发布与联系渠道。
+          <div className="footer-brand">
+            <img
+              className="footer-crest"
+              src="/tsinghua-crest.png"
+              alt=""
+              aria-hidden="true"
+            />
+            <div>
+              <p className="footer-title">
+                “宝贝回家”——沐沐寻物 · 清华大学水木书院从游节
+              </p>
+              <p className="footer-subtitle">
+                水木清华 · 守望相助 · 只提供校园失物招领公开线索与转交联系渠道
+              </p>
+            </div>
+          </div>
+          <p className="footer-disclaimer">
+            不保管物品，不判断归属，不参与线下交接与纠纷处理。
           </p>
-          <p>不保管物品，不判断归属，不参与线下交接与纠纷处理。</p>
         </div>
       </footer>
     </>

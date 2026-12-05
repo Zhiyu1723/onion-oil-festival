@@ -4,6 +4,7 @@ import {
   AdminApiError,
   adminExportUrl,
   clearAdminToken,
+  createAdminItem,
   deleteAdminItem,
   getAdminItem,
   getAdminStats,
@@ -20,6 +21,7 @@ import {
 import type {
   AdminClaim,
   AdminFilters,
+  AdminItemCreateInput,
   AdminItemDetail,
   AdminItemInput,
   AdminItemRow,
@@ -60,16 +62,34 @@ export function AdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [detail, setDetail] = useState<AdminItemDetail | null>(null);
+  /** 新建弹窗是否打开。 */
+  const [creating, setCreating] = useState(false);
 
-  /** 统一处理「口令失效」：清掉本地口令并回到登录页。 */
-  const handleError = useCallback((cause: unknown) => {
+  /**
+   * 统一处理「口令失效」：清掉本地口令并回到登录页。
+   *
+   * ## `inline`（默认 false）
+   *
+   * 传 `true` 表示「这次的错误会由调用方自己在表单里显示」，因此**不要**
+   * 再写进页面顶部的横幅。
+   *
+   * 为什么需要：新建弹窗提交失败时，错误会内联显示在弹窗里（用户视线所在），
+   * 若同时把它写进顶部横幅，界面上就出现两条**内容还不一样**的报错
+   * （上次失败的旧横幅 + 本次的新错误），看起来像有两个问题要处理。
+   *
+   * 「口令失效」不受 `inline` 影响：那种情况要立刻退回登录页，
+   * 必须走 `setReady(false)` 这条路，否则用户会停在已失效的界面上。
+   */
+  const handleError = useCallback((cause: unknown, inline = false) => {
     if (isAuthError(cause)) {
       clearAdminToken();
       setReady(false);
       setLoginError("管理口令已失效，请重新输入");
       return;
     }
-    setError(errorText(cause));
+    if (!inline) {
+      setError(errorText(cause));
+    }
   }, []);
 
   // 首次进入：先问服务端是否启用了管理页，再决定是否直接加载数据。
@@ -169,6 +189,35 @@ export function AdminPage() {
     );
   }
 
+  /**
+   * 新建一条。成功后关掉弹窗并刷新列表；失败时把错误**交给弹窗显示**。
+   *
+   * ## 为什么不能复用 `run()`
+   *
+   * `run()` 把错误吞掉、只在页面顶部显示一条横幅。对编辑弹窗没问题
+   * （错误发生在弹窗之外，横幅看得见），但新建时用户的视线在弹窗里，
+   * 顶部那句「物品名称需为 2–80 个字符」会被弹窗挡住 ——
+   * 表现为「点了创建、什么都没发生」。
+   *
+   * 所以这里直接调用接口、把异常抛回 `ItemDialog`，由它在表单内联显示。
+   * 注意 `throw` 必须放在 `handleError` **之后**：先让统一的处理把
+   * 「口令失效」这类情况退回登录页，再把原因交给弹窗。
+   */
+  async function createItem(input: AdminItemCreateInput) {
+    setError("");
+    setNotice("");
+    try {
+      await createAdminItem(input);
+    } catch (cause) {
+      // `inline: true`：错误由弹窗自己显示，别再往顶部横幅重复一遍。
+      handleError(cause, true);
+      throw cause;
+    }
+    setCreating(false);
+    setNotice("已创建");
+    await loadAll();
+  }
+
   function logout() {
     clearAdminToken();
     setReady(false);
@@ -198,9 +247,19 @@ export function AdminPage() {
         error={error}
         notice={notice}
         detail={detail}
+        creating={creating}
         onOpenDetail={openDetail}
         onCloseDetail={() => setDetail(null)}
         onSaveDetail={saveDetail}
+        onStartCreate={() => {
+          // 顺手清掉上一次留下的顶部报错：它可能来自上一轮操作，
+          // 留着会让人以为新弹窗一打开就出了问题。
+          setError("");
+          setNotice("");
+          setCreating(true);
+        }}
+        onCloseCreate={() => setCreating(false)}
+        onCreateItem={createItem}
         onReload={() => void loadAll()}
         onLogout={logout}
         run={run}
@@ -299,9 +358,13 @@ function AdminDashboard({
   error,
   notice,
   detail,
+  creating,
   onOpenDetail,
   onCloseDetail,
   onSaveDetail,
+  onStartCreate,
+  onCloseCreate,
+  onCreateItem,
   onReload,
   onLogout,
   run
@@ -318,9 +381,13 @@ function AdminDashboard({
   error: string;
   notice: string;
   detail: AdminItemDetail | null;
+  creating: boolean;
   onOpenDetail: (id: string) => void;
   onCloseDetail: () => void;
   onSaveDetail: (input: AdminItemInput) => Promise<void>;
+  onStartCreate: () => void;
+  onCloseCreate: () => void;
+  onCreateItem: (input: AdminItemCreateInput) => Promise<void>;
   onReload: () => void;
   onLogout: () => void;
   run: (action: () => Promise<void>, successText: string) => Promise<void>;
@@ -333,6 +400,13 @@ function AdminDashboard({
           <h1 className="admin-header__title">管理后台</h1>
         </div>
         <div className="admin-header__actions">
+          <button
+            type="button"
+            className="admin-button admin-button--primary"
+            onClick={onStartCreate}
+          >
+            新建信息
+          </button>
           <a className="admin-button" href={adminExportUrl()} download>
             导出 CSV
           </a>
@@ -389,6 +463,10 @@ function AdminDashboard({
           onClose={onCloseDetail}
           onSave={onSaveDetail}
         />
+      ) : null}
+
+      {creating ? (
+        <CreateDialog onClose={onCloseCreate} onCreate={onCreateItem} />
       ) : null}
     </div>
   );
@@ -650,28 +728,29 @@ function ClaimsPanel({
 }
 
 /* ------------------------------------------------------------------ */
-/* 编辑弹窗                                                            */
+/* 条目弹窗（新建 / 编辑共用）                                          */
 /* ------------------------------------------------------------------ */
 
-function EditDialog({
-  detail,
+/**
+ * 新建与编辑的表单字段完全一样，只有标题、按钮文案、保存动作不同。
+ *
+ * 抽成一个组件而不是写两遍：两遍必然漂移 —— 比如新建那条漏了「地点」
+ * 自动匹配的提示，或者校验规则只改了一边。这里把差异收进三个 prop。
+ */
+function ItemDialog({
+  title,
+  initial,
+  submitText,
   onClose,
   onSave
 }: {
-  detail: AdminItemDetail;
+  title: string;
+  initial: AdminItemInput;
+  submitText: string;
   onClose: () => void;
   onSave: (input: AdminItemInput) => Promise<void>;
 }) {
-  const [form, setForm] = useState<AdminItemInput>({
-    type: detail.type,
-    title: detail.title,
-    category: detail.category,
-    location: detail.location,
-    occurredAt: toDateTimeLocal(new Date(detail.occurredAt)),
-    description: detail.description,
-    contactOwner: detail.ownerContact,
-    status: detail.status
-  });
+  const [form, setForm] = useState<AdminItemInput>(initial);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -698,11 +777,11 @@ function EditDialog({
         className="admin-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="编辑发布信息"
+        aria-label={title}
         onClick={(event) => event.stopPropagation()}
       >
         <header className="admin-dialog__head">
-          <h2>编辑发布信息</h2>
+          <h2>{title}</h2>
           <button type="button" className="admin-button admin-button--sm" onClick={onClose}>
             关闭
           </button>
@@ -776,6 +855,18 @@ function EditDialog({
             </label>
           </div>
 
+          {/*
+            提示放在整行**下面**，而不是塞进「地点」那一格。
+            塞进去的话，网格里两列的纵向高度就不一样了（左列只有输入框、
+            右列多了三行说明），CSS 网格取高的那一个，于是下一行
+            「发生时间 / 联系方式」整体被拽低 —— 截图上会看到两列明显不齐。
+            放下面则两列等高，对齐自然成立。
+          */}
+          <p className="admin-field__hint admin-field__hint--standalone">
+            「地点」填校园里的地名（如「六教」「图书馆南门伞架」）会自动定位到
+            地图上；认不出来的地名不会标位置，也不会随便猜一个。
+          </p>
+
           <div className="admin-grid-2">
             <label className="admin-field">
               <span className="admin-field__label">发生时间</span>
@@ -825,28 +916,96 @@ function EditDialog({
               className="admin-button admin-button--primary"
               disabled={saving}
             >
-              {saving ? "正在保存…" : "保存修改"}
+              {saving ? "正在保存…" : submitText}
             </button>
           </div>
         </form>
-
-        {detail.claims.length > 0 ? (
-          <section className="admin-dialog__claims">
-            <h3>认领申请（{detail.claims.length}）</h3>
-            <ul>
-              {detail.claims.map((claim) => (
-                <li key={claim.id}>
-                  <div className="admin-claim__meta">
-                    <span>{claim.contact}</span>
-                    <span>{formatDateTime(claim.createdAt)}</span>
-                  </div>
-                  <p>{claim.description}</p>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null}
       </div>
     </div>
+  );
+}
+
+/** 编辑弹窗：在共用表单外面再加一块认领申请列表。 */
+function EditDialog({
+  detail,
+  onClose,
+  onSave
+}: {
+  detail: AdminItemDetail;
+  onClose: () => void;
+  onSave: (input: AdminItemInput) => Promise<void>;
+}) {
+  return (
+    <>
+      <ItemDialog
+        title="编辑发布信息"
+        submitText="保存修改"
+        onClose={onClose}
+        onSave={onSave}
+        initial={{
+          type: detail.type,
+          title: detail.title,
+          category: detail.category,
+          location: detail.location,
+          occurredAt: toDateTimeLocal(new Date(detail.occurredAt)),
+          description: detail.description,
+          contactOwner: detail.ownerContact,
+          status: detail.status
+        }}
+      />
+
+      {detail.claims.length > 0 ? (
+        <section className="admin-dialog__claims">
+          <h3>认领申请（{detail.claims.length}）</h3>
+          <ul>
+            {detail.claims.map((claim) => (
+              <li key={claim.id}>
+                <div className="admin-claim__meta">
+                  <span>{claim.contact}</span>
+                  <span>{formatDateTime(claim.createdAt)}</span>
+                </div>
+                <p>{claim.description}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 新建弹窗。
+ *
+ * 初始值给「寻物 + 寻找中 + 现在」这套最常见的组合，运营少点几下；
+ * 其余留空由用户填。
+ */
+function CreateDialog({
+  onClose,
+  onCreate
+}: {
+  onClose: () => void;
+  onCreate: (input: AdminItemCreateInput) => Promise<void>;
+}) {
+  return (
+    <ItemDialog
+      title="新建发布信息"
+      submitText="创建"
+      onClose={onClose}
+      onSave={async (input) => {
+        const { status: _ignoredStatus, ...rest } = input;
+        await onCreate(rest);
+      }}
+      initial={{
+        type: "lost",
+        title: "",
+        category: CATEGORIES[0] ?? "其他",
+        location: "",
+        occurredAt: toDateTimeLocal(new Date()),
+        description: "",
+        contactOwner: "",
+        status: "open"
+      }}
+    />
   );
 }

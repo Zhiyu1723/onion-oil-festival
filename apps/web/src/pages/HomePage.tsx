@@ -19,6 +19,16 @@ const INITIAL_FILTERS: ItemFilters = {
   to: ""
 };
 
+const CAMPUS_LANDMARKS = [
+  "二校门",
+  "一教",
+  "六教",
+  "图书馆",
+  "紫荆操场",
+  "桃李园",
+  "水木书院"
+] as const;
+
 export function HomePage() {
   const [filters, setFilters] = useState(INITIAL_FILTERS);
   const [items, setItems] = useState<ItemSummary[]>([]);
@@ -132,10 +142,49 @@ export function HomePage() {
   return (
     <>
       <section className="hero" data-layout="hero">
+        <svg
+          className="hero-arch-motif"
+          viewBox="0 0 640 280"
+          fill="none"
+          aria-hidden="true"
+        >
+          <path
+            d="M36 272H604M62 272V112H164V272M164 90H476M184 272V118M456 272V118M476 272V112H578V272"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M236 272V186C236 138 274 106 320 106C366 106 404 138 404 186V272"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M84 272V208C84 184 98 170 113 170C128 170 142 184 142 208V272M498 272V208C498 184 512 170 527 170C542 170 556 184 556 208V272"
+            stroke="currentColor"
+            strokeWidth="1.8"
+          />
+          <path
+            d="M206 106V72H434V106M248 72V44H392V72M284 44C298 24 342 24 356 44"
+            stroke="currentColor"
+            strokeWidth="2"
+          />
+          <rect
+            x="278"
+            y="82"
+            width="84"
+            height="18"
+            rx="3"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          />
+        </svg>
         <div className="shell hero-grid">
           <div className="hero-copy">
             <p className="eyebrow eyebrow--academy">
-              <span className="academy-glyph">水木书院</span>
+              <span className="academy-glyph">
+                <img src="/tsinghua-crest.png" alt="" aria-hidden="true" />
+                清华大学 · 水木书院
+              </span>
               <span>从游节 · 校园失物招领信息板</span>
             </p>
             <h1 aria-label="“宝贝回家”——沐沐寻物">
@@ -144,7 +193,7 @@ export function HomePage() {
               <span className="hero-name-secondary">沐沐寻物</span>
             </h1>
             <p className="hero-lead" data-role="hero-subtext">
-              沐沐寻物把分散的寻物与招领信息集中到一张公开信息板。留下一条清晰线索，让下一位看见的人更容易回应。
+              水木清华，守望相助。把分散的寻物与招领信息集中到一张公开信息板，留下一条清晰线索，让下一位看见的人更容易回应。
             </p>
             <div className="hero-actions">
               <Link className="button button--primary" to="/publish">
@@ -180,10 +229,10 @@ export function HomePage() {
                 <small>描述特征并等待回应</small>
               </div>
               <p className="poster-note">
-                <span className="poster-school">宝贝回家 · 沐沐寻物</span>
-                联系方式默认隐藏
-                <br />
-                由发布者查看申请后联系
+                <span className="poster-school">
+                  清华大学水木书院 · 沐沐寻物
+                </span>
+                联系方式默认隐藏 · 由发布者查看申请后联系
               </p>
             </div>
             <figure className="hero-mascot">
@@ -256,28 +305,50 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="type-switch" aria-label="信息类型">
-              <button
-                type="button"
-                className={!filters.type ? "is-active" : ""}
-                onClick={() => updateFilter("type", "")}
-              >
-                全部
-              </button>
-              <button
-                type="button"
-                className={filters.type === "lost" ? "is-active" : ""}
-                onClick={() => updateFilter("type", "lost")}
-              >
-                寻物
-              </button>
-              <button
-                type="button"
-                className={filters.type === "found" ? "is-active" : ""}
-                onClick={() => updateFilter("type", "found")}
-              >
-                招领
-              </button>
+            <div className="search-controls-row">
+              <div className="type-switch" aria-label="信息类型">
+                <button
+                  type="button"
+                  className={!filters.type ? "is-active" : ""}
+                  onClick={() => updateFilter("type", "")}
+                >
+                  全部
+                </button>
+                <button
+                  type="button"
+                  className={filters.type === "lost" ? "is-active" : ""}
+                  onClick={() => updateFilter("type", "lost")}
+                >
+                  寻物
+                </button>
+                <button
+                  type="button"
+                  className={filters.type === "found" ? "is-active" : ""}
+                  onClick={() => updateFilter("type", "found")}
+                >
+                  招领
+                </button>
+              </div>
+
+              <div className="landmark-chips" aria-label="清华校园常去地点快筛">
+                <span className="landmark-chips__label">清华地点</span>
+                {CAMPUS_LANDMARKS.map((landmark) => {
+                  const active = filters.location === landmark;
+                  return (
+                    <button
+                      key={landmark}
+                      type="button"
+                      className={`landmark-chip ${active ? "is-active" : ""}`}
+                      aria-pressed={active}
+                      onClick={() =>
+                        updateFilter("location", active ? "" : landmark)
+                      }
+                    >
+                      {landmark}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {showMoreFilters && (

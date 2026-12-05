@@ -1,6 +1,7 @@
 import type {
   AdminClaim,
   AdminFilters,
+  AdminItemCreateInput,
   AdminItemDetail,
   AdminItemInput,
   AdminItemRow,
@@ -121,6 +122,21 @@ export function updateAdminItem(
 ): Promise<AdminItemDetail> {
   return adminRequest(`/api/admin/items/${encodeURIComponent(id)}`, {
     method: "PUT",
+    body: JSON.stringify(input)
+  });
+}
+
+/**
+ * 新建一条发布信息。
+ *
+ * 与编辑分开一个函数而不是复用 PUT（PUT 需要 id）：新建是 POST 到集合地址，
+ * 语义不同，混用会让「新建时 id 从哪来」变成调用方的问题。
+ */
+export function createAdminItem(
+  input: AdminItemCreateInput
+): Promise<AdminItemDetail> {
+  return adminRequest("/api/admin/items", {
+    method: "POST",
     body: JSON.stringify(input)
   });
 }

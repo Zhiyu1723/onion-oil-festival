@@ -56,7 +56,7 @@
 
 .admin-header__eyebrow {
   margin: 0;
-  color: #7c5cd6;
+  color: #660874;
   font-size: 13px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -103,14 +103,14 @@
 }
 
 .admin-button--primary {
-  border-color: #6b3fd4;
-  background: #6b3fd4;
+  border-color: #660874;
+  background: #660874;
   color: #ffffff;
 }
 
 .admin-button--primary:hover:not(:disabled) {
-  border-color: #5a32b8;
-  background: #5a32b8;
+  border-color: #480554;
+  background: #480554;
 }
 
 .admin-button--danger {
@@ -160,6 +160,34 @@
   color: #5c5273;
   font-size: 13px;
   font-weight: 600;
+}
+
+/*
+ * 字段下方的说明文字。
+ *
+ * 用比 label 更浅的颜色、更小的字号 —— 它解释「填错会怎样」，
+ * 不该和标签抢注意力。地点那一栏靠它说明「自动定位」的行为，
+ * 不写的话运营会以为必须自己填经纬度。
+ */
+.admin-field__hint {
+  color: #7c7291;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/*
+ * 独立成行（放在整行字段**下面**，而不是塞进某一格）时的写法。
+ *
+ * 表单是 `gap: 16px` 的纵向 flex，所以直接放会离上方那行有 16px、
+ * 看起来像在下一次分组说明。这里用负外边距把它拉近到约 6px，
+ * 既读得出「这是在说上面的地点」，又和下面的字段保持 16px 的分隔。
+ *
+ * 不要把它塞回「地点」那一格里：两列高度不等时，网格取高的那个，
+ * 下一行会被整体拽低，截图上两列明显不齐。
+ */
+.admin-field__hint--standalone {
+  width: 100%;
+  margin: -10px 0 0;
 }
 
 .admin-grid-2 {

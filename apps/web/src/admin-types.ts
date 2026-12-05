@@ -73,3 +73,11 @@ export interface AdminItemInput {
   contactOwner: string;
   status: ItemStatus;
 }
+
+/**
+ * 管理页新建提交的内容。
+ *
+ * 比编辑少了 `status`：新建的条目一律从「寻找中」开始 —— 运营造一条
+ * 数据时先说它「已关闭」没有意义，那种状态只能靠后续操作进入。
+ */
+export type AdminItemCreateInput = Omit<AdminItemInput, "status">;

@@ -34,6 +34,15 @@ export function ItemCard({ item }: ItemCardProps) {
             {statusLabel(item.status)}
           </span>
         </div>
+        {item.coverImage && (
+          <div className="ticket-cover">
+            <img
+              src={item.coverImage}
+              alt={`${item.title}参考图片`}
+              loading="lazy"
+            />
+          </div>
+        )}
         <p className="ticket-description">{item.description}</p>
         {item.matchReason && (
           <p className="ticket-match">
