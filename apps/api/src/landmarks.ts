@@ -237,15 +237,38 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "zijingcaochang",
     name: "紫荆操场",
-    aliases: ["紫操", "紫荆操场东", "东操场"],
+    /*
+     * 去掉了「东操场」这个别名。
+     *
+     * 「东操场」指的是紫荆操场东侧那片场地，但「东」也是个方向字：
+     * 把它当别名，`directionsIn` 会让「东操场」只能匹配到含「东」的候选，
+     * 而用户写「东操场」时想的往往就是紫荆操场东边那块。留着它既没被
+     * 正确使用（此前实测匹配不到），又会让「操场东」这类写法乱指。
+     * 真正要说紫荆操场东侧，写「紫荆操场东」就够了。
+     */
+    aliases: ["紫操", "紫荆操场东", "紫荆操场南"],
     latitude: 40.0069,
     longitude: 116.3238,
     zone: "生活区"
   },
   {
+    id: "xicaochang",
+    name: "西大操场",
+    /*
+     * 「西操」是校园里最常用的简称之一，但之前**不在字典里** ——
+     * 用户填「西操」得 0 分（没有任何候选），坐标直接留空。
+     * 与之对应，「东操场」此前被挂在了紫荆操场上，其实西操场在
+     * 老区（西大操场）、紫荆操场在紫荆公寓南侧，是两个地方。
+     */
+    aliases: ["西操", "西大操场", "西操场"],
+    latitude: 40.0022,
+    longitude: 116.3138,
+    zone: "老区"
+  },
+  {
     id: "zijinggongyu",
     name: "紫荆公寓",
-    aliases: ["紫荆学生公寓", "紫荆1号楼", "紫荆"],
+    aliases: ["紫荆学生公寓", "紫荆1号楼", "紫荆", "紫荆公寓区"],
     latitude: 40.0078,
     longitude: 116.3215,
     zone: "生活区"
@@ -264,6 +287,22 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
     aliases: ["水木书院楼下", "书院"],
     latitude: 40.0029,
     longitude: 116.3196,
+    zone: "老区"
+  },
+  {
+    id: "zhulou",
+    name: "主楼",
+    aliases: ["主楼前", "主楼广场"],
+    latitude: 40.0009,
+    longitude: 116.3262,
+    zone: "教学区"
+  },
+  {
+    id: "qinghuaxuetang",
+    name: "清华学堂",
+    aliases: ["学堂"],
+    latitude: 40.0009,
+    longitude: 116.3169,
     zone: "老区"
   }
 ];
@@ -380,6 +419,78 @@ function bigramSimilarity(a: string, b: string): number {
 /** 方向修饰词。只保留真正指示**另一栋建筑**的词。 */
 const DIRECTIONS = ["东南", "西南", "东北", "西北", "东", "西", "南", "北"];
 
+/**
+ * 「入口/方位」类词：说的是**同一栋楼里**具体在哪儿，不是另一栋楼。
+ *
+ * `normalizePlaceText` 去掉的是「附近/旁边」这类纯修饰，但「南门」「东侧」
+ * 这类词里含着方向字，会在 `directionsIn` 里留下一个方向。于是
+ * 「图书馆南门」被判成「指明了方向的输入」，而唯一含「南」的候选是
+ * **另一个建筑**「图书馆南馆」—— 方向集不等，直接判 0 分，最终
+ * 「图书馆南门伞架」整个匹配不到、坐标留 NULL、地图上一条都没有。
+ *
+ * 所以这一类的方向字必须在算方向之前就摘掉：它们描述的是入口，
+ * 不改变地点身份。
+ *
+ * 注意「门」不能单独当一个词 —— 「二校门」是**正式地名**，
+ * 它的「门」必须留着，否则归一成「二校」再去匹配「二校门」就错位了。
+ * 所以这里只收「X门」这种两字组合。
+ */
+const ENTRANCE_WORDS = [
+  "东南门", "西南门", "东北门", "西北门",
+  "东门", "南门", "西门", "北门",
+  "东侧", "南侧", "西侧", "北侧",
+  "东边", "南边", "西边", "北边",
+  "东门内", "南门内", "西门内", "北门内"
+];
+
+/**
+ * 具体杂物词：说出「东西放在哪个家具上」，而不是「在哪栋楼」。
+ *
+ * 用户写地点时几乎总会带上这些词（「图书馆南门**伞架**」），它们不影响
+ * 地点身份，但会**挡住结尾**：`图书馆南门伞架` 以「伞架」结尾，
+ * 摘入口词的那一步找不到「南门」，整条就匹配不到。
+ *
+ * 所以必须先摘杂物词、再摘入口词。
+ *
+ * 只收**具体物件**，不收「食堂/操场/公寓」这类场地词 —— 那些是
+ * 字典正式名的一部分（「桃李园**餐厅**」），摘掉会把地名本身弄坏。
+ */
+const OBJECT_WORDS = [
+  "伞架", "快递柜", "快递架", "长椅", "椅子", "桌椅",
+  "储物柜", "柜子", "书架", "讲台", "前台", "吧台", "自助机",
+  "饮水机", "售货机", "充电桩", "停车架", "车棚", "垃圾桶",
+  "洗手间", "卫生间", "厕所", "楼梯间", "楼梯口", "楼梯",
+  "阅览室", "自习室", "休息区", "等候区", "座位", "桌上", "桌下",
+  "椅子上", "地上", "角落", "门厅", "大厅", "走廊", "过道"
+];
+
+/**
+ * 摘掉**结尾**的杂物词与入口/方位词，可重复
+ * （「图书馆南门伞架」→「图书馆南门」→「图书馆」）。
+ *
+ * 只处理结尾：中文地点里修饰几乎总在尾部。摘的过程是「先杂物、后入口」，
+ * 因为杂物词往往在入口词外面（南门**伞架**）。
+ *
+ * ⚠️ 与 `normalizePlaceText` 里那条「去掉方向」的替换不同：那条注释说
+ * 「方向不改变地点身份」，但 `directionsIn` 仍然看得见这些方向，
+ * 两条其实是矛盾的。这里不动那条（它的行为已被既有测试覆盖），
+ * 只在打分阶段补齐这个缺口。
+ */
+function stripTrailingDirectionWords(text: string): string {
+  let result = text;
+  // 上界给宽一点：一层杂物 + 一层入口 + 一层方位，三轮够用。
+  for (let guard = 0; guard < 6; guard += 1) {
+    const hit = [...OBJECT_WORDS, ...ENTRANCE_WORDS].find(
+      // 必须留下**非空**的词干：「伞架」这种整体输入不该被摘成空串，
+      // 那样它会匹配到第一个候选（子串包含 0/0 的退化情形）。
+      (word) => result.length > word.length && result.endsWith(word)
+    );
+    if (!hit) break;
+    result = result.slice(0, -hit.length);
+  }
+  return result;
+}
+
 function directionsIn(text: string): Set<string> {
   const found = new Set<string>();
   // 「东南」这类双字词要先判，避免「东」「南」各记一次导致集合法比较失真。
@@ -422,15 +533,37 @@ function scoreLabel(normalized: string, candidate: string): number {
   const inputDirs = directionsIn(normalized);
   const candidateDirs = directionsIn(candidate);
 
-  if (inputDirs.size > 0) {
+  /*
+   * 方向词可能只是「同一栋楼的哪个门」，不改变地点身份。
+   *
+   * 例：「图书馆南门」应当落到「图书馆」，而不是被方向规则判 0 分
+   * （唯一含「南」的候选是**另一个建筑**「图书馆南馆」，相似度只有 0.43，
+   * 于是整条匹配不到、坐标留 NULL、地图上一条都没有）。
+   *
+   * 做法是**先摘掉结尾的入口词再比方向**，而不是直接忽略方向 ——
+   * 直接忽略会让「东区食堂」匹配上「西区食堂」，那是把用户指到校园另一头。
+   * 摘掉之后「东区食堂」是「区食堂」（含「东」是词首，不在结尾，摘不掉），
+   * 方向集仍然是 `{东}` 对 `{西}`，照旧判 0。
+   *
+   * 两侧都摘：输入是「图书馆南门」、候选可能写成「图书馆南门」；
+   * 输入是「二校门」、候选是「二校门」时都不受影响（「二校门」以「校门」
+   * 结尾，不在入口词表里）。
+   */
+  const strippedInput = stripTrailingDirectionWords(normalized);
+  const strippedCandidate = stripTrailingDirectionWords(candidate);
+  const effectiveInputDirs = directionsIn(strippedInput);
+  const effectiveCandidateDirs = directionsIn(strippedCandidate);
+
+  if (effectiveInputDirs.size > 0) {
     // 输入指明了方向：候选必须完全一致（「图书馆北馆」≠「图书馆」）。
     const same =
-      candidateDirs.size === inputDirs.size &&
-      [...candidateDirs].every((d) => inputDirs.has(d));
+      effectiveCandidateDirs.size === effectiveInputDirs.size &&
+      [...effectiveCandidateDirs].every((d) => effectiveInputDirs.has(d));
     if (!same) return 0;
   }
 
-  const noDirectionPenalty = inputDirs.size === 0 && candidateDirs.size > 0 ? 0.78 : 1;
+  const noDirectionPenalty =
+    effectiveInputDirs.size === 0 && effectiveCandidateDirs.size > 0 ? 0.78 : 1;
 
   if (normalized === candidate) return 1;
 
@@ -450,6 +583,46 @@ export interface LandmarkResolution {
   confidence: number;
   /** 命中的写法（标准名或某个别名）。 */
   matchedLabel: string;
+}
+
+/**
+ * 把「用户输入的地点文本」解析成坐标。这是**模糊匹配的实际用武之地**。
+ *
+ * 用户会写「六教」「第六教学楼」「6教A座三层」，也会写「图书馆北馆」。
+ * 这些都不该要求用户去地图上点一次 —— 只要文本能唯一对应到校园里
+ * 一个地点，就应当直接用它。
+ *
+ * ## 为什么放在这里，而不是 server.ts
+ *
+ * 原先它是 `server.ts` 里的一个私有包装。灌演示数据、回填老数据也都要用
+ * 它，而那些逻辑在 `db.ts` 里 —— 从 `server.ts` 导入会形成循环依赖
+ * （server → db → server）。它本身几乎不含逻辑（`resolveLandmark` 加一个
+ * 固定的 `source: "dictionary"`），放在字典旁边更贴近语义。
+ *
+ * 解析不出来时返回 null（而不是抛错）。理由：
+ *   - 地点匹配是**增强**功能，不该因为地名不在字典里就让整个请求失败；
+ *   - 解析失败时调用方退回纯文字匹配，用户仍然拿得到结果。
+ *
+ * 返回的 `source` 很重要：`dictionary` 表示坐标是根据地名估算的
+ * （误差可达百米），前端据此决定措辞 —— 不能对估算坐标说「就在你附近」。
+ * 它同时也是「不要把这个点当成用户亲手选的」的依据（见 coordinate_source）。
+ */
+export function resolveLocationInput(
+  text: string | undefined
+): { coordinates: { latitude: number; longitude: number }; source: "dictionary"; landmarkName: string } | null {
+  if (!text?.trim()) return null;
+
+  const resolved = resolveLandmark(text);
+  if (!resolved) return null;
+
+  return {
+    coordinates: {
+      latitude: resolved.landmark.latitude,
+      longitude: resolved.landmark.longitude
+    },
+    source: "dictionary",
+    landmarkName: resolved.landmark.name
+  };
 }
 
 /**

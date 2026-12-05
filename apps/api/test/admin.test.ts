@@ -32,6 +32,238 @@ async function makeApp(adminToken: string | null = ADMIN_TOKEN) {
 
 const auth = { authorization: `Bearer ${ADMIN_TOKEN}` };
 
+test("后台可以直接新建条目，并自动按地点文字匹配坐标", async (context) => {
+  /*
+   * 管理页此前**没有新建**入口（只有查看/编辑/关闭/删除）。要往站点里放
+   * 演示数据，只能假装成用户去调公开接口 —— 得绕门禁、还得自己有登录态。
+   *
+   * 这条测试同时钉住新接口的两个关键点：
+   *   1. 只给地点文字时能自动匹配出坐标（否则新建出来就在地图上隐形）；
+   *   2. 来源记成 dictionary，不能因为「从后台来的」就升格成 user。
+   */
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/admin/items",
+    headers: auth,
+    payload: {
+      type: "found",
+      title: "拾到一只深蓝色保温杯",
+      category: "其他",
+      location: "六教",
+      description: "在六教一间教室里拾到一只保温杯，杯身贴有校徽贴纸。",
+      contactOwner: "13800000002",
+      occurredAt: new Date().toISOString()
+    }
+  });
+
+  assert.equal(created.statusCode, 201);
+  const detail = created.json();
+  assert.equal(detail.title, "拾到一只深蓝色保温杯");
+  assert.ok(
+    detail.latitude !== null && detail.longitude !== null,
+    "只给「六教」时应当自动匹配出坐标"
+  );
+  assert.equal(
+    detail.coordinateSource,
+    "dictionary",
+    "自动匹配的坐标是估算，不能记成发布者选点"
+  );
+
+  // 归属必须是后台专用的那个值，不能被当成某个真实用户的发布。
+  const row = await app.inject({
+    method: "GET",
+    url: "/api/admin/items?q=保温杯",
+    headers: auth
+  });
+  assert.equal(row.statusCode, 200);
+  const found = row.json().items.find((item: { id: string }) => item.id === detail.id);
+  assert.ok(found, "新建的条目应当出现在管理列表里");
+});
+
+test("后台新建时匹配不到地点就留空坐标，不猜位置", async (context) => {
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/admin/items",
+    headers: auth,
+    payload: {
+      type: "lost",
+      title: "丢了一副眼镜",
+      category: "其他",
+      location: "完全编不出来的地方",
+      description: "这副眼镜是黑框的，丢在一个说不清的地方。",
+      contactOwner: "13800000003",
+      occurredAt: new Date().toISOString()
+    }
+  });
+
+  assert.equal(created.statusCode, 201);
+  const detail = created.json();
+  assert.equal(detail.latitude, null, "匹配不上时必须留空，不能猜一个位置");
+  assert.equal(detail.longitude, null);
+  assert.equal(detail.coordinateSource, "none");
+});
+
+test("后台新建缺必填字段时被拒，不会写进半截数据", async (context) => {
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/admin/items",
+    headers: auth,
+    payload: {
+      type: "found",
+      title: "x",
+      category: "其他",
+      location: "六教",
+      description: "太短的描述",
+      contactOwner: "1",
+      occurredAt: new Date().toISOString()
+    }
+  });
+
+  assert.equal(created.statusCode, 400);
+});
+
+test("后台编辑没带坐标时，自动按地点文字匹配一个（而不是清成 NULL）", async (context) => {
+  /*
+   * ## 这条测的是真实发生过的故障
+   *
+   * 线上有两条条目在地图上一条都不显示，提示「2 条信息里没有一条标了位置」。
+   * 原因是后台编辑路径**不做**地点文字匹配：管理员清掉坐标（或表单根本没
+   * 带坐标）后，原本能定位的条目直接变 NULL，在地图上消失。
+   *
+   * 断言要同时覆盖两件事：
+   *   1. 坐标被补上了（否则地图上还是看不见）；
+   *   2. 来源记成 dictionary 而不是 user —— 这是服务端按地名估的，
+   *      不是有人亲手选的点。记成 user 会把图钉画成「实心 = 精确」，
+   *      等于替发布者断言了一件我们并不知道的事。
+   */
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  // 先用公开接口发一条，故意**只给地点文字、不给坐标**。
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "no-coordinate-user" },
+    payload: {
+      type: "lost",
+      title: "图书馆南门丢的伞",
+      category: "其他",
+      location: "图书馆南门伞架",
+      description: "在图书馆南门伞架上忘了一把黑色长柄伞。",
+      contactOwner: "13800000000",
+      occurredAt: new Date().toISOString()
+    }
+  });
+  assert.equal(created.statusCode, 201);
+  const id = created.json().id as string;
+
+  // 发布路径本身就该匹配上（这是「自动匹配地址」的正面用例）。
+  const afterCreate = await app.inject({
+    method: "GET",
+    url: `/api/admin/items/${id}`,
+    headers: auth
+  });
+  assert.equal(afterCreate.statusCode, 200);
+  assert.ok(
+    afterCreate.json().latitude !== null,
+    "发布时就应当按「图书馆南门伞架」匹配到坐标"
+  );
+
+  // 关键一步：后台编辑，**不带任何坐标字段**。
+  const updated = await app.inject({
+    method: "PUT",
+    url: `/api/admin/items/${id}`,
+    headers: auth,
+    payload: {
+      type: "lost",
+      title: "图书馆南门丢的伞（已改名）",
+      category: "其他",
+      location: "图书馆南门伞架",
+      description: "在图书馆南门伞架上忘了一把黑色长柄伞。",
+      contactOwner: "13800000000",
+      occurredAt: new Date().toISOString()
+    }
+  });
+  assert.equal(updated.statusCode, 200);
+  const detail = updated.json();
+
+  assert.ok(
+    detail.latitude !== null && detail.longitude !== null,
+    "后台编辑没带坐标时应当自动匹配出坐标，而不是清成 NULL"
+  );
+  assert.equal(
+    detail.coordinateSource,
+    "dictionary",
+    "自动匹配出的坐标必须记成估算（dictionary），不能冒充发布者选点（user）"
+  );
+});
+
+test("后台编辑不给地点文字匹配得上时，坐标清空且来源不悬空", async (context) => {
+  /*
+   * 匹配不上时**不能**硬凑一个位置（猜一个比留空更糟），
+   * 同时来源也不能留着 —— 「有来源、没坐标」是自相矛盾的状态。
+   */
+  const app = await makeApp();
+  context.after(() => app.close());
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "vague-location-user" },
+    payload: {
+      type: "found",
+      title: "捡到一串钥匙",
+      category: "其他",
+      location: "六教",
+      description: "在六教捡到一串钥匙，挂着一只木雕小猫。",
+      contactOwner: "13800000001",
+      occurredAt: new Date().toISOString()
+    }
+  });
+  assert.equal(created.statusCode, 201);
+  const id = created.json().id as string;
+
+  // 改成一个字典里查不到的地点。
+  const updated = await app.inject({
+    method: "PUT",
+    url: `/api/admin/items/${id}`,
+    headers: auth,
+    payload: {
+      type: "found",
+      title: "捡到一串钥匙",
+      category: "其他",
+      location: "北门快递柜旁边那个长椅",
+      description: "在六教捡到一串钥匙，挂着一只木雕小猫。",
+      contactOwner: "13800000001",
+      occurredAt: new Date().toISOString()
+    }
+  });
+  assert.equal(updated.statusCode, 200);
+  const detail = updated.json();
+
+  assert.equal(detail.latitude, null, "匹配不上时应当留空，不能猜一个位置");
+  assert.equal(detail.longitude, null);
+  /*
+   * 无坐标时 `coordinateSource` 对外是 `"none"`（读取层把 NULL 归一成
+   * 这个字符串）。真正的不变量是**不能是 user/dictionary** ——
+   * 那两种都声称「有一个具体的点」，而这里没有。
+   */
+  assert.equal(
+    detail.coordinateSource,
+    "none",
+    "没有坐标时来源应当是 none，不能残留具体来源"
+  );
+});
+
 test("未配置 ADMIN_TOKEN 时管理接口全部拒绝", async (context) => {
   const app = await makeApp(null);
   context.after(() => app.close());

@@ -54,6 +54,76 @@ test("只有显式关闭才关闭门禁", () => {
   }
 });
 
+test("门禁开启时坐标回填照样执行（线上就是这个配置）", async () => {
+  /*
+   * ## 这条测试对应一个会「静默失效」的错误接线
+   *
+   * 回填最初被挂在 `seedAllowed` 下面（`seed ?? !loginRequired`）。
+   * 而**线上恰好门禁是开的**：云托管设了 `LOGIN_REQUIRED=1`，
+   * 于是 `seedAllowed === false`，回填压根不跑 —— 这个修复在最需要它的
+   * 环境里完全不起作用，而本地（门禁关）测试却全绿。
+   *
+   * 所以这里必须用**与线上相同的配置**（loginRequired: true 且不灌数据）
+   * 来验：先造一条缺坐标的老数据，再启动服务，看它有没有被补上。
+   */
+  const root = mkdtempSync(path.join(os.tmpdir(), "guixun-gate-backfill-"));
+  const testDatabase = await createTestDatabase({ label: "gate_backfill" });
+  const db = testDatabase.database;
+
+  // 模拟「门禁开启、且库里有老数据」——服务启动前就先有这一条。
+  const oldId = "legacy-item-without-coordinates";
+  await db
+    .prepare(
+      `
+      INSERT INTO items (
+        id, owner_user_id, type, title, category, location, occurred_at,
+        description, contact_owner, status, created_at, updated_at
+      ) VALUES (?, 'legacy-owner', 'lost', '旧数据', '其他', '六教', ?, '用于测试的历史条目描述。', '13800000000', 'open', ?, ?)
+      `
+    )
+    .run(
+      oldId,
+      new Date().toISOString(),
+      new Date().toISOString(),
+      new Date().toISOString()
+    );
+
+  const app = await buildServer({
+    database: db,
+    uploadsDir: path.join(root, "uploads"),
+    webDistDir: path.join(root, "web"),
+    // 与线上一致：门禁开、不灌演示数据。
+    loginRequired: true,
+    seed: false
+  });
+
+  try {
+    const row = (await db
+      .prepare("SELECT latitude, longitude, coordinate_source FROM items WHERE id = ?")
+      .get(oldId)) as {
+      latitude: number | null;
+      longitude: number | null;
+      coordinate_source: string | null;
+    };
+    assert.ok(
+      row.latitude !== null && row.longitude !== null,
+      "门禁开启时也必须回填，否则线上那些老条目永远不会出现在地图上"
+    );
+    assert.equal(row.coordinate_source, "dictionary", "回填的是估算坐标");
+
+    // 顺带确认没有把演示数据灌进来（`seed: false` 的语义没被带坏）。
+    const total = (await db
+      .prepare("SELECT COUNT(*) AS count FROM items")
+      .get()) as { count: number };
+    assert.equal(Number(total.count), 1, "传 seed: false 时不应灌演示数据");
+    void app;
+  } finally {
+    await app.close();
+    await testDatabase.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("状态说明能区分「门禁关闭」与「未配 AppSecret」", () => {
   assert.match(describeLogin(false, true), /门禁当前已关闭/);
   // 开发模式下要说清楚它并不校验真实微信身份，避免误解为已在拦人。

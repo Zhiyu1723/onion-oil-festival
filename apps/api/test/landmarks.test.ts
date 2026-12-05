@@ -128,6 +128,99 @@ test("互相包含的地名不能混为一谈", () => {
   }
 });
 
+/**
+ * 真实的地点写法必须匹配到**指定的那个**地点。
+ *
+ * ## 为什么逐条钉死目标地名，而不是只断言「匹配到了」
+ *
+ * 只要求 `resolveLandmark` 非空的话，「东区食堂」匹配到「西区食堂」也会通过，
+ * 而那是把用户指到校园另一头 —— 比匹配不到更糟。所以每条都写明期望的 id。
+ *
+ * ## 这组用例的来历
+ *
+ * 「图书馆南门伞架」曾经整条匹配不到，坐标落 NULL，地图上一条都没有。
+ * 根因是方向规则：归一后含方向字「南」，于是要求候选也含「南」，
+ * 而唯一含「南」的候选是**另一栋建筑**「图书馆南馆」，二元组相似度只有
+ * 0.43，低于阈值 → 判定不匹配。附带发现「西操」压根不在字典里。
+ *
+ * 修法是：打分前先摘掉**结尾**的杂物词与入口词
+ * （「图书馆南门伞架」→「图书馆南门」→「图书馆」）。
+ * 摘的是**结尾**的「南**门**」，不是任意「南」——
+ * 所以「图书馆北馆」照旧是另一栋楼，「图书馆北」照旧落到北馆。
+ */
+test("真实地点写法匹配到指定的地点（含「南门伞架」这类带方位后缀的写法）", () => {
+  const cases: Array<[string, string]> = [
+    // 带上「哪栋楼的哪个门、放在哪个家具上」——这是用户最自然的写法
+    ["图书馆南门伞架", "tushuguan"],
+    ["图书馆南门", "tushuguan"],
+    ["图书馆二层", "tushuguan"],
+    ["六教快递柜", "liujiao"],
+    ["三教门口", "sanjiao"],
+    ["紫荆公寓楼下", "zijinggongyu"],
+    // 「西操」此前不在字典里，得分为 0
+    ["西操", "xicaochang"],
+    ["西大操场", "xicaochang"],
+    ["紫操", "zijingcaochang"],
+    // 这些是既有的正确行为，一起钉住，防止新规则把它们搞坏
+    ["图书馆北馆", "tushuguanbeiguan"],
+    ["图书馆", "tushuguan"],
+    ["东区食堂一层", "dongqushitang"],
+    ["西区食堂", "xiqushitang"],
+    ["二校门", "erxiaomen"],
+    // 注意 id 是 daxuetang（历史上的拼写），不是 dalitang。
+    ["大礼堂前面", "daxuetang"],
+    ["主楼广场", "zhulou"],
+    ["紫荆公寓 12 号楼", "zijinggongyu"]
+  ];
+
+  for (const [input, expectedId] of cases) {
+    const resolved = resolveLandmark(input);
+    assert.ok(resolved, `「${input}」应当能解析`);
+    assert.equal(
+      resolved.landmark.id,
+      expectedId,
+      `「${input}」应当解析到 ${expectedId}，实际是 ${resolved.landmark.id}`
+    );
+  }
+});
+
+test("摘掉方位后缀不能把「东区食堂」串到「西区食堂」", () => {
+  /*
+   * 这是新规则最大的风险点。
+   *
+   * 「图书馆南门」要能落到「图书馆」，就必须对方向字放宽 —— 而一旦放宽过头，
+   * 「东区食堂」就会匹配上「西区食堂」（两者只差一个方向字）。
+   *
+   * 区别在于**位置**：入口/杂物词在结尾（「图书馆南门」的「南门」在末尾），
+   * 而「东区食堂」的「东」在词首，摘不到。所以两边必须分得清。
+   */
+  const east = resolveLandmark("东区食堂");
+  const west = resolveLandmark("西区食堂");
+  assert.ok(east && west);
+  assert.notEqual(east.landmark.id, west.landmark.id);
+
+  // 反向也要挡住：写「西区食堂」不能落到东区。
+  assert.equal(resolveLandmark("西区食堂")?.landmark.id, "xiqushitang");
+  assert.equal(resolveLandmark("东区食堂")?.landmark.id, "dongqushitang");
+});
+
+test("只有杂物词、摘完什么都不剩的输入仍然不匹配", () => {
+  /*
+   * 摘词有个退化陷阱：若允许把整个输入摘空，「伞架」就会变成空串，
+   * 而空串与任何候选都满足 `includes`，于是匹配到第一个地名 ——
+   * 用户没说是哪儿，系统替他挑了一个。
+   *
+   * 所以摘词时要求留下非空词干。这条测试守住它。
+   */
+  for (const text of ["伞架", "快递柜", "长椅", "垃圾桶", "南门"]) {
+    assert.equal(
+      resolveLandmark(text),
+      null,
+      `「${text}」只是个物件/方位词，不该解析成某个地点`
+    );
+  }
+});
+
 test("不在字典里的地点返回 null，而不是硬凑一个最近邻", () => {
   // 张冠李戴比返回 null 更糟：用户会跑去错误的地点。
   for (const text of ["中关村地铁站", "五道口", "完全不存在的地方", "北京大学"]) {

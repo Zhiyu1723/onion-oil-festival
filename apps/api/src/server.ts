@@ -24,6 +24,7 @@ import {
   type LoginIdentity
 } from "./auth.js";
 import {
+  backfillItemCoordinates,
   openDatabase,
   readDatabaseConfig,
   seedDemoData,
@@ -37,7 +38,7 @@ import {
   type Coordinates
 } from "./coordinates.js";
 import { nearbyItems } from "./geo.js";
-import { resolveLandmark } from "./landmarks.js";
+import { resolveLandmark, resolveLocationInput } from "./landmarks.js";
 import {
   createImageStorage,
   type ImageStorage
@@ -60,6 +61,17 @@ const CATEGORIES = new Set([
 
 /** 管理后台走独立的 `ADMIN_TOKEN`，不受登录门禁约束。 */
 const ADMIN_PREFIX = "/api/admin/";
+
+/**
+ * 后台新建条目时挂的归属值。
+ *
+ * `items.owner_user_id` 是 `NOT NULL` 但**没有外键**（只有 `item_images`
+ * 有外键指向 `items`），所以这里可以放一个固定标识，不必先建一个用户。
+ *
+ * 用一个显眼的、不可能是真实 openid 的值：后台造的数据不该被误当成
+ * 某个真实用户的发布（公开列表里的 `isOwner` 判断依赖它）。
+ */
+const ADMIN_ITEM_OWNER_ID = "admin-console";
 
 /** 认证相关的接口本身必须放行，否则永远登不进去。 */
 const LOGIN_EXEMPT_PREFIXES = ["/api/auth/", "/api/health"] as const;
@@ -297,37 +309,14 @@ function parseCoordinatesOrFail(
  */
 const NEARBY_DEFAULT_RADIUS_METERS = 1000;
 
-/**
- * 把「用户输入的地点文本」解析成坐标。这是**模糊匹配的实际用武之地**。
+/*
+ * `resolveLocationInput`（把地点文本解析成坐标）已搬到 `landmarks.ts`。
  *
- * 用户会写「六教」「第六教学楼」「6教A座三层」，也会写「图书馆北馆」。
- * 这些都不该要求用户去地图上点一次 —— 只要文本能唯一对应到校园里
- * 一个地点，就应当直接用它做附近筛选。
- *
- * 解析不出来时返回 null（而不是抛错）。理由：
- *   - 附近筛选是**增强**功能，不该因为地名不在字典里就让整个请求失败；
- *   - 解析失败时接口退化成纯文字匹配，用户仍然拿得到结果。
- *
- * 返回的 `source` 很重要：`dictionary` 表示坐标是根据地名估算的
- * （误差可达百米），前端据此决定措辞 —— 不能对估算坐标说「就在你附近」。
+ * 搬家的原因：灌演示数据、回填老数据也都要用它，而那些逻辑在 `db.ts` 里，
+ * 从 `server.ts` 导入会形成循环依赖（server → db → server）。
+ * 这个包装本身没什么逻辑（`resolveLandmark` + 固定 `source: "dictionary"`），
+ * 放在字典旁边反而更贴近它的语义。
  */
-function resolveLocationInput(
-  text: string | undefined
-): { coordinates: Coordinates; source: CoordinateSource; landmarkName: string } | null {
-  if (!text?.trim()) return null;
-
-  const resolved = resolveLandmark(text);
-  if (!resolved) return null;
-
-  return {
-    coordinates: {
-      latitude: resolved.landmark.latitude,
-      longitude: resolved.landmark.longitude
-    },
-    source: "dictionary",
-    landmarkName: resolved.landmark.name
-  };
-}
 
 /**
  * 新建物品时该落库的坐标来源。
@@ -338,20 +327,21 @@ function resolveLocationInput(
  * 返回 `null` 表示「没有坐标，也就没有来源可记」。用 NULL 而不是
  * `"none"`：这一列只在有坐标时才有意义，硬塞字符串容易在读取时误判。
  *
- * ## 编辑路径为什么不用这个函数
+ * ## 参数只收 `submitted`
  *
- * 编辑时必须判断「坐标有没有变」，而客户端上报的来源可以伪造，
- * 所以那个判断放在 UPDATE 的 SQL 里，用服务端自己能看到的事实
- * （新旧坐标是否一致）来决定是否保留原来源。见 `/api/items/:id` 的 UPDATE。
+ * 调用方应当传**用户提交的**坐标，而不是最终落库的坐标：最终坐标可能
+ * 是服务端自己按地名估的，那不算「用户选的点」。之前这里收的是合并后的
+ * 坐标，于是后台新建一条只有地名的信息会被记成 `user`（实心图钉 =
+ * 精确位置），而它其实是估算的。
  *
- * @param coordinates 本次提交的坐标（已校验）
- * @param resolvedFromText 服务端从地点文字解析出的坐标（字典估算）
+ * @param submitted 用户/管理员**提交**的坐标（已校验），没提交则为 null
+ * @param resolvedFromText 服务端从地点文字解析出的结果（字典估算）
  */
 function coordinateSourceForCreate(
-  coordinates: Coordinates | null,
+  submitted: Coordinates | null,
   resolvedFromText: { source: CoordinateSource } | null
 ): CoordinateSource | null {
-  if (coordinates) return "user";
+  if (submitted) return "user";
   return resolvedFromText ? resolvedFromText.source : null;
 }
 
@@ -395,10 +385,13 @@ function resolveEditedCoordinateSource(
     longitude: number | null;
     source: string | null;
   } | null,
-  next: Coordinates | null
+  next: Coordinates | null,
+  resolvedFromText: Coordinates | null
 ): CoordinateSource | null {
   if (!next) return null;
-  if (!previous) return "user";
+  if (!previous) {
+    return sameCoordinates(next, resolvedFromText) ? "dictionary" : "user";
+  }
 
   const unchanged =
     previous.latitude !== null &&
@@ -406,7 +399,21 @@ function resolveEditedCoordinateSource(
     Number(previous.latitude) === next.latitude &&
     Number(previous.longitude) === next.longitude;
 
-  if (!unchanged) return "user";
+  if (!unchanged) {
+    /*
+     * 坐标变了，但可能是**服务端自己**从地点文字匹配出来的。
+     *
+     * 之前这里一律返回 user（「坐标变了就是重新选点」）。对用户在编辑页
+     * 重新选点确实如此，但对后台编辑是错的：管理员清掉坐标后，服务端会拿
+     * 地点文字去字典里查一个，那是估算、不是有人亲手选的点。记成 user 会
+     * 把这条画成「实心图钉 = 精确位置」，等于替发布者断言了一件我们并不
+     * 知道的事 —— 而用户会照着这个点去找东西。
+     *
+     * 判据是与字典匹配结果**完全相同**：真正的选点是任意精度的小数，
+     * 不可能恰好等于字典里那两位小数的值。
+     */
+    return sameCoordinates(next, resolvedFromText) ? "dictionary" : "user";
+  }
 
   // 坐标没变：保留原来源。原来源为空（老数据）时只能是 unknown，
   // 不能因为「这次提交带了坐标」就升格成 user。
@@ -414,6 +421,40 @@ function resolveEditedCoordinateSource(
     return previous.source;
   }
   return "unknown";
+}
+
+/** 两组坐标是否完全相同。任一方为空都算不相同。 */
+function sameCoordinates(
+  a: Coordinates | null,
+  b: Coordinates | null
+): boolean {
+  if (!a || !b) return false;
+  return a.latitude === b.latitude && a.longitude === b.longitude;
+}
+
+/**
+ * 最终落库的坐标：优先用提交的，没有就拿地点文字去字典里查一个。
+ *
+ * 抽成一个函数是因为**三条路径共用这条规则**（用户发布、后台新建、
+ * 后台编辑）。分开写必然有一条会漏掉自动匹配 —— 线上正是这样出的故障：
+ * 在后台改一条信息，坐标就被清成 NULL，条目在地图上直接消失。
+ *
+ * 同时返回 `fromText`（字典解析的**完整结果**，含 `source`），
+ * 让调用方能据此把来源记成 dictionary 而不是 user：
+ * 估算出来的点不该冒充发布者亲手选的点。
+ */
+function resolveItemCoordinates(
+  submitted: Coordinates | null,
+  location: string
+): {
+  coordinates: Coordinates | null;
+  fromText: { coordinates: Coordinates; source: CoordinateSource; landmarkName: string } | null;
+} {
+  if (submitted) {
+    return { coordinates: submitted, fromText: null };
+  }
+  const fromText = resolveLocationInput(location);
+  return { coordinates: fromText?.coordinates ?? null, fromText };
 }
 
 /**
@@ -967,15 +1008,47 @@ export async function buildServer(
   // 原因：seedDemoData 只在 items 为空时插入，所以「清空数据」之后
   // 一重启就会被重新灌满演示条目——用户以为清干净了，其实没有。
   // 需要演示数据时显式传 seed: true。
-  if (options.seed ?? !loginRequired) {
+  const seedAllowed = options.seed ?? !loginRequired;
+  if (seedAllowed) {
     await seedDemoData(database);
   }
+
+  /*
+   * 给「有地点文字、没有坐标」的老数据补上坐标。
+   *
+   * 自动匹配地点是后来才加上的，在此之前发布的条目坐标是 NULL —— 它们
+   * 在地图上一条都不显示，而发布者明明写了清楚的地点。用户看到的就是
+   * 「2 条信息里没有一条标了位置」。
+   *
+   * 只在启动时做一次，且只碰 NULL 的行：已有坐标（尤其是用户亲手选的
+   * 精确点）绝不会被改写。
+   *
+   * ## 为什么**不**跟 `seedAllowed` 共用开关（踩过一次）
+   *
+   * 一开始把回填挂在了 `seedAllowed` 下面，理由是「测试传 `seed: false`
+   * 时要拿到干净库」。但那个开关在**线上恰好是关的**：
+   * 云托管设了 `LOGIN_REQUIRED=1`（登录门禁开着），而
+   * `seedAllowed = seed ?? !loginRequired` —— 于是回填压根不会执行，
+   * 这个修复在最需要它的那个环境里完全不起作用。
+   *
+   * 教训：一个开关只应控制一件事。灌演示数据和修老数据是两回事，
+   * 前者按环境决定，后者是幂等的迁移、任何环境都该跑。
+   * 测试若要「干净库」的确定状态，应当靠 `seed: false` 控制灌数据，
+   * 而不是顺带把回填也关掉 —— 回填只碰 NULL 行，本来就不会干扰测试。
+   */
+  const backfilled = await backfillItemCoordinates(database);
   await auth.purgeExpiredSessions();
 
   const app = Fastify({
     logger: options.logger ?? false,
     bodyLimit: 2 * 1024 * 1024
   });
+
+  if (backfilled.filled > 0 || backfilled.remaining > 0) {
+    app.log.info(
+      `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点`
+    );
+  }
 
   /**
    * 容忍「声明了 application/json 但没有请求体」的请求。
@@ -1584,15 +1657,16 @@ export async function buildServer(
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
-    const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
+    const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
     /*
      * 用户没在地图上选点时，退回用地点文字去字典里查一次。
      * 这不是给用户看的，而是为了让「附近」功能对只有文字描述的老式上报
      * 也能起作用 —— 同时**如实记下来**这是估算值。
      */
-    const resolvedFromText = coordinates
-      ? null
-      : resolveLocationInput(location);
+    const { coordinates, fromText: resolvedFromText } = resolveItemCoordinates(
+      submittedCoordinates,
+      location
+    );
 
     const id = randomUUID();
     const now = new Date().toISOString();
@@ -1622,9 +1696,9 @@ export async function buildServer(
           contactOwner,
           now,
           now,
-          coordinates?.latitude ?? resolvedFromText?.coordinates.latitude ?? null,
-          coordinates?.longitude ?? resolvedFromText?.coordinates.longitude ?? null,
-          coordinateSourceForCreate(coordinates, resolvedFromText)
+          coordinates?.latitude ?? null,
+          coordinates?.longitude ?? null,
+          coordinateSourceForCreate(submittedCoordinates, resolvedFromText)
         );
 
       const insertImage = tx.prepare(
@@ -1873,9 +1947,17 @@ export async function buildServer(
       | { latitude: number | null; longitude: number | null; source: string | null }
       | undefined;
 
+    /*
+     * 第三个参数是「服务端从地点文字匹配出的坐标」。
+     *
+     * 用户编辑路径**不做**自动匹配（传 null），这是有意的：发布页会逼用户
+     * 在图上选点，所以编辑时把坐标清空是一个明确的意图（「我不再标位置了」），
+     * 不该被悄悄补一个估算点回去。
+     */
     const coordinateSource = resolveEditedCoordinateSource(
       previous ?? null,
-      coordinates
+      coordinates,
+      null
     );
 
     const now = new Date().toISOString();
@@ -2202,6 +2284,93 @@ export async function buildServer(
   });
 
   /** 管理页编辑：可改内容，也可直接改状态。 */
+  /**
+   * 后台新建一条信息。
+   *
+   * ## 为什么要有这个接口
+   *
+   * 管理页此前只能查看、编辑、关闭、删除 —— **没有新建**。想往站点里放
+   * 几条演示数据，只能假装成用户去调公开接口，绕门禁、还得自己有登录态。
+   * 运营动作应当在后台完成。
+   *
+   * ## 与用户发布的区别
+   *
+   * - 归属：用户发布用登录态里的 user id；后台新建用一个固定的后台归属值，
+   *   这样运营造的数据不会被误当成某个真实用户的发布（`items.owner_user_id`
+   *   上没有外键，所以这个值不需要先在 `users` 里存在）。
+   * - 其余校验、坐标自动匹配、坐标来源记录**完全共用**同一套函数，
+   *   避免两条路径的行为漂移（线上那次「后台改一下坐标就没了」正是漂移）。
+   */
+  app.post("/api/admin/items", async (request, reply) => {
+    const body = (request.body ?? {}) as ItemInput & { status?: unknown };
+
+    const type = parseItemType(body.type);
+    const title = requireText(body.title, "物品名称", 2, 80);
+    const category = parseCategory(body.category);
+    const location = requireText(body.location, "地点", 2, 100);
+    const description = requireText(body.description, "详细描述", 8, 1000);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const occurredAt = parseIsoDate(body.occurredAt);
+    const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
+    const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
+
+    // 没给坐标就按地点文字自动匹配一个 —— 与用户发布同一条规则。
+    const { coordinates, fromText } = resolveItemCoordinates(
+      submittedCoordinates,
+      location
+    );
+
+    const requested =
+      typeof body.status === "string" && body.status.trim()
+        ? body.status.trim()
+        : "open";
+    if (!["open", "contacted", "closed"].includes(requested)) {
+      throw new ApiError(400, "状态取值不支持", "BAD_REQUEST");
+    }
+
+    const id = randomUUID();
+    const now = new Date().toISOString();
+
+    await database.transaction(async (tx) => {
+      await tx
+        .prepare(
+          `
+          INSERT INTO items (
+            id, owner_user_id, type, title, category, location, occurred_at,
+            description, contact_owner, status, created_at, updated_at,
+            latitude, longitude, coordinate_source
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `
+        )
+        .run(
+          id,
+          ADMIN_ITEM_OWNER_ID,
+          type,
+          title,
+          category,
+          location,
+          occurredAt,
+          description,
+          contactOwner,
+          requested,
+          now,
+          now,
+          coordinates?.latitude ?? null,
+          coordinates?.longitude ?? null,
+          coordinateSourceForCreate(submittedCoordinates, fromText)
+        );
+
+      const insertImage = tx.prepare(
+        "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
+      );
+      for (const [index, url] of imageUrls.entries()) {
+        await insertImage.run(id, url, index);
+      }
+    });
+
+    return reply.code(201).send(await adminItemDetail(database, id));
+  });
+
   app.put("/api/admin/items/:id", async (request) => {
     const { id } = request.params as { id: string };
     const exists = await database
@@ -2219,7 +2388,21 @@ export async function buildServer(
     const description = requireText(body.description, "详细描述", 8, 1000);
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
-    const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
+    const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
+
+    /*
+     * 与用户端发布保持一致：没给坐标时，拿地点文字去字典里查一次。
+     *
+     * 之前后台编辑**不做**这件事，于是「改个错别字」之类的操作只要没回填
+     * 坐标，原来有位置的条目就会变成 NULL —— 在地图上直接消失。
+     * 管理员看到的是「这条明明填了地点，地图上却没有」。
+     *
+     * 记来源仍然叫 dictionary（估算），不会因为经过后台提交就升格成 user。
+     */
+    const { coordinates, fromText } = resolveItemCoordinates(
+      submittedCoordinates,
+      location
+    );
 
     const status =
       typeof body.status === "string" && body.status.trim()
@@ -2247,7 +2430,13 @@ export async function buildServer(
       longitude: number | null;
       source: string | null;
     };
-    const coordinateSource = resolveEditedCoordinateSource(previous, coordinates);
+    // 传进「从地点文字匹配出的坐标」，让来源能区分「有人选了点」与
+    // 「服务端按地名估的」—— 见 resolveEditedCoordinateSource 的注释。
+    const coordinateSource = resolveEditedCoordinateSource(
+      previous,
+      coordinates,
+      fromText?.coordinates ?? null
+    );
 
     await database
       .prepare(

@@ -1,5 +1,6 @@
 import mysql from "mysql2/promise";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
+import { resolveLocationInput } from "./landmarks.js";
 
 /**
  * 数据访问层：MySQL 连接池 + 一个与原先 `node:sqlite` 形状一致的薄封装。
@@ -329,11 +330,32 @@ export async function seedDemoData(database: AppDatabase): Promise<void> {
     const statement = tx.prepare(`
       INSERT INTO items (
         id, owner_user_id, type, title, category, location, occurred_at,
-        description, contact_owner, status, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        description, contact_owner, status, created_at, updated_at,
+        latitude, longitude, coordinate_source
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const sample of samples) {
+      /*
+       * 演示数据也必须走地点匹配。
+       *
+       * 这些 INSERT 直接写库、不经过 `POST /api/items`，所以以前拿不到坐标 ——
+       * 结果是**灌了一整套演示数据，地图上却一个图钉都没有**，而「附近」
+       * 也永远是空的。演示数据的全部意义就是展示地图，这个缺口把首页
+       * 最显眼的功能变成了空壳。
+       *
+       * 匹配不上就抛出，而不是留空：演示数据是我们自己写的地点字符串，
+       * 认不出来说明字典缺了这个地名（或者字符串写错了）—— 那种情况应当
+       * 在启动时就炸掉，而不是等到有人打开地图才发现少了一个点。
+       */
+      const resolved = resolveLocationInput(sample.location);
+      if (!resolved) {
+        throw new Error(
+          `演示数据的地点「${sample.location}」（条目 ${sample.id}）在校园地名库里查不到。` +
+            "请补进 apps/api/src/landmarks.ts，或把地点改成库里已有的写法。"
+        );
+      }
+
       await statement.run(
         sample.id,
         `seed-owner-${sample.id}`,
@@ -346,9 +368,98 @@ export async function seedDemoData(database: AppDatabase): Promise<void> {
         "13800000000",
         sample.status,
         createdAt,
-        createdAt
+        createdAt,
+        resolved.coordinates.latitude,
+        resolved.coordinates.longitude,
+        // 演示数据的坐标一律是字典估算，绝不能记成 user ——
+        // 那会让地图把它们画成「发布者亲手选的点」，而事实并非如此。
+        "dictionary"
       );
     }
+  });
+}
+
+/**
+ * 给「有地点文字、但没有坐标」的老数据补上坐标。
+ *
+ * ## 为什么需要
+ *
+ * 自动匹配地点是后来才加上的。在此之前发布的条目只有地点文字，
+ * `latitude`/`longitude` 是 NULL —— 于是**它们在地图上一条都不显示**，
+ * 而发布者明明填了清楚的地点。用户看到的现象正是
+ * 「2 条信息里没有一条标了位置」，即使那两条的地点写得很具体。
+ *
+ * 补匹配只做一次、只针对 NULL 的行，所以：
+ *   - 不会覆盖任何已有的坐标（尤其不会覆盖用户亲手选的精确点）；
+ *   - 重启时重复调用也不会反复改写（没有 NULL 行时就什么都不做）。
+ *
+ * 匹配不上的行保持 NULL：猜一个位置比留空更糟（留空至少是诚实的）。
+ *
+ * ## 为什么整个循环放在一个事务里
+ *
+ * 最初的写法是「先 SELECT 出缺坐标的行，再逐行 UPDATE」，并在 UPDATE 上
+ * 加 `AND latitude IS NULL` 当守卫，防「SELECT 之后、UPDATE 之前别人刚好
+ * 写上了坐标」。那个守卫其实**够不着**，给的是虚假的安全感：
+ *
+ *   - 真出竞态时，对方的写入落在本事务的快照之外，UPDATE 仍按旧版本判断，
+ *     守卫照样命中，于是照样覆盖；
+ *   - 没有竞态时，那份 SELECT 名单里本来就只有 NULL 行，守卫恒真、什么
+ *     都没挡住。
+ *
+ * 改成事务之后，SELECT 与所有 UPDATE 在同一个连接里跑完，「读到 NULL
+ * 然后写」这段不再有窗口给别人插进来 —— 竞态从设计上消失，不靠守卫兜。
+ * 代价是启动时多占一个连接几毫秒，相对「悄悄改掉用户亲手选的点」完全值得。
+ *
+ * @returns `filled`＝本轮真正写进坐标的行数（取自 UPDATE 的影响行数，
+ *   不是「遍历了几行」）；`remaining`＝**开始时**缺坐标、且本轮没补成的
+ *   行数，是起始快照的语义，不是跑完后库里的实时缺口。
+ */
+export async function backfillItemCoordinates(
+  database: AppDatabase
+): Promise<{ filled: number; remaining: number }> {
+  return await database.transaction(async (tx) => {
+    const missing = (await tx
+      .prepare(
+        "SELECT id, location FROM items WHERE latitude IS NULL OR longitude IS NULL"
+      )
+      .all()) as Array<{ id: string; location: string }>;
+
+    if (missing.length === 0) {
+      return { filled: 0, remaining: 0 };
+    }
+
+    let filled = 0;
+    for (const item of missing) {
+      const resolved = resolveLocationInput(item.location);
+      if (!resolved) {
+        continue;
+      }
+
+      /*
+       * 计数必须看**真实影响的行数**，而不是「遍历了几行」。
+       *
+       * 之前这里是 `filled += 1`，于是把「匹配上了、但 UPDATE 没命中」的行
+       * 也算成补上了，返回值会撒谎：日志说「补上 3 条」，实际一条都没写。
+       * 这种错不会让功能失效，只会把排查的人带到错的方向 ——
+       * 属于最难发现的一类。`changes` 就是 affectedRows。
+       */
+      const result = await tx
+        .prepare(
+          `
+          UPDATE items
+          SET latitude = ?, longitude = ?, coordinate_source = 'dictionary'
+          WHERE id = ?
+          `
+        )
+        .run(
+          resolved.coordinates.latitude,
+          resolved.coordinates.longitude,
+          item.id
+        );
+      filled += result.changes;
+    }
+
+    return { filled, remaining: missing.length - filled };
   });
 }
 
