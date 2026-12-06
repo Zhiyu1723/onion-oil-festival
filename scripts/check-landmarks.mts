@@ -85,6 +85,10 @@ const EXPECTATIONS: Expectation[] = [
   // ── 宿舍 ──
   { text: "紫荆公寓", expect: "紫荆公寓" },
   { text: "紫荆公寓12号楼", expect: "紫荆公寓" },
+  // 线上回填报的第三条未匹配地点：独立的一栋楼，不能塞进任何宿舍区
+  { text: "19宿舍楼", expect: "19宿舍楼" },
+  { text: "清华大学19号宿舍楼", expect: "19宿舍楼" },
+  { text: "学生公寓19号楼", expect: "19宿舍楼" },
   { text: "南区宿舍", expect: "南区宿舍" },
   { text: "北区宿舍", expect: "北区宿舍" },
   { text: "留学生公寓", expect: "留学生公寓" },
