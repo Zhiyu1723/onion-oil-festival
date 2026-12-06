@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import test, { afterEach } from "node:test";
 import {
   buildNdefRecords,
+  estimateNdefMessageBytes,
   nfcSupportMessage,
+  NTAG213_CAPACITY_BYTES,
   readNdefScheme,
   scanNfcTag,
   writeNfcTag,
@@ -93,7 +95,7 @@ function installFakeWx(options: FakeOptions = {}) {
       }
     },
     writeNdefMessage(
-      writeOptions: CallbackOptions & { records: NdefRecord[] }
+      writeOptions: CallbackOptions & { records: NdefRecord[]; uris?: string[] }
     ) {
       calls.push("writeNdefMessage");
       writes.push(writeOptions.records);
@@ -407,6 +409,76 @@ test("iOS 提示系统碰一碰可读但不可写，write 不创建 Adapter", as
 test("Android 且存在 Adapter 时 nfcSupportMessage 返回 null", () => {
   installFakeWx({ platform: "android" });
   assert.equal(nfcSupportMessage(), null);
+});
+
+test("estimateNdefMessageBytes 按 NDEF 规范计算，并能指出超出 NTAG213 容量", () => {
+  // 本用例的 scheme 为 36 字符：URI 记录 41 字节 + AAR 32 字节 + TLV 3 字节。
+  assert.equal(estimateNdefMessageBytes(payload), 76);
+
+  const longScheme = `weixin://dl/business/?t=${"a".repeat(160)}`;
+  const longBytes = estimateNdefMessageBytes({ ...payload, scheme: longScheme });
+  assert.ok(
+    longBytes > NTAG213_CAPACITY_BYTES,
+    `长链接应超过 NTAG213 的 ${NTAG213_CAPACITY_BYTES} 字节，实际 ${longBytes}`
+  );
+  assert.ok(longBytes > estimateNdefMessageBytes(payload));
+});
+
+test("13012 解析失败：明确是内容被拒，并改用微信生成的 URI 记录重试", async () => {
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    writeError: {
+      errCode: 13012,
+      errMsg: "writeNdefMessage:fail parse NdefMessage failed"
+    }
+  });
+
+  await assert.rejects(writeNfcTag(payload), /NDEF 内容被系统拒绝/);
+  assert.equal(fake.writes.length, 2, "内容被拒时应换一种记录写法重试");
+  assert.deepEqual(
+    fake.writes[0].map(bytesRecord),
+    buildNdefRecords(payload).map(bytesRecord)
+  );
+  assert.equal(fake.writes[1].length, 1, "第二次只提交 AAR，URI 交给微信生成");
+  assert.equal(count(fake.calls, "connect"), 1);
+  assert.equal(count(fake.calls, "offDiscovered"), 1);
+  assert.equal(count(fake.calls, "stopDiscovery"), 1);
+  assert.equal(count(fake.calls, "close"), 1);
+});
+
+test("无错误码但内容被拒时：重试并说明已尝试两种写法", async () => {
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    writeError: { errMsg: "writeNdefMessage:fail invalid parameter" }
+  });
+  await assert.rejects(writeNfcTag(payload), /已尝试 2 种记录写法均被拒绝/);
+  assert.equal(fake.writes.length, 2);
+});
+
+test("13017 系统内部错误：附错误码、原始信息与数据字节数", async () => {
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    writeError: { errCode: 13017, errMsg: "writeNdefMessage:fail system internal error" }
+  });
+
+  const error = await writeNfcTag(payload).then(
+    () => null,
+    (reason: unknown) => reason as Error
+  );
+  assert.ok(error, "13017 必须抛出错误，不能假报成功");
+  assert.match(error.message, /错误码 13017/);
+  assert.match(error.message, /标签离开感应区或标签容量不足/);
+  assert.match(error.message, /本条数据约 76 字节/);
+  // 贴卡类错误换写法没有意义，因此只尝试一次。
+  assert.equal(fake.writes.length, 1);
+});
+
+test("无错误码时不再把 API 名当成关键词：连接类错误仍报连接失败", async () => {
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    writeError: { errMsg: "writeNdefMessage:fail tech has not connected" }
+  });
+  await assert.rejects(writeNfcTag(payload), /连接 NFC 标签失败/);
 });
 
 function bytesRecord(record: NdefRecord): number[][] {

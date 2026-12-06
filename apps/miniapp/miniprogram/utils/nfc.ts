@@ -42,7 +42,10 @@ interface NdefLike {
   close: (options?: CallbackOptions) => void;
   writeNdefMessage?: (
     options: CallbackOptions & {
-      records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>;
+      /** 原始 NDEF 记录；TNF 由微信决定，因此这条路径在真机上需要实测。 */
+      records?: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>;
+      /** 让微信自己生成标准 URI 记录，避免原始 type 字节被平台拒绝。 */
+      uris?: string[];
     }
   ) => void;
 }
@@ -144,6 +147,38 @@ export function buildNdefRecords(
     }
   ];
 }
+
+/**
+ * 估算写进标签的 NDEF 报文总字节数（含 TLV 与终止符）。
+ *
+ * 为什么需要它：NTAG213 这类最常见的圆形贴纸**只有 137 字节**可用，
+ * 而「微信 NFC Scheme + AAR」两条记录很容易接近甚至超过这个数。
+ * 超出容量时平台只回一句含糊的写入失败，因此把字节数显示出来，
+ * 让「标签太小」这个原因可以被直接验证，而不是靠猜。
+ *
+ * 计算按 NDEF 规范：短记录（payload ≤ 255）用 1 字节长度，否则 4 字节；
+ * 记录间不共享字节。ID 为空时不写 ID 长度字段（IL 位为 0）。
+ */
+export function estimateNdefMessageBytes(payload: NfcWritePayload): number {
+  const records = buildNdefRecords(payload);
+  let message = 0;
+  for (const record of records) {
+    const typeLength = record.type.byteLength;
+    const payloadLength = record.payload.byteLength;
+    const idLength = record.id.byteLength;
+    const shortRecord = payloadLength <= 0xff;
+    message += 1 + 1 + (shortRecord ? 1 : 4);
+    if (idLength > 0) {
+      message += 1;
+    }
+    message += typeLength + idLength + payloadLength;
+  }
+  const lengthField = message < 0xff ? 1 : 3;
+  return message + 1 + lengthField + 1;
+}
+
+/** NTAG213（NFC Type 2 贴纸）的 NDEF 可用容量，用于给出可核对的容量提示。 */
+export const NTAG213_CAPACITY_BYTES = 137;
 
 function asBytes(value: unknown): Uint8Array | null {
   try {
@@ -374,35 +409,89 @@ function errorDetails(error: unknown): { code?: number; message: string } {
   return { code: Number.isFinite(code) ? code : undefined, message };
 }
 
+/**
+ * 官方 NFC 错误码 → 可执行的中文说明。
+ *
+ * 之前这里只按 errMsg 里的关键词猜，而微信的错误串**总是以 API 名开头**，
+ * 例如 `writeNdefMessage:fail invalid parameter`。「write」这个关键词因此
+ * 恒为真，所有写入失败都被显示成同一句「请保持标签贴近手机」——
+ * 真正的 errCode（13011 参数无效 / 13012 解析失败 / 13024 技术不支持…）
+ * 被完全吞掉，用户和开发者都看不出原因。所以现在先按 errCode 判定。
+ */
+const NFC_ERROR_MESSAGES: Record<number, string> = {
+  13000: "当前设备或微信版本不支持 NFC。",
+  13001: "NFC 未开启，请在系统设置中开启 NFC 后重试。",
+  13010: "NFC 读写遇到未知错误，请重试。",
+  13011: "NFC 参数无效，写入内容被系统拒绝。",
+  13012: "NDEF 内容被系统拒绝（解析失败）。",
+  13013: "没有扫描到 NFC 标签，请重新贴卡。",
+  13014: "该标签的射频技术不受支持。",
+  13015: "无法从标签上获取所需技术。",
+  13016: "连接 NFC 标签失败。",
+  13017: "系统内部错误，常见原因是标签离开感应区或标签容量不足。",
+  13018: "NFC 扫描尚未开始，请重新读取标签。",
+  13019: "NFC 权限未授权，请在系统设置中允许微信使用 NFC。",
+  13021: "NFC 扫描已经开始，请稍后重试。",
+  13022: "标签已经连接，请重新贴卡后重试。",
+  13023: "标签尚未连接，请重新贴卡后重试。",
+  13024: "当前标签技术不支持该操作，请更换 NDEF 标签。"
+};
+
+/** 去掉 `writeNdefMessage:fail` / `startDiscovery:fail` 这类 API 名前缀。 */
+function stripApiPrefix(message: string): string {
+  return message.replace(/^[A-Za-z]+(?:[.\w]+)?\s*:\s*fail\s*/i, "").trim();
+}
+
+/**
+ * 把错误码与原始错误串附在中文提示后面。
+ *
+ * 光有一句「请保持标签贴近手机」无法定位问题；带上 13011/13012 这类码之后，
+ * 一张截图就能区分「内容被拒」和「贴卡不稳」。
+ */
+function withDiagnostics(text: string, code?: number, raw?: string): string {
+  const notes: string[] = [];
+  if (code !== undefined) {
+    notes.push(`错误码 ${code}`);
+  }
+  const trimmed = (raw ?? "").trim().replace(/\s+/g, " ");
+  if (trimmed.length > 0) {
+    notes.push(trimmed.length > 90 ? `${trimmed.slice(0, 90)}…` : trimmed);
+  }
+  return notes.length === 0 ? text : `${text}（${notes.join("；")}）`;
+}
+
 function chineseError(error: unknown, mode: NfcMode): Error {
   if (error instanceof NfcUserError) {
     return error;
   }
   const { code, message } = errorDetails(error);
-  const normalized = message.toLowerCase();
-  if (
-    code === 13001 ||
-    /nfc.*(not open|not enabled|disabled|closed|turn off)/.test(normalized) ||
-    /未开启|已关闭|开关.*关闭/.test(message)
-  ) {
-    return userError("NFC 未开启，请在系统设置中开启 NFC 后重试。");
+  const prefix = mode === "write" ? "写入 NFC 标签失败" : "读取 NFC 标签失败";
+
+  if (code !== undefined && NFC_ERROR_MESSAGES[code] !== undefined) {
+    return userError(
+      withDiagnostics(`${prefix}：${NFC_ERROR_MESSAGES[code]}`, code, message)
+    );
   }
-  if (
-    code === 13000 ||
-    /not support|unsupported|not available|不支持/.test(normalized)
-  ) {
-    return userError("当前设备或微信版本不支持所需 NFC 功能。");
-  }
-  if (/timeout|timed out|超时/.test(normalized)) {
-    return userError("NFC 操作超时，请将标签贴近手机后重试。");
-  }
-  if (/connect|连接/.test(normalized)) {
-    return userError("连接 NFC 标签失败，请保持标签贴近手机后重试。");
-  }
-  if (/write|写入/.test(normalized)) {
-    return userError("写入 NFC 标签失败，请保持标签贴近手机后重试。");
-  }
-  return userError(mode === "write" ? "NFC 写入失败，请重试。" : "NFC 读取失败，请重试。");
+
+  // 平台没给错误码时退回关键词判断，但只在**去掉 API 名前缀之后**判断，
+  // 否则 `writeNdefMessage:fail` 会让「write」恒为真。
+  const reason = stripApiPrefix(message);
+  const normalized = reason.toLowerCase();
+  const text =
+    /timeout|timed out|超时/.test(normalized)
+      ? "NFC 操作超时，请将标签贴近手机后重试。"
+      : /connect|连接/.test(normalized)
+        ? "连接 NFC 标签失败，请保持标签贴近手机后重试。"
+        : /not support|unsupported|不支持/.test(normalized)
+          ? "当前设备或微信版本不支持所需 NFC 功能。"
+          : /memory|space|size|容量|空间/.test(normalized)
+            ? "标签容量不足，这条数据写不进去。"
+            : mode === "write"
+              ? "写入 NFC 标签失败，请保持标签贴近手机后重试。"
+              : "读取 NFC 标签失败，请保持标签贴近手机后重试。";
+
+  // 没有任何可读原因时，原始 errMsg 至少能证明「确实调用了平台接口」。
+  return userError(withDiagnostics(text, code, message.length > 0 ? message : undefined));
 }
 
 function isAdapter(value: unknown): value is NfcAdapterLike {
@@ -595,20 +684,73 @@ function connectNdef(ndef: NdefLike): Promise<void> {
   });
 }
 
-function writeMessage(
-  ndef: NdefLike,
-  records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>
-): Promise<void> {
+interface WriteAttemptOptions {
+  records?: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>;
+  uris?: string[];
+}
+
+function writeMessage(ndef: NdefLike, options: WriteAttemptOptions): Promise<void> {
   if (typeof ndef.writeNdefMessage !== "function") {
     return Promise.reject(userError("当前设备不支持写入 NDEF，请改用 Android 或 Harmony 手机。"));
   }
   return new Promise<void>((resolve, reject) => {
     try {
-      ndef.writeNdefMessage?.({ records, success: resolve, fail: reject });
+      ndef.writeNdefMessage?.({ ...options, success: resolve, fail: reject });
     } catch (error) {
       reject(error);
     }
   });
+}
+
+/**
+ * 写入方式。第一条是官方文档的原始记录写法；只有平台明确拒绝内容时才降级到
+ * 让微信自己生成 URI 记录，避免因为原始 type 字节不被接受而永远写不进去。
+ */
+function buildWriteAttempts(
+  payload: NfcWritePayload,
+  records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>
+): WriteAttemptOptions[] {
+  return [
+    { records },
+    { records: [records[1] as (typeof records)[number]], uris: [payload.scheme] }
+  ];
+}
+
+/** 平台拒绝「内容本身」而非「贴卡时机」时，才值得换一种记录写法重试。 */
+function shouldRetryWithUriRecord(details: { code?: number; message: string }): boolean {
+  if (details.code === 13011 || details.code === 13012 || details.code === 13024) {
+    return true;
+  }
+  return /parameter|parse|invalid|not support|unsupported/.test(
+    stripApiPrefix(details.message).toLowerCase()
+  );
+}
+
+/**
+ * 组装写入失败提示。
+ *
+ * - 带错误码与原始 errMsg：一张截图就能区分「内容被拒」「技术不支持」「贴卡不稳」；
+ * - 数据超过 NTAG213 的 137 字节时直接点名容量，这是最常见也最容易验证的原因。
+ */
+function writeFailure(
+  details: { code?: number; message: string },
+  attempts: number,
+  sizeBytes: number
+): Error {
+  const mapped = chineseError(
+    { errCode: details.code, errMsg: details.message },
+    "write"
+  ).message;
+  const notes: string[] = [`本条数据约 ${sizeBytes} 字节`];
+  if (attempts > 1) {
+    notes.push(`已尝试 ${attempts} 种记录写法均被拒绝`);
+  }
+  if (sizeBytes > NTAG213_CAPACITY_BYTES) {
+    notes.push(
+      `超过 NTAG213 的 ${NTAG213_CAPACITY_BYTES} 字节可用容量，请改用 NTAG215/216`
+    );
+  }
+  return userError(`${mapped}（${notes.join("；")}）`);
 }
 
 /** 写入 URI + AAR；已有不同 URI 时拒绝覆盖，同 URI 可以安全重写。 */
@@ -617,6 +759,7 @@ export async function writeNfcTag(
   options?: { timeoutMs?: number }
 ): Promise<void> {
   const records = buildNdefRecords(payload);
+  const sizeBytes = estimateNdefMessageBytes(payload);
   await discoverNfc<void>("write", options?.timeoutMs, async (context) => {
     const existingUris = readNdefUris(getMessages(context.discovery));
     if (existingUris.some((uri) => uri !== payload.scheme)) {
@@ -631,7 +774,26 @@ export async function writeNfcTag(
     if (!context.isActive()) {
       throw userError("NFC 操作已结束。");
     }
-    await writeMessage(context.ndef, records);
+
+    const attempts = buildWriteAttempts(payload, records);
+    let lastError: { code?: number; message: string } | undefined;
+    for (const [index, attempt] of attempts.entries()) {
+      if (!context.isActive()) {
+        throw userError("NFC 操作已结束。");
+      }
+      try {
+        await writeMessage(context.ndef, attempt);
+        return;
+      } catch (error) {
+        lastError = errorDetails(error);
+        const isLast = index === attempts.length - 1;
+        // 「贴卡不稳」类错误换写法没用，立刻失败并保留原始原因。
+        if (isLast || !shouldRetryWithUriRecord(lastError)) {
+          throw writeFailure(lastError, index + 1, sizeBytes);
+        }
+      }
+    }
+    throw writeFailure(lastError ?? { message: "" }, attempts.length, sizeBytes);
   });
 }
 

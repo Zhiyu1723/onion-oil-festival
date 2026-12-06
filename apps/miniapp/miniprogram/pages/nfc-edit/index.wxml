@@ -60,9 +60,11 @@
     <view class="write-guide {{focusWrite ? 'write-guide--focus' : ''}}">
       <text class="write-guide__title">写卡与使用说明</text>
       <text>1. 使用安卓或鸿蒙手机的微信真机写入，开发者工具不能模拟 NFC 硬件。</text>
-      <text>2. 使用可写的 NDEF 标签；已有其他物品链接的标签会被拒绝覆盖。</text>
-      <text>3. 拾获者在小程序「NFC」页点「读取一张标签」，贴一下即可进入预填物品的招领页。</text>
-      <text>4. 标签只写入一串随机凭证（含 AAR com.tencent.mm），不含物主联系方式。</text>
+      <text>2. 使用可写的 NDEF 标签；已有其他物品 Scheme 的标签会被拒绝覆盖。</text>
+      <text>3. 圆形小贴纸多为 NTAG213，只有 137 字节；本条数据约 100 字节，若写入报“容量不足”请改用 NTAG215/216。</text>
+      <text>4. 安卓碰一碰可直接拉起；iPhone 需 XS 或更新机型，并点一下系统通知横幅。</text>
+      <text>5. 标签包含微信 Scheme 与 AAR（com.tencent.mm），不包含物主联系方式。</text>
+      <text>6. 写入失败时会显示微信错误码（如 13011 参数无效、13012 解析失败），可据此判断是内容问题还是贴卡问题。</text>
     </view>
   </view>
 

@@ -10,7 +10,11 @@ import {
 import { CATEGORIES } from "../../utils/catalog";
 import { hapticSuccess } from "../../utils/haptics";
 import { pickImages, type ImageSource } from "../../utils/image";
-import { writeNfcTag } from "../../utils/nfc";
+import {
+  estimateNdefMessageBytes,
+  NTAG213_CAPACITY_BYTES,
+  writeNfcTag
+} from "../../utils/nfc";
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "操作没有完成，请稍后重试";
@@ -181,18 +185,35 @@ Page({
     try {
       const payload = await getNfcWritePayload(this.data.assetId, true);
       this.setData({ writePayload: payload });
+      /*
+       * 服务端在未配置官方能力时**也会**返回可写内容（自建降级链接），所以这个
+       * 分支正常情况下不会走到 —— 保留它是为了挡住「服务端改版前后取到的旧响应」，
+       * 那种情况下没有内容可写，报错比写出一个空标签好。
+       */
       if (!payload.scheme) {
         throw new Error(
           payload.configuration?.message ??
-            "服务端尚未配置 WX_NFC_MODEL_ID，暂时不能写入可启动小程序的标签"
+            "服务端没有返回可写入的内容，请返回列表重新进入本页再试"
         );
       }
 
-      this.setData({ progress: "请将空白 NDEF 标签贴近手机背部，写入前请勿移开" });
+      // 先把要写入的字节数显示出来：NTAG213 只有 137 字节，容量不足是写入失败
+      // 最常见也最容易被忽略的原因，用户可以直接和自己的标签参数核对。
+      const sizeBytes = estimateNdefMessageBytes({
+        scheme: payload.scheme,
+        aarPackage: payload.aarPackage
+      });
+      const capacityNote =
+        sizeBytes > NTAG213_CAPACITY_BYTES
+          ? `，已超过 NTAG213 的 ${NTAG213_CAPACITY_BYTES} 字节容量，建议换 NTAG215/216`
+          : "";
+      this.setData({
+        progress: `请将空白 NDEF 标签贴近手机背部，本条数据约 ${sizeBytes} 字节${capacityNote}`
+      });
       await writeNfcTag({ scheme: payload.scheme, aarPackage: payload.aarPackage });
       this.setData({ progress: "写入成功，正在确认标签状态…" });
       await confirmNfcWrite(this.data.assetId, payload.token);
-      this.setData({ writing: false, writeState: "written", progress: "", saveMessage: "NFC 标签已写入。可以用另一部手机打开小程序，在「NFC」页点「读取一张标签」测试。" });
+      this.setData({ writing: false, writeState: "written", progress: "", saveMessage: "NFC 标签已写入，可以用另一部手机测试碰一碰。" });
       hapticSuccess();
       wx.showToast({ title: "标签写入成功", icon: "success" });
       return true;
