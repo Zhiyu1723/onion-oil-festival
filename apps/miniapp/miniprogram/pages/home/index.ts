@@ -28,6 +28,7 @@ import {
   locationOff,
   splitTransition
 } from "../../utils/location-filters";
+import { shouldSetInitialView } from "../../utils/map-view";
 
 const EMPTY_FILTERS: ItemFilters = {
   q: "",
@@ -137,6 +138,15 @@ Page({
     /** 与 markers 下标一一对应，用于点击回查条目。 */
     mappedItems: [] as ItemSummary[],
     /**
+     * 用户是否自己动过这张地图（拖动或捏合缩放）。
+     *
+     * 与地图页同一套道理：`latitude`/`scale` 是受控属性，
+     * 而首页的 `loadItems` 每次都会重算 `mapCenter` —— 从地图页返回、
+     * 下拉刷新、改筛选都会触发重新加载。不锁的话，用户刚拖到的位置
+     * 会被拽回去，看起来像这张图不能拖。
+     */
+    viewLocked: false,
+    /**
      * 地图中心。显式标注为 number，而不是让 `{...CAMPUS_CENTER}` 推断出
      * 字面量类型（那样 setData 传入任意坐标都会被判类型错误）。
      */
@@ -149,6 +159,22 @@ Page({
     unmappedCount: 0,
     mapScope: "清华园全图"
   },
+
+  /**
+   * 地图上有没有一个「已经定过的视野」。
+   *
+   * 只用一个布尔而不是像地图页那样存视野盒：首页不做聚合，
+   * 没有任何计算需要知道真实视野范围。它只回答一个问题 ——
+   * 「该不该重新定位」，见 `shouldSetInitialView` 的说明。
+   *
+   * 放在实例上而不是 `data`：它不参与渲染，
+   * 进 `data` 只会多一次无谓的 setData。
+   *
+   * 用 `boolean | null`：`null` 表示「还从来没定过视野」，
+   * 这与 `false`（定过、但用户后来把它复位了）必须能区分开 ——
+   * `recenterMap` 会先置 null 再按新筛选定一次。
+   */
+  view: null as boolean | null,
 
   onShow() {
     void this.loadItems(false);
@@ -179,6 +205,48 @@ Page({
 
   toggleMap() {
     this.setData({ showMap: !this.data.showMap });
+  },
+
+  /**
+   * 首页地图的视野变化。
+   *
+   * 比地图页简单：这一页不做聚合，所以不需要按视野重算任何东西 ——
+   * 只做一件事，把「用户动过视野」记下来，之后 `loadItems` 不再重设
+   * `mapCenter`。
+   *
+   * 同样只认 `drag` / `scale`：`causedBy === "update"` 是我们自己
+   * `setData` 触发的，当成用户意图会让第一次加载就锁上，
+   * 之后改筛选再也不重新居中。
+   */
+  onRegionChange(
+    event: WechatMiniprogram.CustomEvent<{
+      type?: string;
+      causedBy?: string;
+    }>
+  ) {
+    if (event.detail?.type !== "end") {
+      return;
+    }
+    if (event.detail?.causedBy !== "drag" && event.detail?.causedBy !== "scale") {
+      return;
+    }
+    if (this.data.viewLocked) {
+      return;
+    }
+    // 已经锁过就不用再 setData：拖动的 `end` 事件会连续触发，
+    // 每次 setData 都是白跑一趟渲染。
+    this.setData({ viewLocked: true });
+  },
+
+  /** 首页地图的「回到全部」：解锁并立刻按当前筛选重新定位。 */
+  recenterMap() {
+    // 清掉「已经有视野了」的记录，否则下次加载会跳过定位 ——
+    // 中心明明复位了，却停在锁定期间那个判断上。
+    this.view = null;
+    this.setData({ viewLocked: false });
+    const origin = this.currentOrigin();
+    this.setData({ mapCenter: decideMapCenter(origin, this.data.items) });
+    this.view = true;
   },
 
   /**
@@ -213,6 +281,23 @@ Page({
       const { markers, mappedItems } = buildMarkers(response.items);
       const origin = this.currentOrigin();
 
+      /*
+       * 标记每次都换（那是数据），视野只在「没有用户视野可保护」时才重设。
+       *
+       * 两种情况都要重设，否则会有两个不同的毛病：
+       *   - 用户没动过（未锁定）→ 不重设的话，改筛选后地图停在没有
+       *     匹配结果的地方，用户以为数据丢了；
+       *   - 用户动过、但这张图**还没展开过**（`this.view` 为空）→
+       *     不重设的话，等他展开时看到的还是初始的校园中心，
+       *     与当前筛选无关。地图面板默认收起，这个场景很常见。
+       *
+       * 判断规则见 `utils/map-view.ts`。
+       */
+      const center = shouldSetInitialView(
+        this.data.viewLocked,
+        this.view !== null
+      );
+
       this.setData({
         items: response.items,
         total: response.total,
@@ -224,13 +309,24 @@ Page({
         loading: false,
         markers,
         mappedItems,
-        mapCenter: decideMapCenter(origin, response.items),
         unmappedCount: response.items.length - markers.length,
         mapScope: describeMapScope(
           response.near?.source ?? "none",
           response.near?.label ?? this.data.nearLabel
-        )
+        ),
+        ...(center
+          ? { mapCenter: decideMapCenter(origin, response.items) }
+          : {})
       });
+
+      /*
+       * 记下「地图上已经有视野了」。首页不聚合，不需要真实视野盒，
+       * 所以只用一个布尔 —— 但要记在**实例**上而不是 `data`：
+       * 它不参与渲染，进 `data` 只会多一次无谓的 setData。
+       */
+      if (center) {
+        this.view = true;
+      }
     } catch (error) {
       if (requestId !== this.data.requestId) {
         return;

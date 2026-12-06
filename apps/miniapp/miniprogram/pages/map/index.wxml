@@ -21,7 +21,13 @@
   <!-- 顶部浮层：标题 + 类型筛选 + 图例 -->
   <view class="map-hud">
     <view class="map-hud__head">
-      <text class="map-hud__title">校园地图</text>
+      <!--
+        标题说「这一屏约多少米」而不是固定写「校园地图」。
+        用户拖动或捏合之后视野会变，写死的标题就成了一句假信息；
+        而给视野起地名的做法需要一份「点 → 地名」字典，
+        那 66 个地点在服务端还会被管理员改，客户端再存一份必然漂移。
+      -->
+      <text class="map-hud__title">{{viewLabel}}</text>
       <!--
         说「图钉」而不是「位置」：聚合之后一个图钉可能代表好几条，
         写「位置」会让用户以为这里的数字就是图上点的个数。
@@ -113,6 +119,34 @@
   -->
   <view wx:if="{{!loading && !error && unmappedCount > 0}}" class="map-note">
     另有 {{unmappedCount}} 条未标位置，不在这张图上
+  </view>
+
+  <!--
+    拖动/缩放之后才出现的「回到全部」。
+
+    为什么必须有这个按钮：用户一旦自己动过视野，我们就**不再**自动
+    重新居中了（那正是他要的「别跳」），所以他拖到校园外、或者放大到
+    只剩一栋楼时，需要一条明确的路回到「能看见所有图钉」的状态。
+    没有它就是把「不再乱跳」换成了「回不去了」。
+
+    只在他动过之后出现：没动过时视野本来就在全部图钉上，
+    多一个按钮只是噪音。
+
+    `!sheet`：底部卡片弹出来时把它收掉。卡片是下半屏的实体面板，
+    按钮浮上去会压住卡片内容，看起来像布局坏了（虽然卡片按文档顺序
+    更靠后、点下去点到的仍是卡片）。而用户正在看某一条详情时，
+    也用不上「回到全部」。
+  -->
+  <view
+    wx:if="{{viewLocked && !loading && !error && !sheet}}"
+    class="map-recenter"
+  >
+    <button
+      class="{{viewEmpty ? 'button button--primary' : 'button button--secondary'}} button--compact"
+      bindtap="recenterToFit"
+      hover-class="is-pressed">
+      {{viewEmpty ? '这一屏没有信息，回到全部' : '回到全部'}}
+    </button>
   </view>
 
   <!-- 点标记后弹出的卡片：聚合簇给列表，单个给详情 -->

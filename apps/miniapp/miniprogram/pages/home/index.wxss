@@ -469,6 +469,26 @@ button.landmark-chip.is-active {
   border-radius: 12rpx;
 }
 
+/*
+ * 定位容器。只为让「回到全部」能浮在地图上，
+ * 尺寸与地图一致，本身不产生任何视觉。
+ */
+.map-panel__canvas {
+  position: relative;
+}
+
+/*
+ * 浮在右下角，压在圆角里面一点。
+ * 放右下而不是居中：地图中间是用户正在看的内容，
+ * 一个常驻按钮挡在那里最容易遮住图钉。
+ */
+.map-panel__reset {
+  position: absolute;
+  right: 16rpx;
+  bottom: 16rpx;
+  z-index: 10;
+}
+
 .map-panel__hint {
   display: block;
   margin-top: 12rpx;
