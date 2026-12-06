@@ -5,6 +5,8 @@ import type {
   AdminItemDetail,
   AdminItemInput,
   AdminItemRow,
+  AdminLandmark,
+  AdminLandmarkInput,
   AdminStats
 } from "./admin-types";
 
@@ -164,6 +166,52 @@ export function listAdminClaims(): Promise<{ claims: AdminClaim[] }> {
 export function markAdminClaimContacted(id: string): Promise<{ ok: true }> {
   return adminRequest(
     `/api/admin/claims/${encodeURIComponent(id)}/contacted`,
+    { method: "POST" }
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* 校园地点字典                                                        */
+/* ------------------------------------------------------------------ */
+
+export function listAdminLandmarks(): Promise<{ landmarks: AdminLandmark[] }> {
+  return adminRequest("/api/admin/landmarks");
+}
+
+export function createAdminLandmark(
+  input: AdminLandmarkInput
+): Promise<{ id: string }> {
+  return adminRequest("/api/admin/landmarks", {
+    method: "POST",
+    body: JSON.stringify(input)
+  });
+}
+
+export function updateAdminLandmark(
+  id: string,
+  input: AdminLandmarkInput
+): Promise<{ ok: true }> {
+  return adminRequest(`/api/admin/landmarks/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    body: JSON.stringify(input)
+  });
+}
+
+/**
+ * 删除一个地点。
+ *
+ * 服务端做的是**软删除**（写墓碑），所以这里可以放心地把它做成一个
+ * 可撤销的操作：删掉的地点不会在下次部署被默认值补回来，而且能恢复。
+ */
+export function deleteAdminLandmark(id: string): Promise<{ ok: true }> {
+  return adminRequest(`/api/admin/landmarks/${encodeURIComponent(id)}`, {
+    method: "DELETE"
+  });
+}
+
+export function restoreAdminLandmark(id: string): Promise<{ ok: true }> {
+  return adminRequest(
+    `/api/admin/landmarks/${encodeURIComponent(id)}/restore`,
     { method: "POST" }
   );
 }

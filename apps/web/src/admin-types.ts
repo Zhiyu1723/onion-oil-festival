@@ -81,3 +81,34 @@ export interface AdminItemInput {
  * 数据时先说它「已关闭」没有意义，那种状态只能靠后续操作进入。
  */
 export type AdminItemCreateInput = Omit<AdminItemInput, "status">;
+
+/**
+ * 校园地点字典里的一条。
+ *
+ * `source` 让界面能区分「代码里带的默认地点」和「管理员改过/加过的」——
+ * 排查「这个坐标是谁定的」时不用去翻源码。
+ */
+export interface AdminLandmark {
+  id: string;
+  name: string;
+  aliases: string[];
+  latitude: number;
+  longitude: number;
+  zone: string;
+  source: "seed" | "admin";
+}
+
+/**
+ * 新增/修改地点的入参。
+ *
+ * 不含 `id`（新增时由服务端从名字推导、修改时用 URL 里的 id），
+ * 也不含 `source`（由服务端统一决定，客户端说了不算 —— 让客户端
+ * 自己声明来源等于允许它伪造「这是默认值」）。
+ */
+export interface AdminLandmarkInput {
+  name: string;
+  aliases: string[];
+  latitude: number;
+  longitude: number;
+  zone: string;
+}

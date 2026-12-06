@@ -544,6 +544,84 @@
   white-space: pre-wrap;
 }
 
+/* ------------------------------------------------------------------ */
+/* 地点字典                                                            */
+/* ------------------------------------------------------------------ */
+
+.landmark-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.landmark-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.landmark-form {
+  margin-bottom: 20px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-muted);
+}
+
+.landmark-form__title {
+  margin: 0 0 14px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.landmark-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+
+.landmark-form__actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+/*
+ * 坐标用等宽字体。
+ *
+ * 数字列要能一眼看出位数对不对（40.0033 vs 116.3264 长度差很多），
+ * 比例字体下两行会参差不齐，扫一眼很难发现某一行少了一位。
+ */
+.landmark-coords {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--ink-soft);
+}
+
+.landmark-id {
+  display: block;
+  margin-top: 2px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--line-strong);
+}
+
+.landmark-aliases {
+  max-width: 220px;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+
+.landmark-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
 @media (max-width: 720px) {
   .admin-filters,
   .admin-grid-2 {
@@ -552,5 +630,9 @@
 
   .admin-header {
     align-items: flex-start;
+  }
+
+  .landmark-form__grid {
+    grid-template-columns: 1fr;
   }
 }

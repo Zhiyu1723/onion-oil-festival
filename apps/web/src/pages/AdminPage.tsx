@@ -12,6 +12,7 @@ import {
   getAdminStatus,
   listAdminClaims,
   listAdminItems,
+  listAdminLandmarks,
   loginAdmin,
   markAdminClaimContacted,
   setAdminItemStatus,
@@ -25,11 +26,13 @@ import type {
   AdminItemDetail,
   AdminItemInput,
   AdminItemRow,
+  AdminLandmark,
   AdminStats
 } from "../admin-types";
+import { LandmarksPanel } from "../components/LandmarksPanel";
 import { CATEGORIES, formatDateTime, statusLabel, toDateTimeLocal, typeLabel } from "../utils";
 
-type Tab = "items" | "claims";
+type Tab = "items" | "claims" | "landmarks";
 
 /** 判断错误是否为「口令无效/过期」，用于统一退回登录页。 */
 function isAuthError(error: unknown): boolean {
@@ -57,6 +60,7 @@ export function AdminPage() {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [items, setItems] = useState<AdminItemRow[]>([]);
   const [claims, setClaims] = useState<AdminClaim[]>([]);
+  const [landmarks, setLandmarks] = useState<AdminLandmark[]>([]);
   const [filters, setFilters] = useState<AdminFilters>(EMPTY_FILTERS);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -119,14 +123,17 @@ export function AdminPage() {
     setLoading(true);
     setError("");
     try {
-      const [nextStats, nextItems, nextClaims] = await Promise.all([
-        getAdminStats(),
-        listAdminItems(filters),
-        listAdminClaims()
-      ]);
+      const [nextStats, nextItems, nextClaims, nextLandmarks] =
+        await Promise.all([
+          getAdminStats(),
+          listAdminItems(filters),
+          listAdminClaims(),
+          listAdminLandmarks()
+        ]);
       setStats(nextStats);
       setItems(nextItems.items);
       setClaims(nextClaims.claims);
+      setLandmarks(nextLandmarks.landmarks);
     } catch (cause) {
       handleError(cause);
     } finally {
@@ -240,6 +247,7 @@ export function AdminPage() {
         stats={stats}
         items={items}
         claims={claims}
+        landmarks={landmarks}
         pendingClaims={pendingClaims}
         filters={filters}
         setFilters={setFilters}
@@ -351,6 +359,7 @@ function AdminDashboard({
   stats,
   items,
   claims,
+  landmarks,
   pendingClaims,
   filters,
   setFilters,
@@ -374,6 +383,7 @@ function AdminDashboard({
   stats: AdminStats | null;
   items: AdminItemRow[];
   claims: AdminClaim[];
+  landmarks: AdminLandmark[];
   pendingClaims: number;
   filters: AdminFilters;
   setFilters: (filters: AdminFilters) => void;
@@ -442,6 +452,13 @@ function AdminDashboard({
             <span className="admin-tab__badge">{pendingClaims} 待处理</span>
           ) : null}
         </button>
+        <button
+          type="button"
+          className={`admin-tab${tab === "landmarks" ? " is-active" : ""}`}
+          onClick={() => setTab("landmarks")}
+        >
+          地点字典 <span className="admin-tab__count">{landmarks.length}</span>
+        </button>
       </nav>
 
       {tab === "items" ? (
@@ -453,8 +470,10 @@ function AdminDashboard({
           onOpenDetail={onOpenDetail}
           run={run}
         />
-      ) : (
+      ) : tab === "claims" ? (
         <ClaimsPanel claims={claims} run={run} />
+      ) : (
+        <LandmarksPanel landmarks={landmarks} run={run} />
       )}
 
       {detail ? (

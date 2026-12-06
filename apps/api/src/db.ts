@@ -1,6 +1,6 @@
 import mysql from "mysql2/promise";
 import type { Pool, PoolConnection, RowDataPacket } from "mysql2/promise";
-import { resolveLocationInput } from "./landmarks.js";
+import { resolveLocationInput, type CampusLandmark } from "./landmarks.js";
 
 /**
  * 数据访问层：MySQL 连接池 + 一个与原先 `node:sqlite` 形状一致的薄封装。
@@ -347,6 +347,12 @@ export async function seedDemoData(database: AppDatabase): Promise<void> {
        * 匹配不上就抛出，而不是留空：演示数据是我们自己写的地点字符串，
        * 认不出来说明字典缺了这个地名（或者字符串写错了）—— 那种情况应当
        * 在启动时就炸掉，而不是等到有人打开地图才发现少了一个点。
+       *
+       * 这里**刻意不传**管理员维护的那份字典，用代码里的常量。
+       * 因为这段自检的意义正是「演示数据用到的地名，代码字典必须都有」——
+       * 那是我们对自己的样例数据负责，不该依赖线上表里恰好有。
+       * 传了表的话，管理员删掉一个地点就会让启动直接崩，而演示数据
+       * 和运营数据本来是两件事。
        */
       const resolved = resolveLocationInput(sample.location);
       if (!resolved) {
@@ -428,7 +434,8 @@ export interface BackfillResult {
 const MAX_LOGGED_UNMATCHED = 10;
 
 export async function backfillItemCoordinates(
-  database: AppDatabase
+  database: AppDatabase,
+  landmarks?: CampusLandmark[]
 ): Promise<BackfillResult> {
   return await database.transaction(async (tx) => {
     const missing = (await tx
@@ -444,7 +451,14 @@ export async function backfillItemCoordinates(
     let filled = 0;
     const unmatched = new Set<string>();
     for (const item of missing) {
-      const resolved = resolveLocationInput(item.location);
+      /*
+       * 回填也走**管理员维护的那份字典**（`landmarks` 表）。
+       *
+       * 这一点很关键：管理员在后台补了一个地点，本来只填了 NULL 坐标的
+       * 历史条目也应该跟着受益 —— 否则「我加了这个地点，可地图上那条
+       * 还是没位置」会变成一个看上去像没生效的 bug。
+       */
+      const resolved = resolveLocationInput(item.location, landmarks);
       if (!resolved) {
         const text = (item.location ?? "").trim();
         if (text) unmatched.add(text);
@@ -521,7 +535,9 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
 
   const database = wrap(pool);
   await execSchemaWithRetry(database);
-  // 建表之后还要补列：已存在的表不会被 CREATE TABLE IF NOT EXISTS 改动。
+  // 建表之后还要补：已存在的库既不会被 CREATE TABLE IF NOT EXISTS 改动列，
+  // 也不会长出 SCHEMA 里新加的表。
+  await applyTableMigrations(database);
   await applyColumnMigrations(database);
   await applyIndexMigrations(database);
   return database;
@@ -630,9 +646,10 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
 ];
 
 export async function applyColumnMigrations(
-  database: AppDatabase
+  database: AppDatabase,
+  migrations: ColumnMigration[] = COLUMN_MIGRATIONS
 ): Promise<void> {
-  for (const migration of COLUMN_MIGRATIONS) {
+  for (const migration of migrations) {
     const existing = await database
       .prepare(
         `SELECT COLUMN_NAME AS columnName
@@ -685,6 +702,93 @@ export async function applyIndexMigrations(database: AppDatabase): Promise<void>
  *
  * `IF NOT EXISTS` 在两边都支持，因此可重复执行。
  */
+/**
+ * 校园地点字典表（管理员可在后台编辑）。
+ *
+ * ## 为什么必须落库，而不是继续放在代码里
+ *
+ * 原先字典是 `landmarks.ts` 里的一份常量数组（66 个地点）。
+ * 它有两个过不去的坎：
+ *
+ *   1. **改一次就要发一次版**。线上发现某个地点坐标偏了、或者漏了一个楼，
+ *      只能改源码 → 重新打包 → 上传云托管。管理员手里没有任何手段；
+ *   2. **运营数据不该只有程序员能动**。校园地点是随时在变的
+ *      （新楼启用、旧楼改名、食堂换招牌），它本质上是**数据**，不是代码。
+ *
+ * 落库之后，管理员在管理后台改的东西落在这张表里、活过重新部署。
+ *
+ * ## 代码里的常量降级为「默认种子」
+ *
+ * 播种是**幂等**的：按 id 把代码字典里缺的条目补进来，已存在的一律不动。
+ * 于是两边都不丢：
+ *
+ *   - 管理员改过的值永远优先（播种不覆盖已存在的行）；
+ *   - 代码里新增的默认地点会自动补进来（新库里就有全套 66 个起手）；
+ *   - 管理员**删掉**的默认地点不会在下次部署又冒出来
+ *     （播种只 insert，从不 delete）。
+ *
+ * 反过来的代价：在代码里**删掉**一个默认地点，线上库不会跟着删。
+ * 这是刻意选的——线上数据比代码常量重要，代码不该能远程抹掉运营数据。
+ * 要删就在管理后台删。
+ */
+const LANDMARKS_TABLE = `
+  CREATE TABLE IF NOT EXISTS landmarks (
+    id VARCHAR(64) NOT NULL,
+    name VARCHAR(128) NOT NULL,
+    -- 别名列表，存 JSON 数组文本（如 ["东操","东操场"]）。
+    -- 用 JSON 而不是另开一张表：别名只会整体读写，从不单独查询，
+    -- 拆表只会多一次 join 和一套无谓的写时一致性负担。
+    aliases TEXT NOT NULL,
+    -- gcj02，与微信 <map> / wx.chooseLocation 同坐标系，无需转换。
+    latitude DOUBLE NOT NULL,
+    longitude DOUBLE NOT NULL,
+    zone VARCHAR(64) NOT NULL,
+    -- seed=代码默认值播种进来的；admin=管理员在后台新增或改过的。
+    -- 留着是为了排查「这个地点到底是谁定的」，也让「默认值」可被识别。
+    source VARCHAR(16) NOT NULL DEFAULT 'seed',
+    -- 软删除墓碑：非 NULL 表示管理员删掉了它。
+    --
+    -- ## 为什么必须留一行墓碑，而不是直接 DELETE
+    --
+    -- 播种是按 id 判断「这个默认地点在不在表里」的。删掉一行之后，那次
+    -- 判断就会认为它「缺」，于是下次部署把它插回来 —— 管理员删掉的地点
+    -- 过几天自己复活了，而且**只在重新部署后**才出现，最难查的一类。
+    -- （这个坑真实踩过：第一版就是直接 DELETE，探针里删完再播种，
+    -- ximen 立刻回来了。）
+    --
+    -- 留一行带删除标记的墓碑，既让播种知道「这条被有意删掉了、别再补」，
+    -- 也让「改名」和「删除」两种情况都不会互相误伤。
+    deleted_at VARCHAR(32) NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (id),
+    KEY idx_landmarks_name (name),
+    CONSTRAINT chk_landmarks_source CHECK (source IN ('seed', 'admin'))
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+`;
+
+/**
+ * `deleted_at` 的增量列迁移。
+ *
+ * 见 `COLUMN_MIGRATIONS` 的说明：`CREATE TABLE IF NOT EXISTS` 不会给
+ * 已存在的表补列。而 `landmarks` 表在**本地和线上都已经建出来了**
+ * （上一个提交里就加了这张表），所以这个新列必须靠 ALTER 补上，
+ * 否则线上第一条查询就报 `Unknown column 'deleted_at'`。
+ *
+ * 复用 `COLUMN_MIGRATIONS` 的同一套机制，不另写一遍。
+ */
+const LANDMARKS_COLUMN_MIGRATIONS: ColumnMigration[] = [
+  {
+    table: "landmarks",
+    column: "deleted_at",
+    definition:
+      // 只写列定义，**不要**带 `ADD COLUMN` —— `applyColumnMigrations` 会自己加。
+      // 多写一遍会拼成 `ADD COLUMN ADD COLUMN ...`，报 "Unknown data type: 'ADD'"；
+      // 那个报错看起来像列类型写错了，实际是前缀重复。
+      "VARCHAR(32) NULL COMMENT '软删除墓碑，非 NULL 表示已删除'"
+  }
+];
+
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS items (
     id VARCHAR(64) NOT NULL,
@@ -798,3 +902,32 @@ const SCHEMA = `
       REFERENCES users(id) ON DELETE CASCADE
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 `;
+
+/**
+ * 表级增量迁移。
+ *
+ * 与 `COLUMN_MIGRATIONS` 是同一个坑的两半：`CREATE TABLE IF NOT EXISTS`
+ * 对**已存在的库**什么都不做，所以往 `SCHEMA` 里新增一张表，
+ * 只对新建的库生效 —— 线上那个已经跑起来的库永远不会有这张表，
+ * 之后第一条引用它的查询报 `Table 'landmarks' doesn't exist`。
+ *
+ * 这里复用 `LANDMARKS_TABLE` 而不是把建表语句抄一遍：抄一份就意味着
+ * 以后改列只改到一处，两边悄悄分叉，而症状是「新库正常、老库报错」
+ * 这种极难复现的差异。
+ */
+const TABLE_MIGRATIONS: string[] = [LANDMARKS_TABLE];
+
+export async function applyTableMigrations(
+  database: AppDatabase
+): Promise<void> {
+  for (const statement of TABLE_MIGRATIONS) {
+    await database.exec(statement);
+  }
+  /*
+   * 建完表还要补列。`TABLE_MIGRATIONS` 里那句是
+   * `CREATE TABLE IF NOT EXISTS` —— 对**已经建好**的 landmarks 表
+   * （上一个提交就加上了）它什么都不做，所以后来新增的 `deleted_at`
+   * 必须靠 ALTER 补，否则线上第一条查询就报 Unknown column。
+   */
+  await applyColumnMigrations(database, LANDMARKS_COLUMN_MIGRATIONS);
+}

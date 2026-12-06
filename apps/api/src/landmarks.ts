@@ -1063,12 +1063,23 @@ export interface PlaceResolution {
   confidence: number;
 }
 
+/**
+ * 把「用户输入的地点文本」解析成坐标。
+ *
+ * `landmarks` 可传入**从数据库加载的**地点列表（管理员在后台维护的那份）。
+ * 不传时退回这个模块里的常量数组。
+ *
+ * 为什么默认值仍留着常量：单元测试、纯函数调用、以及数据库还没就绪的
+ * 场景都需要一个不依赖 I/O 的确定行为。常量是「默认种子」，
+ * 线上以数据库为准（见 landmark-store.ts）。
+ */
 export function resolveLocationInput(
-  text: string | undefined
+  text: string | undefined,
+  landmarks: CampusLandmark[] = CAMPUS_LANDMARKS
 ): PlaceResolution | null {
   if (!text?.trim()) return null;
 
-  const resolved = resolveLandmark(text);
+  const resolved = resolveLandmark(text, landmarks);
   if (!resolved) return null;
 
   return {

@@ -39,7 +39,16 @@ import {
   type Coordinates
 } from "./coordinates.js";
 import { nearbyItems } from "./geo.js";
-import { resolveLandmark, resolveLocationInput } from "./landmarks.js";
+import {
+  resolveLandmark,
+  resolveLocationInput,
+  type CampusLandmark
+} from "./landmarks.js";
+import {
+  createLandmarkStore,
+  seedLandmarks,
+  type LandmarkStore
+} from "./landmark-store.js";
 import {
   createImageStorage,
   type ImageStorage
@@ -118,6 +127,11 @@ export interface BuildServerOptions {
   imageStorage?: ImageStorage;
   /** NFC Scheme 服务。测试可注入假实现，避免访问微信开放接口。 */
   nfcSchemes?: NfcSchemeService;
+  /**
+   * 校园地点字典（管理员可在后台编辑）。
+   * 测试可注入内存实现，避免为「改一个坐标」起一个数据库。
+   */
+  landmarkStore?: LandmarkStore;
 }
 
 interface ItemInput {
@@ -248,6 +262,85 @@ function requireText(
     );
   }
   return trimmed;
+}
+
+/**
+ * 从地点名推导主键。
+ *
+ * 中文名只保留其中的拉丁字母与数字（拼音、英文缩写之类），
+ * 中文本身被丢掉 —— 因为「清华大学第六教学楼」直接进 id 会是
+ * 一长串百分号编码，在 URL 里既难看又容易出错。
+ *
+ * 推不出任何字符时返回空串，由调用方给出可读的错误提示，
+ * 而不是在这里抛 —— 这里只负责「能不能算出一个 id」。
+ */
+function landmarkIdFromName(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+  return slug;
+}
+
+/**
+ * 校验管理端提交的地点表单。
+ *
+ * 坐标复用 `parseCoordinatesOrFail` 而不是另写一套：那一套已经踩过
+ * 「数组会被 Number 悄悄转成单元素」「(0,0) 是定位失败」这些坑，
+ * 而且带校园包围盒校验 —— 管理员手填一个越界坐标，和第 5 条那样
+ * 让条目在地图上跑到校外去，是同一个错误。
+ */
+function parseLandmarkInput(body: unknown): {
+  name: string;
+  aliases: string[];
+  latitude: number;
+  longitude: number;
+  zone: string;
+} {
+  const raw = (body ?? {}) as Record<string, unknown>;
+
+  const name = requireText(raw.name, "地点名", 2, 128);
+  const zone = requireText(raw.zone, "所属区域", 2, 64);
+
+  /*
+   * 别名是可选的。允许空数组 —— 很多地点只有一个叫法，
+   * 强迫管理员编一个别名只会让他填垃圾数据。
+   */
+  const aliases: string[] = [];
+  if (raw.aliases !== undefined && raw.aliases !== null) {
+    if (!Array.isArray(raw.aliases)) {
+      throw new ApiError(400, "别名需要是一个列表");
+    }
+    if (raw.aliases.length > 20) {
+      throw new ApiError(400, "别名最多 20 个");
+    }
+    for (const item of raw.aliases) {
+      if (typeof item !== "string") {
+        throw new ApiError(400, "别名需要是文本");
+      }
+      const alias = item.trim();
+      if (!alias) continue;
+      if (alias.length > 64) {
+        throw new ApiError(400, "单个别名最多 64 个字符");
+      }
+      // 去重：同一个别名填两遍没有意义，还会让匹配打分重复计权。
+      if (!aliases.includes(alias)) aliases.push(alias);
+    }
+  }
+
+  const coordinates = parseCoordinatesOrFail(raw.latitude, raw.longitude);
+  if (!coordinates) {
+    throw new ApiError(400, "请填写这个地点的坐标");
+  }
+
+  return {
+    name,
+    aliases,
+    latitude: coordinates.latitude,
+    longitude: coordinates.longitude,
+    zone
+  };
 }
 
 function parseIsoDate(value: unknown): string {
@@ -444,10 +537,15 @@ function sameCoordinates(
  * 同时返回 `fromText`（字典解析的**完整结果**，含 `source`），
  * 让调用方能据此把来源记成 dictionary 而不是 user：
  * 估算出来的点不该冒充发布者亲手选的点。
+ *
+ * `landmarks` 是**管理员维护的那份字典**（从 `landmarks` 表读来）。
+ * 显式传进来而不是让这个函数自己去读：它是热点路径（每次发布/编辑都会走），
+ * 而 store 里有进程内缓存，重复读取不会带来数据库往返。
  */
 function resolveItemCoordinates(
   submitted: Coordinates | null,
-  location: string
+  location: string,
+  landmarks: CampusLandmark[]
 ): {
   coordinates: Coordinates | null;
   fromText: { coordinates: Coordinates; source: CoordinateSource; landmarkName: string } | null;
@@ -455,7 +553,7 @@ function resolveItemCoordinates(
   if (submitted) {
     return { coordinates: submitted, fromText: null };
   }
-  const fromText = resolveLocationInput(location);
+  const fromText = resolveLocationInput(location, landmarks);
   return { coordinates: fromText?.coordinates ?? null, fromText };
 }
 
@@ -1005,6 +1103,21 @@ export async function buildServer(
   const imageStorage =
     options.imageStorage ?? createImageStorage({ uploadsDir });
   const nfcSchemes = options.nfcSchemes ?? createNfcSchemeService();
+  const landmarkStore = options.landmarkStore ?? createLandmarkStore(database);
+
+  /*
+   * 地点字典的播种放在这里，而不是 `openDatabase` 里。
+   *
+   * 理由只有一个：**必须在回填之前跑**。否则管理员补的地点还没进表，
+   * 这一趟回填就用不上它，得等下次启动才生效 —— 症状是「我加了这个地点，
+   * 可那条老数据地图上还是没位置」，看起来像没保存成功。
+   *
+   * 播种是幂等的（只补代码字典里缺的 id，不覆盖、不删除已存在的行），
+   * 所以测试就算注入了自己的 store，这里照跑也无害：那只是一张
+   * 交给我自己的测试库里的种子表，不会碰注入的实现。
+   */
+  const seededLandmarks = await seedLandmarks(database);
+  const landmarkCount = (await landmarkStore.list()).length;
 
   // 门禁开启时默认不灌演示数据。
   //
@@ -1039,7 +1152,17 @@ export async function buildServer(
    * 测试若要「干净库」的确定状态，应当靠 `seed: false` 控制灌数据，
    * 而不是顺带把回填也关掉 —— 回填只碰 NULL 行，本来就不会干扰测试。
    */
-  const backfilled = await backfillItemCoordinates(database);
+  /*
+   * 每次都从 store 读，而**不是**在启动时读一次存进变量。
+   *
+   * 一开始我确实写成了启动快照，那是个真 bug：管理员在后台改完坐标，
+   * 那份快照还是旧的，得重启服务才生效 —— 症状正是「我明明改了，
+   * 地图上还是老位置」。store 内部缓存整张表，所以这样写出不了数据库往返。
+   */
+  const backfilled = await backfillItemCoordinates(
+    database,
+    await landmarkStore.list()
+  );
   await auth.purgeExpiredSessions();
 
   const app = Fastify({
@@ -1066,6 +1189,20 @@ export async function buildServer(
       : "";
   app.log.info(
     `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点${unmatchedNote}`
+  );
+
+  /*
+   * 地点字典的播种结果，同样**成功也打印**。
+   *
+   * 理由与上面那条回填日志完全一样（见那段注释）。这里额外要说的一点是
+   * 为什么「补上 0 条」也值得打：它区分了两种情况 ——
+   *   - 字典已经同步好了（正常，0 条）；
+   *   - 表是空的、代码默认值一条都没进去（异常）。
+   * 只看「补上 0 条」分不出来，所以同一条日志里带上表里的总数：
+   * 总数 0 就是异常，总数 66 才说明同步正常。
+   */
+  app.log.info(
+    `地点字典：本次补上 ${seededLandmarks.inserted} 条默认地点，当前共 ${landmarkCount} 个`
   );
 
   /**
@@ -1301,7 +1438,10 @@ export async function buildServer(
       origin = explicit;
       nearSource = "user";
     } else {
-      const fromText = resolveLocationInput(query.near);
+      const fromText = resolveLocationInput(
+        query.near,
+        await landmarkStore.list()
+      );
       if (fromText) {
         origin = fromText.coordinates;
         nearSource = fromText.source;
@@ -1715,10 +1855,13 @@ export async function buildServer(
      * 用户没在地图上选点时，退回用地点文字去字典里查一次。
      * 这不是给用户看的，而是为了让「附近」功能对只有文字描述的老式上报
      * 也能起作用 —— 同时**如实记下来**这是估算值。
+     *
+     * 地点字典来自 store（管理员可编辑），每次读缓存，不是启动快照。
      */
     const { coordinates, fromText: resolvedFromText } = resolveItemCoordinates(
       submittedCoordinates,
-      location
+      location,
+      await landmarkStore.list()
     );
 
     const id = randomUUID();
@@ -2391,7 +2534,8 @@ export async function buildServer(
     // 没给坐标就按地点文字自动匹配一个 —— 与用户发布同一条规则。
     const { coordinates, fromText } = resolveItemCoordinates(
       submittedCoordinates,
-      location
+      location,
+      await landmarkStore.list()
     );
 
     const requested =
@@ -2475,7 +2619,8 @@ export async function buildServer(
      */
     const { coordinates, fromText } = resolveItemCoordinates(
       submittedCoordinates,
-      location
+      location,
+      await landmarkStore.list()
     );
 
     const status =
@@ -2641,6 +2786,100 @@ export async function buildServer(
       throw new ApiError(404, "没有找到这条认领申请", "NOT_FOUND");
     }
     await database.prepare("UPDATE claims SET status = 'contacted' WHERE id = ?").run(id);
+    return { ok: true };
+  });
+
+  /* ------------------------------------------------------------------ */
+  /* 校园地点字典                                                        */
+  /*                                                                     */
+  /* 管理员在这里维护「地点名 → 坐标」，直接决定用户发布时自动匹配的     */
+  /* 结果。改动落 `landmarks` 表，活过重新部署。                          */
+  /* ------------------------------------------------------------------ */
+
+  /** 地点列表。`source` 让界面能标出哪些是代码默认值、哪些是人改过的。 */
+  app.get("/api/admin/landmarks", async () => ({
+    landmarks: await landmarkStore.listEditable()
+  }));
+
+  app.post("/api/admin/landmarks", async (request, reply) => {
+    const input = parseLandmarkInput(request.body);
+
+    /*
+     * 主键由服务端从名字推导，而不是让管理员自己填。
+     *
+     * 理由：id 是内部主键，让它暴露成输入框只会制造两类麻烦 ——
+     * 重名（插入直接 500）和改 id（条目引用的 id 就断了）。
+     * 管理员关心的是「这个地方叫什么、在哪」，不是主键长什么样。
+     */
+    const id = landmarkIdFromName(input.name);
+    if (!id) {
+      throw new ApiError(
+        400,
+        "地点名里没有可用的字符，请换一个写法（至少要有一个字母或数字）"
+      );
+    }
+
+    const exists = await database
+      .prepare("SELECT 1 AS ok FROM landmarks WHERE id = ?")
+      .get(id);
+    if (exists) {
+      throw new ApiError(
+        409,
+        `已经有一个地点用了同一个标识（${id}），请把名字改得更具体一些`,
+        "CONFLICT"
+      );
+    }
+
+    await landmarkStore.create({ ...input, id });
+    reply.code(201);
+    return { id };
+  });
+
+  app.put("/api/admin/landmarks/:id", async (request) => {
+    const { id } = request.params as { id: string };
+    const input = parseLandmarkInput(request.body);
+
+    /*
+     * 改名**不改 id**。
+     *
+     * id 是别的数据引用它的锚点，改名时跟着变会让引用断开。
+     * 而这里恰恰有个反例值得说明：id 一旦改了，历史条目的坐标已经落库，
+     * 不会跟着错 —— 但「地点体检」里那些按 id 写的断言会失效，
+     * 排查时会看到一堆对不上的东西。保持 id 稳定，改名才是安全的。
+     */
+    const updated = await landmarkStore.update(id, { ...input, id });
+    if (!updated) {
+      throw new ApiError(404, "没有找到这个地点", "NOT_FOUND");
+    }
+    return { ok: true };
+  });
+
+  app.delete("/api/admin/landmarks/:id", async (request) => {
+    const { id } = request.params as { id: string };
+    const removed = await landmarkStore.remove(id);
+    if (!removed) {
+      throw new ApiError(404, "没有找到这个地点", "NOT_FOUND");
+    }
+    /*
+     * 这是**软删除**：写一个墓碑，不是真的删行。
+     *
+     * 直接删行会让播种在下次部署时把它当成「缺的默认地点」补回来 ——
+     * 管理员删掉的地点过几天自己复活。墓碑同时让这个操作可撤销。
+     */
+    return { ok: true, restorable: true };
+  });
+
+  /** 撤销删除。 */
+  app.post("/api/admin/landmarks/:id/restore", async (request) => {
+    const { id } = request.params as { id: string };
+    const restored = await landmarkStore.restore(id);
+    if (!restored) {
+      throw new ApiError(
+        404,
+        "没有找到这个地点，或者它本来就没被删除",
+        "NOT_FOUND"
+      );
+    }
     return { ok: true };
   });
 
