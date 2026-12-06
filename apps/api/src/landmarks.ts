@@ -1050,10 +1050,22 @@ export interface LandmarkResolution {
  * 返回的 `source` 很重要：`dictionary` 表示坐标是根据地名估算的
  * （误差可达百米），前端据此决定措辞 —— 不能对估算坐标说「就在你附近」。
  * 它同时也是「不要把这个点当成用户亲手选的」的依据（见 coordinate_source）。
+ *
+ * `confidence` 是匹配分（0~1），原先只在上层内部用、不往外透。
+ * 透出来是因为调用方需要它来判断「这次匹配有多可信」：
+ * 同样是字典命中，`六教` 是精确相等（1.00），而 `图书馆南门伞架`
+ * 是靠包含关系加方向规则凑出来的（0.7 上下），后者更该被当成估算。
  */
+export interface PlaceResolution {
+  coordinates: { latitude: number; longitude: number };
+  source: "dictionary";
+  landmarkName: string;
+  confidence: number;
+}
+
 export function resolveLocationInput(
   text: string | undefined
-): { coordinates: { latitude: number; longitude: number }; source: "dictionary"; landmarkName: string } | null {
+): PlaceResolution | null {
   if (!text?.trim()) return null;
 
   const resolved = resolveLandmark(text);
@@ -1065,7 +1077,8 @@ export function resolveLocationInput(
       longitude: resolved.landmark.longitude
     },
     source: "dictionary",
-    landmarkName: resolved.landmark.name
+    landmarkName: resolved.landmark.name,
+    confidence: resolved.confidence
   };
 }
 
