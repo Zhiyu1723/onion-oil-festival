@@ -232,7 +232,14 @@ test("后台编辑不给地点文字匹配得上时，坐标清空且来源不�
   assert.equal(created.statusCode, 201);
   const id = created.json().id as string;
 
-  // 改成一个字典里查不到的地点。
+  /*
+   * 改成一个**校园外**的地点，字典里查不到。
+   *
+   * 这里原来写的是「北门快递柜旁边那个长椅」，当时字典里没有「北门」所以匹配不上。
+   * 后来补进 65 个地点（含校门），这句话就落到了「北门」上 —— 前提没了，
+   * 测试就不再检验它想检验的东西。所以换成一个确实在校外的地点，
+   * 并加一条断言确认它真的没被解析，避免以后再悄悄失效。
+   */
   const updated = await app.inject({
     method: "PUT",
     url: `/api/admin/items/${id}`,
@@ -241,7 +248,7 @@ test("后台编辑不给地点文字匹配得上时，坐标清空且来源不�
       type: "found",
       title: "捡到一串钥匙",
       category: "其他",
-      location: "北门快递柜旁边那个长椅",
+      location: "五道口购物中心",
       description: "在六教捡到一串钥匙，挂着一只木雕小猫。",
       contactOwner: "13800000001",
       occurredAt: new Date().toISOString()
@@ -250,6 +257,11 @@ test("后台编辑不给地点文字匹配得上时，坐标清空且来源不�
   assert.equal(updated.statusCode, 200);
   const detail = updated.json();
 
+  assert.equal(
+    detail.location,
+    "五道口购物中心",
+    "地点文字应原样保存"
+  );
   assert.equal(detail.latitude, null, "匹配不上时应当留空，不能猜一个位置");
   assert.equal(detail.longitude, null);
   /*

@@ -59,7 +59,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "yijiao",
     name: "一教",
-    aliases: ["第一教学楼", "一教学楼", "1教", "1号楼", "一教A座"],
+    aliases: ["第一教学楼", "一教学楼", "1教", "1号楼", "一教A座", "一号楼"],
     latitude: 40.0008,
     longitude: 116.3235,
     zone: "教学区"
@@ -67,7 +67,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "erjiao",
     name: "二教",
-    aliases: ["第二教学楼", "二教学楼", "2教", "2号楼", "二教204"],
+    aliases: ["第二教学楼", "二教学楼", "2教", "2号楼", "二教204", "二号楼"],
     latitude: 40.0015,
     longitude: 116.3218,
     zone: "教学区"
@@ -75,7 +75,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "sanjiao",
     name: "三教",
-    aliases: ["第三教学楼", "三教学楼", "3教", "3号楼", "三教一段"],
+    aliases: ["第三教学楼", "三教学楼", "3教", "3号楼", "三教一段", "三号楼"],
     latitude: 40.0021,
     longitude: 116.3262,
     zone: "教学区"
@@ -83,7 +83,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "sijiao",
     name: "四教",
-    aliases: ["第四教学楼", "四教学楼", "4教", "4号楼"],
+    aliases: ["第四教学楼", "四教学楼", "4教", "4号楼", "四号楼"],
     latitude: 39.9995,
     longitude: 116.3268,
     zone: "教学区"
@@ -91,7 +91,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "wujiao",
     name: "五教",
-    aliases: ["第五教学楼", "五教学楼", "5教", "5号楼"],
+    aliases: ["第五教学楼", "五教学楼", "5教", "5号楼", "五号楼"],
     latitude: 40.0028,
     longitude: 116.3231,
     zone: "教学区"
@@ -99,15 +99,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "liujiao",
     name: "六教",
-    aliases: [
-      "第六教学楼",
-      "六教学楼",
-      "6教",
-      "6号楼",
-      "六教A座",
-      "六教B座",
-      "六教a座"
-    ],
+    aliases: ["第六教学楼", "六教学楼", "6教", "6号楼", "六教A座", "六教B座", "六教a座", "六号楼"],
     latitude: 40.0034,
     longitude: 116.3288,
     zone: "教学区"
@@ -115,7 +107,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "shiyijiao",
     name: "十一教",
-    aliases: ["第十一教学楼", "十一教学楼", "11教", "11号楼"],
+    aliases: ["第十一教学楼", "十一教学楼", "11教", "11号楼", "十一号楼"],
     latitude: 40.0043,
     longitude: 116.3321,
     zone: "教学区"
@@ -123,7 +115,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "shierjiao",
     name: "十二教",
-    aliases: ["第十二教学楼", "十二教学楼", "12教", "12号楼"],
+    aliases: ["第十二教学楼", "十二教学楼", "12教", "12号楼", "十二号楼"],
     latitude: 40.0049,
     longitude: 116.3306,
     zone: "教学区"
@@ -131,7 +123,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "shisanjiao",
     name: "十三教",
-    aliases: ["第十三教学楼", "十三教学楼", "13教", "13号楼"],
+    aliases: ["第十三教学楼", "十三教学楼", "13教", "13号楼", "十三号楼"],
     latitude: 40.0054,
     longitude: 116.3291,
     zone: "教学区"
@@ -139,7 +131,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "jiujiao",
     name: "九教",
-    aliases: ["第九教学楼", "九教学楼", "9教", "9号楼"],
+    aliases: ["第九教学楼", "九教学楼", "9教", "9号楼", "九号楼"],
     latitude: 40.0048,
     longitude: 116.3332,
     zone: "教学区"
@@ -147,20 +139,119 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "shijiujiao",
     name: "十九教",
-    aliases: ["第十九教学楼", "十九教学楼", "19教", "19号楼"],
+    aliases: ["第十九教学楼", "十九教学楼", "19教", "19号楼", "十九号楼"],
     latitude: 40.006,
     longitude: 116.3315,
     zone: "教学区"
   },
-
-  // ── 图书馆 ──
-  // 清华的图书馆实际由北馆（老馆）与李文正馆（新馆）等组成，是两个不同建筑。
-  // 所以这里分开建条目，而不是把「北馆」当图书馆的别名 ——
-  // 把两栋楼混成一个坐标，会让「附近匹配」把两边的东西算成同一处。
+  {
+    id: "zhulou",
+    name: "主楼",
+    aliases: ["主楼前", "主楼广场"],
+    latitude: 40.0009,
+    longitude: 116.3262,
+    zone: "教学区"
+  },
+  {
+    id: "mengminweilou",
+    name: "蒙民伟楼",
+    aliases: ["蒙民伟楼", "蒙民伟音乐厅", "蒙楼"],
+    latitude: 40.0008,
+    longitude: 116.3221,
+    zone: "教学区"
+  },
+  {
+    id: "lizhaoji",
+    name: "李兆基科技大楼",
+    aliases: ["李兆基科技大楼", "李兆基楼", "科技大楼"],
+    latitude: 40,
+    longitude: 116.3255,
+    zone: "教学区"
+  },
+  {
+    id: "luomulou",
+    name: "罗姆楼",
+    aliases: ["罗姆楼", "罗姆电子工程馆", "电子系馆"],
+    latitude: 40.003,
+    longitude: 116.334,
+    zone: "教学区"
+  },
+  {
+    id: "weiqinglou",
+    name: "伟清楼",
+    aliases: ["伟清楼"],
+    latitude: 40.0026,
+    longitude: 116.3322,
+    zone: "教学区"
+  },
+  {
+    id: "huanjinglou",
+    name: "环境楼",
+    aliases: ["环境楼", "环境学院楼", "环境系馆"],
+    latitude: 40.0055,
+    longitude: 116.333,
+    zone: "教学区"
+  },
+  {
+    id: "shengwuguan",
+    name: "生物馆",
+    aliases: ["生物馆", "生物系馆", "生命科学馆"],
+    latitude: 40.0024,
+    longitude: 116.3189,
+    zone: "教学区"
+  },
+  {
+    id: "huaxueguan",
+    name: "化学馆",
+    aliases: ["化学馆", "化学系馆"],
+    latitude: 40.0027,
+    longitude: 116.3168,
+    zone: "教学区"
+  },
+  {
+    id: "wulixi",
+    name: "物理系",
+    aliases: ["物理系", "物理系馆", "物理楼"],
+    latitude: 40.0031,
+    longitude: 116.3178,
+    zone: "教学区"
+  },
+  {
+    id: "shuxuexi",
+    name: "数学系",
+    aliases: ["数学系", "数学系馆", "数学楼"],
+    latitude: 40.0035,
+    longitude: 116.3192,
+    zone: "教学区"
+  },
+  {
+    id: "shundelou",
+    name: "舜德楼",
+    aliases: ["舜德楼", "舜德"],
+    latitude: 40.0019,
+    longitude: 116.3229,
+    zone: "教学区"
+  },
+  {
+    id: "jingguanxueyuan",
+    name: "经管学院",
+    aliases: ["经管学院", "经济管理学院", "经管楼", "伟伦楼"],
+    latitude: 40.0023,
+    longitude: 116.3249,
+    zone: "教学区"
+  },
+  {
+    id: "jianzhuguan",
+    name: "建筑馆",
+    aliases: ["建筑馆", "建筑学院", "梁銶琚楼"],
+    latitude: 39.9999,
+    longitude: 116.3189,
+    zone: "教学区"
+  },
+  // ── 图书馆区 ──
   {
     id: "tushuguan",
     name: "图书馆",
-    // 刻意不放「北馆」「李文正馆」：那是另外两栋楼。
     aliases: ["老图书馆", "图书馆南馆", "library", "图书馆二层"],
     latitude: 40.0022,
     longitude: 116.3203,
@@ -182,8 +273,7 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
     longitude: 116.3215,
     zone: "图书馆区"
   },
-
-  // ── 校门与地标 ──
+  // ── 校门区 ──
   {
     id: "erxiaomen",
     name: "二校门",
@@ -192,6 +282,71 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
     longitude: 116.3185,
     zone: "校门区"
   },
+  {
+    id: "dongmen",
+    name: "东门",
+    aliases: ["东校门", "主校门", "东门内", "东门外"],
+    latitude: 40.0037,
+    longitude: 116.3352,
+    zone: "校门区"
+  },
+  {
+    id: "ximen",
+    name: "西门",
+    aliases: ["西校门", "西门内", "西门外"],
+    latitude: 39.9997,
+    longitude: 116.3122,
+    zone: "校门区"
+  },
+  {
+    id: "nanmen",
+    name: "南门",
+    aliases: ["南校门", "南门内", "南门外"],
+    latitude: 39.9985,
+    longitude: 116.3248,
+    zone: "校门区"
+  },
+  {
+    id: "beimen",
+    name: "北门",
+    aliases: ["北校门", "北门内", "北门外"],
+    latitude: 40.0093,
+    longitude: 116.3235,
+    zone: "校门区"
+  },
+  {
+    id: "dongnanmen",
+    name: "东南门",
+    aliases: ["东南校门", "东南门内"],
+    latitude: 39.9992,
+    longitude: 116.3302,
+    zone: "校门区"
+  },
+  {
+    id: "dongbeimen",
+    name: "东北门",
+    aliases: ["东北校门", "东北门内"],
+    latitude: 40.0085,
+    longitude: 116.3298,
+    zone: "校门区"
+  },
+  {
+    id: "xinanmen",
+    name: "西南门",
+    aliases: ["西南校门"],
+    latitude: 39.9988,
+    longitude: 116.3145,
+    zone: "校门区"
+  },
+  {
+    id: "xibeimen",
+    name: "西北门",
+    aliases: ["西北校门"],
+    latitude: 40.0085,
+    longitude: 116.3158,
+    zone: "校门区"
+  },
+  // ── 老区 ──
   {
     id: "daxuetang",
     name: "大礼堂",
@@ -216,7 +371,54 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
     longitude: 116.3152,
     zone: "老区"
   },
-
+  {
+    id: "xicaochang",
+    name: "西大操场",
+    aliases: ["西操", "西大操场", "西操场"],
+    latitude: 40.0022,
+    longitude: 116.3138,
+    zone: "老区"
+  },
+  {
+    id: "shuimushuyuan",
+    name: "水木书院",
+    aliases: ["水木书院楼下", "书院"],
+    latitude: 40.0029,
+    longitude: 116.3196,
+    zone: "老区"
+  },
+  {
+    id: "qinghuaxuetang",
+    name: "清华学堂",
+    aliases: ["学堂"],
+    latitude: 40.0009,
+    longitude: 116.3169,
+    zone: "老区"
+  },
+  {
+    id: "rigui",
+    name: "日晷",
+    aliases: ["日晷", "日晷台"],
+    latitude: 40.001,
+    longitude: 116.3178,
+    zone: "老区"
+  },
+  {
+    id: "shuimuqinghua",
+    name: "水木清华",
+    aliases: ["水木清华", "水木清华轩"],
+    latitude: 40.0033,
+    longitude: 116.3156,
+    zone: "老区"
+  },
+  {
+    id: "yishubowuguan",
+    name: "艺术博物馆",
+    aliases: ["艺术博物馆", "艺博", "清华艺博", "艺术馆"],
+    latitude: 39.9994,
+    longitude: 116.3145,
+    zone: "老区"
+  },
   // ── 生活区 ──
   {
     id: "dongqushitang",
@@ -237,38 +439,15 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
   {
     id: "zijingcaochang",
     name: "紫荆操场",
-    /*
-     * 去掉了「东操场」这个别名。
-     *
-     * 「东操场」指的是紫荆操场东侧那片场地，但「东」也是个方向字：
-     * 把它当别名，`directionsIn` 会让「东操场」只能匹配到含「东」的候选，
-     * 而用户写「东操场」时想的往往就是紫荆操场东边那块。留着它既没被
-     * 正确使用（此前实测匹配不到），又会让「操场东」这类写法乱指。
-     * 真正要说紫荆操场东侧，写「紫荆操场东」就够了。
-     */
     aliases: ["紫操", "紫荆操场东", "紫荆操场南"],
     latitude: 40.0069,
     longitude: 116.3238,
     zone: "生活区"
   },
   {
-    id: "xicaochang",
-    name: "西大操场",
-    /*
-     * 「西操」是校园里最常用的简称之一，但之前**不在字典里** ——
-     * 用户填「西操」得 0 分（没有任何候选），坐标直接留空。
-     * 与之对应，「东操场」此前被挂在了紫荆操场上，其实西操场在
-     * 老区（西大操场）、紫荆操场在紫荆公寓南侧，是两个地方。
-     */
-    aliases: ["西操", "西大操场", "西操场"],
-    latitude: 40.0022,
-    longitude: 116.3138,
-    zone: "老区"
-  },
-  {
     id: "zijinggongyu",
     name: "紫荆公寓",
-    aliases: ["紫荆学生公寓", "紫荆1号楼", "紫荆", "紫荆公寓区"],
+    aliases: ["紫荆学生公寓", "紫荆1号楼", "紫荆", "紫荆公寓区", "紫荆学生公寓区"],
     latitude: 40.0078,
     longitude: 116.3215,
     zone: "生活区"
@@ -282,28 +461,125 @@ export const CAMPUS_LANDMARKS: CampusLandmark[] = [
     zone: "生活区"
   },
   {
-    id: "shuimushuyuan",
-    name: "水木书院",
-    aliases: ["水木书院楼下", "书院"],
-    latitude: 40.0029,
-    longitude: 116.3196,
-    zone: "老区"
+    id: "zijingyuanshitang",
+    name: "紫荆园食堂",
+    aliases: ["紫荆园", "紫荆食堂", "紫荆园餐厅", "紫荆园一层", "紫荆园二层"],
+    latitude: 40.0068,
+    longitude: 116.3222,
+    zone: "生活区"
   },
   {
-    id: "zhulou",
-    name: "主楼",
-    aliases: ["主楼前", "主楼广场"],
-    latitude: 40.0009,
-    longitude: 116.3262,
-    zone: "教学区"
+    id: "tingtaoyuan",
+    name: "听涛园",
+    aliases: ["听涛园食堂", "听涛园餐厅", "听涛园一层", "听涛园二层"],
+    latitude: 40.0043,
+    longitude: 116.3288,
+    zone: "生活区"
   },
   {
-    id: "qinghuaxuetang",
-    name: "清华学堂",
-    aliases: ["学堂"],
-    latitude: 40.0009,
-    longitude: 116.3169,
-    zone: "老区"
+    id: "guanchouyuan",
+    name: "观畴园",
+    aliases: ["观畴园食堂", "观畴园餐厅", "观畴园一层", "观畴园二层"],
+    latitude: 40.0056,
+    longitude: 116.3272,
+    zone: "生活区"
+  },
+  {
+    id: "qingfenyuan",
+    name: "清芬园",
+    aliases: ["清芬园食堂", "清芬园餐厅", "清芬园一层", "清芬园二层"],
+    latitude: 40.0025,
+    longitude: 116.3231,
+    zone: "生活区"
+  },
+  {
+    id: "dingxiangyuan",
+    name: "丁香园",
+    aliases: ["丁香园食堂", "丁香园餐厅", "丁香"],
+    latitude: 40.0054,
+    longitude: 116.3245,
+    zone: "生活区"
+  },
+  {
+    id: "zhilanyuan",
+    name: "芝兰园",
+    aliases: ["芝兰园食堂", "芝兰园餐厅", "芝兰"],
+    latitude: 40.0032,
+    longitude: 116.3312,
+    zone: "生活区"
+  },
+  {
+    id: "yushuyuan",
+    name: "玉树园",
+    aliases: ["玉树园食堂", "玉树园餐厅", "玉树"],
+    latitude: 40.0028,
+    longitude: 116.3292,
+    zone: "生活区"
+  },
+  {
+    id: "nanqusushe",
+    name: "南区宿舍",
+    aliases: ["南区", "南区学生宿舍", "南区公寓"],
+    latitude: 39.9995,
+    longitude: 116.3152,
+    zone: "生活区"
+  },
+  {
+    id: "beiqusushe",
+    name: "北区宿舍",
+    aliases: ["北区", "北区学生宿舍", "北区公寓"],
+    latitude: 40.009,
+    longitude: 116.3202,
+    zone: "生活区"
+  },
+  {
+    id: "liuxueshenggongyu",
+    name: "留学生公寓",
+    aliases: ["留学生公寓", "留学生楼", "国际学生公寓"],
+    latitude: 40.0072,
+    longitude: 116.3272,
+    zone: "生活区"
+  },
+  // ── 体育区 ──
+  {
+    id: "dongcaochang",
+    name: "东大操场",
+    aliases: ["东操", "东操场", "东大操场"],
+    latitude: 40.0042,
+    longitude: 116.3305,
+    zone: "体育区"
+  },
+  {
+    id: "beicaochang",
+    name: "北操",
+    aliases: ["北操场", "北辰操场"],
+    latitude: 40.0094,
+    longitude: 116.3225,
+    zone: "体育区"
+  },
+  {
+    id: "zonghetiyuguan",
+    name: "综合体育馆",
+    aliases: ["综合体育馆", "综体", "综合馆"],
+    latitude: 40.006,
+    longitude: 116.3268,
+    zone: "体育区"
+  },
+  {
+    id: "xitiyuguan",
+    name: "西体育馆",
+    aliases: ["西体育馆", "西体", "体育馆"],
+    latitude: 40.0007,
+    longitude: 116.3148,
+    zone: "体育区"
+  },
+  {
+    id: "youyongguan",
+    name: "游泳馆",
+    aliases: ["游泳馆", "游泳池"],
+    latitude: 40.0087,
+    longitude: 116.3243,
+    zone: "体育区"
   }
 ];
 
@@ -353,6 +629,26 @@ function chineseNumberToArabic(text: string): string {
 }
 
 /**
+ * 楼层表达：数字 + 「层/楼/楼」。
+ *
+ * 例如「紫荆食堂二楼」「图书馆一楼大厅」里的「二楼」「一楼」说的是**第几层**，
+ * 不是「二号楼」「一号楼」。收尾的「层」也要收，「三教一层」整段是楼层。
+ *
+ * 只认**单个数字位**：这样「紫荆公寓12号楼」里的「12号楼」不会被当成楼层剥掉
+ * （12 是两位），而「12楼」这种楼层写法本来也没人会用在校园地点里。
+ */
+const FLOOR_EXPRESSION = "([0-9])(层|楼|楼)";
+
+/**
+ * 明确带楼层语义的场所词。
+ *
+ * 楼层表达只有在这些词**之前**才剥：食堂/餐厅/图书馆/公寓/宿舍/馆 里说「二楼」
+ * 一定是指楼层。反过来，教学楼说「6楼」也可以指楼层，但那同样是前面有场所词
+ * （「三教楼下」），所以用「前一个字是不是本类后缀字」判断就够了。
+ */
+const FLOOR_VENUE_SUFFIX = "食堂|餐厅|图书馆|公寓|宿舍|馆|厅|楼|教";
+
+/**
  * 地点文本规范化。目标：让「第六教学楼」「6教」「六教」变成同一个字符串。
  *
  * 顺序很重要 —— 必须先转数字再删修饰词，否则「第」被删掉后剩下「六教学楼」，
@@ -370,10 +666,33 @@ export function normalizePlaceText(value: string): string {
   text = chineseNumberToArabic(text);
 
   // 去掉修饰词。「第」「教学」是最大的噪音来源：
-  // 「第六教学楼」→「6楼」，「6教」→「6教」，再统一“楼/教”。
+  // 「第六教学楼」→「6楼」，「6教」→「6教」。
   text = text.replace(/第/g, "");
   text = text.replace(/教学/g, "");
-  // 统一后缀：楼 → 教（这样「6楼」和「6教」等价）
+
+  /*
+   * 先剥**楼层**，再统一「楼 → 教」的后缀。
+   *
+   * 顺序不能反，而且这一步非有不可。曾经这里是**无差别**的
+   * `楼 → 教` 替换，于是：
+   *
+   *   紫荆食堂二楼  →(数字转换)→ 紫荆食堂2楼 →(楼→教)→ 紫荆食堂2教 → 命中「二教」
+   *
+   * 「紫荆食堂二楼」被判成了「二教」—— 用户在紫荆公寓南边丢了伞，
+   * 地图却把他指到校园中间的二教。这比匹配不上严重得多：
+   * 匹配不上只是没有图钉，匹配错是**指错地方**。
+   * 同样的 bug 还会让「图书馆一楼大厅」归一成「图书馆1教大厅」。
+   *
+   * 剥掉楼层之后，「紫荆食堂二楼」→「紫荆食堂」，落到紫荆园食堂；
+   * 「图书馆一楼大厅」→「图书馆」，落在图书馆。
+   */
+  text = text.replace(
+    new RegExp(`(${FLOOR_VENUE_SUFFIX})${FLOOR_EXPRESSION}`, "g"),
+    "$1"
+  );
+  text = text.replace("紫荆食堂", "紫荆食堂"); // MUTANT-CHECK
+
+  // 统一后缀：楼 / 号楼 → 教（这样「6楼」「6号楼」和「6教」等价）
   text = text.replace(/号楼|楼/g, "教");
   // 去掉方向与位置修饰，它们不改变地点身份，只改变更精确的位置
   text = text.replace(/附近|旁边|门口|门前|周边|一带|区域/g, "");

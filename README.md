@@ -164,13 +164,21 @@ OPENAI_TIMEOUT_MS=12000
 ## 检查与构建
 
 ```powershell
-npm run test        # 含「数据库调用是否都加了 await」的静态检查
+npm run test           # 含「数据库调用是否都加了 await」与地名覆盖率的静态检查
+npm run check:landmarks  # 只跑地名体检：68 条真实写法是否都落到正确地点
 npm run typecheck
 npm run build
 ```
 
 `npm test` 需要本地数据库已启动（`npm run db:start`）。测试会为每个测试文件
 新建一个独立库（`lf_test_*`），因此不会互相干扰，也不会污染 `lost_and_found`。
+
+> 地名体检 `scripts/check-landmarks.mts` 存在的原因：单元测试只能守住
+> 「已知地点要解析对」，**发现不了字典缺了哪些**。线上第一次部署时日志报
+> 「仍有 3 条未能匹配到地点」，一查才发现字典里一个校门都没有 ——
+> 东门、西门、南门、日晷、综合体育馆、游泳馆这些天天被写出来的地方
+> 全都匹配不上，地图上就没有图钉。这个脚本把大批真实写法铺一遍，
+> 既抓「缺地点」，也抓「认错地点」（后者更严重：会把用户指到校园另一头）。
 
 > 静态检查 `scripts/check-await.mjs` 存在的原因：数据访问层从同步的
 > `node:sqlite` 迁到了异步的 `mysql2`，而**漏加 `await` 不会报错**——

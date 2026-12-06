@@ -281,3 +281,43 @@ test("重复回填不会反复改写（幂等）", async (t) => {
   assert.equal(second.filled, 0, "第二次不该再改任何东西");
   assert.equal(second.remaining, 0);
 });
+
+test("回填结果会报出匹配不上的地点文字，供启动日志诊断", async (t) => {
+  /*
+   * 起因：线上第一次部署时日志只有「坐标回填：补上 0 条，仍有 3 条未能匹配到地点」。
+   * 这句话**说明不了任何可行动的信息** —— 不知道是哪 3 条、该往字典里补什么，
+   * 只能去导 CSV 一条条对。所以结果里要把地点文字带出来。
+   *
+   * 同时守住去重：同一条地点文字被多个人填过时，不该重复刷屏。
+   */
+  let database: TestDatabase;
+  try {
+    database = await freshDatabase("backfillunmatched");
+  } catch {
+    t.skip(describeTestDatabaseRequirement());
+    return;
+  }
+  const db = database.database;
+
+  await insertWithoutCoordinates(db, "六教");
+  await insertWithoutCoordinates(db, "五道口购物中心");
+  await insertWithoutCoordinates(db, "五道口购物中心");
+  await insertWithoutCoordinates(db, "中关村地铁站");
+
+  const result = await backfillItemCoordinates(db);
+
+  assert.equal(result.filled, 1, "「六教」应当能补上");
+  assert.equal(result.remaining, 3, "三条校外地点匹配不上");
+  /*
+   * 去重后是 2 个不同的地名，不是 3 条记录。
+   *
+   * 这里排序后再比：`SELECT` 的行序本来就没有保证，
+   * 直接断言数组顺序等于假设数据库会按插入顺序返回，是测试自己造的脆弱点。
+   * 这条测试要守的是「内容对且去重」，与顺序无关。
+   */
+  assert.deepEqual(
+    [...result.unmatchedLocations].sort(),
+    ["中关村地铁站", "五道口购物中心"].sort(),
+    "应当只列出匹配不上的地点文字，且去重"
+  );
+});

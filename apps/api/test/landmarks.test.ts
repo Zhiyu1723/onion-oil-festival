@@ -211,13 +211,42 @@ test("只有杂物词、摘完什么都不剩的输入仍然不匹配", () => {
    * 用户没说是哪儿，系统替他挑了一个。
    *
    * 所以摘词时要求留下非空词干。这条测试守住它。
+   *
+   * 注意**不要**把「南门」「东门」这类词放进来：它们是清华真实存在的校门，
+   * 现在字典里有条目，正确的行为是解析到那扇门（见下面那条测试）。
+   * 这里放的是真正的方位/杂物词，它们指不出任何具体地点。
    */
-  for (const text of ["伞架", "快递柜", "长椅", "垃圾桶", "南门"]) {
+  for (const text of ["伞架", "快递柜", "长椅", "垃圾桶", "东边", "西侧"]) {
     assert.equal(
       resolveLandmark(text),
       null,
       `「${text}」只是个物件/方位词，不该解析成某个地点`
     );
+  }
+});
+
+test("清华的校门是真实地点，能解析到各自的门", () => {
+  /*
+   * 此前字典里一个校门都没有，「东门」「西门」这些最高频的写法
+   * 全部匹配不上 —— 线上部署回填时 3 条信息因此没有坐标。
+   *
+   * 这条测试同时守住「不互相串门」：六个门必须落到六个不同的地点差，
+   * 否则「东门」被解析成「东北门」会把用户指到校园另一头。
+   */
+  const gates: Array<[string, string]> = [
+    ["东门", "dongmen"],
+    ["西门", "ximen"],
+    ["南门", "nanmen"],
+    ["北门", "beimen"],
+    ["东南门", "dongnanmen"],
+    ["东北门", "dongbeimen"]
+  ];
+  const seen = new Set<string>();
+  for (const [text, id] of gates) {
+    const resolved = resolveLandmark(text);
+    assert.equal(resolved?.landmark.id, id, `「${text}」应解析到 ${id}`);
+    assert.ok(!seen.has(resolved!.landmark.id), `「${text}」与其他门串了`);
+    seen.add(resolved!.landmark.id);
   }
 });
 
@@ -253,6 +282,84 @@ test("normalizePlaceText 会去掉修饰词、统一数字与大小写", () => {
       normalizePlaceText(b),
       `「${a}」与「${b}」规范化后应相同`
     );
+  }
+});
+
+test("楼层表达不算楼栋：紫荆食堂二楼不能变成二教", () => {
+  /*
+   * 这是一条**真实发生过的错**，不是假想的边界情况。
+   *
+   * `normalizePlaceText` 曾经无差别地把「楼」换成「教」，于是：
+   *
+   *   紫荆食堂二楼 →（中文数字转换）→ 紫荆食堂2楼 →（楼→教）→ 紫荆食堂2教
+   *
+   * 结果「紫荆食堂二楼」被判成「二教」：用户在紫荆公寓附近丢了伞，
+   * 地图却把他指到校园正中间的二教。**指错地方比指不出来严重得多。**
+   *
+   * 「二楼」说的是第几层，不是「二号楼」。所以楼层必须在统一后缀之前剥掉。
+   */
+  assert.equal(resolveLandmark("紫荆食堂二楼")?.landmark.id, "zijingyuanshitang");
+  assert.equal(resolveLandmark("紫荆园二层")?.landmark.id, "zijingyuanshitang");
+  assert.equal(resolveLandmark("图书馆一楼大厅")?.landmark.id, "tushuguan");
+  assert.equal(resolveLandmark("三教楼下")?.landmark.id, "sanjiao");
+
+  /*
+   * 直接钉住**成因**，而不只是最终结果。
+   *
+   * 只断言「解析到紫荆园食堂」的话，将来有人重新引入无差别的「楼→教」替换，
+   * 测试可能因为别的原因仍然碰巧通过（比如又给二教加了什么别名）。
+   * 这里直接断言归一化输出里**不能出现「2教」**：
+   * 那正是「紫荆食堂二楼」被当成「二教」的那一刻。
+   */
+  assert.ok(
+    !normalizePlaceText("紫荆食堂二楼").includes("2教"),
+    "楼层「二楼」不该被归一成楼栋「2教」"
+  );
+  assert.equal(normalizePlaceText("紫荆食堂二楼"), "紫荆食堂");
+  assert.equal(normalizePlaceText("图书馆一楼大厅"), "图书馆大厅");
+
+  // 楼层剥离之后不能顺手把「教」也吃掉：这些仍要落到各自的教学楼。
+  assert.equal(resolveLandmark("六教A座三层")?.landmark.id, "liujiao");
+  assert.equal(resolveLandmark("二教204")?.landmark.id, "erjiao");
+
+  /*
+   * 反向：两位数字的「12号楼」是**楼栋**，不是 12 层。
+   * 如果楼层规则写成不限位数的 \d，它会被剥成空串，两条都解析不出来。
+   */
+  assert.equal(resolveLandmark("紫荆公寓12号楼")?.landmark.id, "zijinggongyu");
+});
+
+test("补齐的常见地点确实都能解析", () => {
+  /*
+   * 线上部署后回填日志报「补上 0 条，仍有 3 条未能匹配到地点」，
+   * 一查才发现字典只有 27 个地点，**一个校门都没有**，
+   * 东门/西门/南门、日晷、水木清华、综合体育馆、游泳馆、
+   * 经管学院、观畴园…… 这些天天被写出来的地方全都不认识。
+   *
+   * 这条测试列的是「最高频却被漏掉」的那批。加地点时可以继续往里加，
+   * 但**不要为了让它变绿而删掉条目** —— 每一条都对应真实会出现的写法。
+   */
+  const expected: Array<[string, string]> = [
+    ["日晷", "rigui"],
+    ["水木清华", "shuimuqinghua"],
+    ["综合体育馆", "zonghetiyuguan"],
+    ["西体育馆", "xitiyuguan"],
+    ["游泳馆", "youyongguan"],
+    ["东操", "dongcaochang"],
+    ["北操", "beicaochang"],
+    ["观畴园", "guanchouyuan"],
+    ["听涛园", "tingtaoyuan"],
+    ["清芬园", "qingfenyuan"],
+    ["经管学院", "jingguanxueyuan"],
+    ["艺术博物馆", "yishubowuguan"],
+    ["建筑馆", "jianzhuguan"],
+    ["罗姆楼", "luomulou"],
+    ["南区宿舍", "nanqusushe"],
+    ["留学生公寓", "liuxueshenggongyu"]
+  ];
+  for (const [text, id] of expected) {
+    const resolved = resolveLandmark(text);
+    assert.equal(resolved?.landmark.id, id, `「${text}」应解析到 ${id}`);
   }
 });
 

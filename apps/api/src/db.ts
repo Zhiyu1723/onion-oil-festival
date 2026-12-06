@@ -412,11 +412,24 @@ export async function seedDemoData(database: AppDatabase): Promise<void> {
  *
  * @returns `filled`＝本轮真正写进坐标的行数（取自 UPDATE 的影响行数，
  *   不是「遍历了几行」）；`remaining`＝**开始时**缺坐标、且本轮没补成的
- *   行数，是起始快照的语义，不是跑完后库里的实时缺口。
+ *   行数，是起始快照的语义，不是跑完后库里的实时缺口；
+ *   `unmatchedLocations`＝那 `remaining` 行里**匹配不上的地点文字**（去重、
+ *   上限 10 条）。加这个字段是因为线上只报了「仍有 3 条」，谁也看不出
+ *   是哪 3 条、该往字典里补什么 —— 排查的人只能去导 CSV。
  */
+export interface BackfillResult {
+  filled: number;
+  remaining: number;
+  /** 匹配不上的地点文字，已去重、已截断。仅用于启动日志诊断。 */
+  unmatchedLocations: string[];
+}
+
+/** 日志里最多列出几个没匹配上的地点，避免一次刷出几百行。 */
+const MAX_LOGGED_UNMATCHED = 10;
+
 export async function backfillItemCoordinates(
   database: AppDatabase
-): Promise<{ filled: number; remaining: number }> {
+): Promise<BackfillResult> {
   return await database.transaction(async (tx) => {
     const missing = (await tx
       .prepare(
@@ -425,13 +438,16 @@ export async function backfillItemCoordinates(
       .all()) as Array<{ id: string; location: string }>;
 
     if (missing.length === 0) {
-      return { filled: 0, remaining: 0 };
+      return { filled: 0, remaining: 0, unmatchedLocations: [] };
     }
 
     let filled = 0;
+    const unmatched = new Set<string>();
     for (const item of missing) {
       const resolved = resolveLocationInput(item.location);
       if (!resolved) {
+        const text = (item.location ?? "").trim();
+        if (text) unmatched.add(text);
         continue;
       }
 
@@ -459,7 +475,11 @@ export async function backfillItemCoordinates(
       filled += result.changes;
     }
 
-    return { filled, remaining: missing.length - filled };
+    return {
+      filled,
+      remaining: missing.length - filled,
+      unmatchedLocations: [...unmatched].slice(0, MAX_LOGGED_UNMATCHED)
+    };
   });
 }
 

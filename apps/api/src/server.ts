@@ -1054,9 +1054,18 @@ export async function buildServer(
    * （没有缺坐标的行）反而静默 —— 部署之后无法从日志确认这一趟到底跑了没跑、
    * 有没有生效，只能去翻数据库。一次启动多一行日志的代价，
    * 换「出问题时能一眼看出是哪一种」：补了 N 条 / 没有可补的 / 还剩 N 条。
+   *
+   * 还剩的行会**把地点文字一起打出来**。线上第一次部署时日志只说
+   * 「仍有 3 条未能匹配到地点」，看不出是哪 3 条、也不知道该往字典里补什么，
+   * 只能去导 CSV 一条条对。地点文字是用户自己填的公开位置，
+   * 不含姓名与联系方式，打进日志没有隐私问题。
    */
+  const unmatchedNote =
+    backfilled.unmatchedLocations.length > 0
+      ? `；未匹配：${backfilled.unmatchedLocations.join("、")}`
+      : "";
   app.log.info(
-    `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点`
+    `坐标回填：补上 ${backfilled.filled} 条，仍有 ${backfilled.remaining} 条未能匹配到地点${unmatchedNote}`
   );
 
   /**
