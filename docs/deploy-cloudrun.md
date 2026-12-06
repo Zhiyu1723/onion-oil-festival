@@ -88,14 +88,29 @@
 | 最小副本数 | `0` | 省钱；代价是闲置后首次请求要等冷启动 |
 | 最大副本数 | `1` | 演示期足够 |
 
-环境变量（「服务设置 → 环境变量」）：
+环境变量（「服务设置 → 环境变量」）——**一次配齐，别分两趟**：
 
 ```dotenv
+# 必填：数据库
 MYSQL_ADDRESS=<内网地址，形如 10.0.0.5:3306>
 MYSQL_USERNAME=<数据库用户名>
 MYSQL_PASSWORD=<数据库密码>
 MYSQL_DATABASE=lost_and_found
+
+# 管理后台口令（打开 /admin 用；≥ 8 位）
+ADMIN_TOKEN=<用 npm run admin:token 生成>
+
+# 可选：AI 语义重排。不配也能用，会自动降级为本地模糊匹配
+OPENAI_API_KEY=
+
+# 要用 NFC 碰一碰才配这三项（见下方「NFC 能力」一节）
+WX_APPID=wx402abea91de47921
+WX_APPSECRET=
+WX_NFC_MODEL_ID=
 ```
+
+> 这里只列**需要人工配**的。`COS_BUCKET`、`TZ`、`PORT` 等在别处说明
+> （对象存储那条见第 3 步与上线清单）。
 
 > **不要配 `HOST`。** 这是本项目实际踩过的坑：容器里若把 `HOST` 设成
 > `127.0.0.1`（或 `localhost`），服务只绑回环，**平台的路由与健康检查都连不上
@@ -129,6 +144,43 @@ OPENAI_MODEL=gpt-4.1-mini
 `generateNFCScheme` 仍需 `WX_APPID`、`WX_APPSECRET` 与 `WX_NFC_MODEL_ID`，
 完整配置见 [nfc.md](nfc.md)。
 
+### NFC 能力（只在要用碰一碰时才做）
+
+这一段单列出来，因为它**不是部署步骤，而是微信侧的资质申请**，
+而且有几条是硬门槛，先确认再动手：
+
+| 前提 | 为什么卡在这 |
+|---|---|
+| 国内**非个人主体**小程序 | `generateNFCScheme` 目前只向此类账号开放 |
+| 后台完成「硬件设备接入」 | 在「功能 → 硬件设备 → 设备管理」里做 |
+| 申请并通过「NFC 标签调起小程序」 | 通过后拿到 `model_id`，这才是有用的那一步 |
+| 线上已有版本且含 `pages/publish/index` | 标签要拉起这个页面，页面必须在线上版本里 |
+
+拿到 `model_id` 后，在服务「环境变量」里补三项，然后**重新部署**：
+
+```dotenv
+WX_APPID=wx402abea91de47921
+WX_APPSECRET=<小程序的 AppSecret，只在服务端配，绝不写进小程序代码>
+WX_NFC_MODEL_ID=<申请通过后设备管理页给的 model_id>
+# 真机联调可临时用 trial；切回 release 后必须重新写标签
+WX_NFC_ENV_VERSION=release
+```
+
+判断是否真的生效：部署后访问 `GET /api/nfc/status`，
+`configured` 应为 `true`。若仍为 `false`，说明有一项没配上或没重启服务。
+
+> **开放接口服务不能替代这三项。** 本项目对象存储那条链路走的是
+> 「开放接口服务」（`/_/cos/getauth`，云端免 access_token 取临时密钥），
+> 但 NFC 走的是传统 `api.weixin.qq.com` 接口（`cgi-bin/token` →
+> `wxa/generatenfcscheme`），**必须用本小程序 AppID 换取的 access_token**，
+> 所以 `WX_APPID` / `WX_APPSECRET` 非配不可。两条链路各走各的，
+> 别因为对象存储配好了就以为 NFC 也好了。
+
+> **碰一碰无法用开发者工具验收。** 它需要真实安卓/鸿蒙手机写卡与触碰
+> （iOS 能读标签，但微信 `Ndef.writeNdefMessage` 不支持 iOS 写入）。
+> 开发者工具不能模拟 NFC 硬件，自动化测试也只能覆盖 NDEF 字节与接口契约。
+> 真机步骤见 [nfc.md](nfc.md) 的「真机验收」。
+
 时区由 Dockerfile 处理（装了 `tzdata` 并设 `TZ=Asia/Shanghai`），
 不用配环境变量。
 
@@ -153,7 +205,11 @@ node scripts/verify-cloudrun-pack.mjs <zip>  # 校验包结构
 | Dockerfile 路径 | `Dockerfile` |
 | 监听端口 | `80` |
 
-脚本按**白名单**收 15 个文件（约 270 KB，压缩后约 80 KB，上限 2 MiB）。
+脚本按**白名单**收 20 余个文件（当前 22 个、约 377 KB，压缩后约 122 KB，
+上限 2 MiB）。文件数会随 API 模块增减而变，所以这里只给量级；
+要确认某一版包里到底有什么，用下面的 `verify-cloudrun-pack.mjs`
+或者直接列 zip 条目，别照抄本文的数字。
+
 用白名单而不是排除法是有意的：白名单写错只是构建失败，黑名单写错是泄密
 ——仓库根目录的 `.env` 含数据库密码与管理口令，**绝不能上传**。
 
@@ -316,7 +372,8 @@ npm run miniapp:upload:dev -- --ack-manual --desc "云托管版"
 - [x] 环境 ID 已填进 `config.local.ts` 的 `cloudEnvId`（`npm run miniapp:cloud` 写入，
       同时已清空 `localApiBaseUrl`）
 - [x] `npm run test:miniapp` 通过（断言云托管模式下 `wx.request` 调用数为 0）
-- [x] `npm test` 全绿（94 项 API + 3 项小程序通道）
+- [x] `npm test` 全绿（**数字会涨，别照抄**：截至 2026-12-06 是
+      API 177 项 + 小程序 127 项；只要 `fail 0` 即可，具体条数看输出）
 - [ ] **控制台：创建服务，服务名必须是 `guixun-api`**
       （项目里 `CLOUD_SERVICE_NAME` 常量。服务名创建后**不可改**，填错要重建）
 - [ ] **控制台：创建 MySQL**，把 `MYSQL_ADDRESS` / `MYSQL_USERNAME` / `MYSQL_PASSWORD`
@@ -329,10 +386,18 @@ npm run miniapp:upload:dev -- --ack-manual --desc "云托管版"
       （`callContainer` 只能走内网；只走内网也不产生公网流量费）
 - [ ] **小程序管理后台 → 设置 → 功能设置 → 基础库最低版本设置 ≥ 2.23.0**
       （低了 `callContainer` 不存在，报错与业务无关，很难查）
+- [ ] **要用 NFC 碰一碰才需要：申请「NFC 标签调起小程序」能力并拿到 `model_id`**
+      （见下方「NFC 能力」一节。不申请也不影响其他功能——NFC 页会显示「待配置」，
+      不会伪造一个启动不了的标签）
 - [ ] 监听端口为 `80`，与 Dockerfile 的 `ENV PORT` 一致
 - [ ] `npm run validate:miniapp:release` 无阻塞项
 - [ ] 部署后访问 `/api/health` 返回 `{"ok":true,...}`，且 `storage` 字段是 `cos`
 - [ ] 在小程序里走通一次「发布 → 检索 → 申请 → 联系」
+- [ ] **启动日志里确认坐标回填结果**（形如「坐标回填：补上 N 条，仍有 M 条…」）。
+      `M > 0` 说明有些老条目的地名没匹配上，去地图页看有没有图钉，
+      必要时用管理页「新建信息」重建一条
+- [ ] **要用 NFC 的话**：`GET /api/nfc/status` 返回 `configured: true`，
+      再用真实安卓手机写卡 + 另一账号碰一碰走通招领
 - [ ] 后端日志时间是北京时间（验证 tzdata 生效）
 - [ ] 上传一张图片，确认 `<image>` 能显示出来
 
