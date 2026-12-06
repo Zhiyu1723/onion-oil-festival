@@ -22,6 +22,7 @@ Component({
         home: "/pages/home/index",
         map: "/pages/map/index",
         publish: "/pages/publish/index",
+        nfc: "/pages/nfc/index",
         me: "/pages/me/index"
       };
       const url = routes[page];

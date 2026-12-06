@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { ApiError } from "./api-error.js";
 import path from "node:path";
 import fastifyStatic from "@fastify/static";
 import Fastify, {
@@ -48,6 +49,12 @@ import {
   rankPossibleMatches,
   type MatchableItem
 } from "./matching.js";
+import {
+  createNfcSchemeService,
+  findAssetForPublish,
+  registerNfcRoutes,
+  type NfcSchemeService
+} from "./nfc.js";
 
 const CATEGORIES = new Set([
   "证件卡包",
@@ -109,6 +116,8 @@ export interface BuildServerOptions {
   loginRequired?: boolean;
   /** 图片存储后端。缺省按环境变量在本地磁盘与对象存储之间选择。 */
   imageStorage?: ImageStorage;
+  /** NFC Scheme 服务。测试可注入假实现，避免访问微信开放接口。 */
+  nfcSchemes?: NfcSchemeService;
 }
 
 interface ItemInput {
@@ -123,6 +132,8 @@ interface ItemInput {
   /** 可选坐标（gcj02）。缺省表示用户没有给出位置。 */
   latitude?: unknown;
   longitude?: unknown;
+  /** NFC 碰一碰发布时携带的标签凭证；普通发布为空。 */
+  nfcToken?: unknown;
 }
 
 interface ClaimInput {
@@ -201,16 +212,7 @@ interface AiResponseMetadata {
   message: string | null;
 }
 
-class ApiError extends Error {
-  constructor(
-    readonly statusCode: number,
-    message: string,
-    readonly code = "BAD_REQUEST"
-  ) {
-    super(message);
-  }
-}
-
+// ApiError 独立成模块，NFC 路由与主服务共用同一套错误响应。
 /**
  * 转义一个 CSV 字段。
  *
@@ -1002,6 +1004,7 @@ export async function buildServer(
   const loginRequired = options.loginRequired ?? readLoginRequired(process.env);
   const imageStorage =
     options.imageStorage ?? createImageStorage({ uploadsDir });
+  const nfcSchemes = options.nfcSchemes ?? createNfcSchemeService();
 
   // 门禁开启时默认不灌演示数据。
   //
@@ -1251,6 +1254,15 @@ export async function buildServer(
       expiresAt: identity.expiresAt,
       mode: identity.development ? "development" : "wechat"
     };
+  });
+
+  registerNfcRoutes(app, {
+    database,
+    schemes: nfcSchemes,
+    resolveUser: (request) => resolveUserId(request, auth, true),
+    parseCategory,
+    validateImageUrl: (value) => validateImageUrl(value, uploadsDir),
+    enforceRate
   });
 
   app.get("/api/items", async (request) => {
@@ -1656,13 +1668,39 @@ export async function buildServer(
     const body = (request.body ?? {}) as ItemInput;
 
     const type = parseItemType(body.type);
-    const title = requireText(body.title, "物品名称", 2, 80);
-    const category = parseCategory(body.category);
+    const nfcAsset =
+      body.nfcToken === undefined || body.nfcToken === null || body.nfcToken === ""
+        ? null
+        : await findAssetForPublish(database, body.nfcToken);
+    if (nfcAsset && type !== "found") {
+      throw new ApiError(400, "NFC 拾获入口只能发布招领信息", "NFC_FOUND_ONLY");
+    }
+    if (nfcAsset?.ownerUserId === userId) {
+      throw new ApiError(400, "不能替自己的物品发布拾获招领，请使用拾获者账号", "NFC_OWNER_CANNOT_FOUND");
+    }
+    if (nfcAsset) {
+      const duplicate = await database
+        .prepare("SELECT id FROM items WHERE nfc_asset_id = ? AND owner_user_id = ?")
+        .get(nfcAsset.id, userId);
+      if (duplicate) {
+        throw new ApiError(409, "你已经为这张标签发布过招领信息", "NFC_FOUND_DUPLICATE");
+      }
+    }
+
+    // NFC 关联帖子的名称、类别和物主公开特征以绑定资料为准，避免客户端篡改关联含义。
+    const title = nfcAsset?.name ?? requireText(body.title, "物品名称", 2, 80);
+    const category = nfcAsset?.category ?? parseCategory(body.category);
     const location = requireText(body.location, "地点", 2, 100);
-    const description = requireText(body.description, "详细描述", 8, 1000);
+    const finderDescription = requireText(body.description, "详细描述", 8, 1000);
+    const description = nfcAsset
+      ? `${nfcAsset.description}\n\n拾获者补充：${finderDescription}`
+      : finderDescription;
     const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
     const occurredAt = parseIsoDate(body.occurredAt);
-    const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
+    const submittedImages = parseImageUrls(body.imageUrls, uploadsDir);
+    const imageUrls = nfcAsset?.imageUrl && !submittedImages.includes(nfcAsset.imageUrl)
+      ? [nfcAsset.imageUrl, ...submittedImages].slice(0, 3)
+      : submittedImages;
     const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
     /*
      * 用户没在地图上选点时，退回用地点文字去字典里查一次。
@@ -1679,15 +1717,16 @@ export async function buildServer(
 
     // 用 transaction() 而不是手工 exec("BEGIN")：
     // 连接池下 BEGIN 与后续语句可能落在不同连接上，事务会完全失效。
-    await database.transaction(async (tx) => {
+    try {
+      await database.transaction(async (tx) => {
       await tx
         .prepare(
           `
           INSERT INTO items (
             id, owner_user_id, type, title, category, location, occurred_at,
             description, contact_owner, status, created_at, updated_at,
-            latitude, longitude, coordinate_source
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?)
+            latitude, longitude, coordinate_source, nfc_asset_id
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
           `
         )
         .run(
@@ -1704,8 +1743,15 @@ export async function buildServer(
           now,
           coordinates?.latitude ?? null,
           coordinates?.longitude ?? null,
-          coordinateSourceForCreate(submittedCoordinates, resolvedFromText)
+          coordinateSourceForCreate(submittedCoordinates, resolvedFromText),
+          nfcAsset?.id ?? null
         );
+
+      if (nfcAsset) {
+        await tx
+          .prepare("UPDATE nfc_assets SET status = 'found', updated_at = ? WHERE id = ? AND status <> 'returned'")
+          .run(now, nfcAsset.id);
+      }
 
       const insertImage = tx.prepare(
         "INSERT INTO item_images (item_id, url, sort_position) VALUES (?, ?, ?)"
@@ -1714,7 +1760,20 @@ export async function buildServer(
       for (const [index, url] of imageUrls.entries()) {
         await insertImage.run(id, url, index);
       }
-    });
+      });
+    } catch (error) {
+      if (
+        nfcAsset &&
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        error.code === "ER_DUP_ENTRY"
+      ) {
+        // 两个并发请求同时越过预检查时，唯一索引兜底，并仍返回业务化的 409。
+        throw new ApiError(409, "你已经为这张标签发布过招领信息", "NFC_FOUND_DUPLICATE");
+      }
+      throw error;
+    }
 
     return reply.code(201).send(await itemDetail(database, id, userId));
   });

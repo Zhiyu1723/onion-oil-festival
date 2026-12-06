@@ -124,8 +124,10 @@ OPENAI_BASE_URL=https://api.openai.com/v1
 OPENAI_MODEL=gpt-4.1-mini
 ```
 
-**不需要配 `WX_APPSECRET`**：云托管直接在请求头里注入 openid，
-服务端不需要拿 code 去换，也就用不上 AppSecret。
+仅使用微信登录时**不需要配 `WX_APPSECRET`**：云托管直接在请求头里注入 openid，
+服务端不需要拿 code 去换。**如果启用 NFC 碰一碰则例外**：服务端调用
+`generateNFCScheme` 仍需 `WX_APPID`、`WX_APPSECRET` 与 `WX_NFC_MODEL_ID`，
+完整配置见 [nfc.md](nfc.md)。
 
 时区由 Dockerfile 处理（装了 `tzdata` 并设 `TZ=Asia/Shanghai`），
 不用配环境变量。

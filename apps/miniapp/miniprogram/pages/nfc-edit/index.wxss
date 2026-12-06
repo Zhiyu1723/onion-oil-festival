@@ -1,0 +1,23 @@
+.editor-hero { padding: 38rpx 32rpx 42rpx; color: #fff; background: linear-gradient(150deg,#660874,#480554); }
+.editor-hero .eyebrow { color: #f8dfa9; }
+.editor-hero__title { display: block; margin: 10rpx 0 12rpx; font-family: var(--font-display); font-size: 42rpx; font-weight: 700; }
+.editor-hero > text:last-child { color: rgba(255,255,255,.82); font-size: 23rpx; line-height: 1.7; }
+.editor-content { margin-top: 28rpx; }
+.editor-loading { padding: 100rpx 0; color: var(--ink-soft); text-align: center; }
+.editor-card { padding: 28rpx; }
+.asset-photo { position: relative; width: 220rpx; height: 220rpx; }
+.asset-photo image { width: 100%; height: 100%; border-radius: 16rpx; }
+.asset-photo button { position: absolute; top: -12rpx; right: -12rpx; display: flex; width: 44rpx; height: 44rpx; align-items: center; justify-content: center; border-radius: 50%; color: #fff; background: var(--danger); font-size: 32rpx; }
+.asset-photo-actions { display: flex; gap: 16rpx; }
+.asset-photo-actions .button { flex: 1; }
+.save-message { margin-bottom: 20rpx; padding: 16rpx 18rpx; border-radius: 12rpx; color: var(--success); background: var(--success-soft); font-size: 22rpx; }
+.editor-save,
+.editor-write { margin-top: 18rpx; }
+.preview-link { display: block; margin: 22rpx auto 0; padding: 10rpx; color: var(--accent); font-size: 23rpx; }
+.write-progress { display: flex; margin: 20rpx 0; padding: 20rpx; align-items: center; border-radius: 14rpx; color: var(--accent-deep); background: var(--accent-soft); font-size: 23rpx; gap: 18rpx; }
+.write-progress__pulse { width: 26rpx; height: 26rpx; flex: 0 0 26rpx; border: 4rpx solid var(--accent); border-radius: 50%; animation: nfc-pulse 1.2s ease-out infinite; }
+.write-guide { display: flex; margin-top: 28rpx; padding: 24rpx; border: 1.5rpx solid var(--line); border-radius: 18rpx; color: var(--ink-soft); background: rgba(255,255,255,.62); flex-direction: column; font-size: 21rpx; line-height: 1.8; }
+.write-guide--focus { border-color: var(--accent); background: var(--accent-soft); }
+.write-guide__title { margin-bottom: 8rpx; color: var(--ink); font-size: 25rpx; font-weight: 700; }
+@keyframes nfc-pulse { 0% { opacity: 1; transform: scale(.75); } 75%,100% { opacity: 0; transform: scale(1.45); } }
+@media (prefers-reduced-motion: reduce) { .write-progress__pulse { animation: none; } }

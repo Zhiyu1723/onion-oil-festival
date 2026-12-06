@@ -10,6 +10,17 @@
 - 提交联系申请
 - 查看我的发布、收到的申请和提交过的申请
 - 发布者标记已联系、关闭信息
+- NFC 个人物品录入、NDEF 写入、管理、丢失/找回与解绑
+- 碰一碰进入预填物品的招领页，并查看物主关联招领
+
+## NFC 配置与真机限制
+
+NFC 页面位于 `pages/nfc` 与 `pages/nfc-edit`，读写封装位于 `utils/nfc.ts`。系统碰一碰启动必须使用微信 `generateNFCScheme` 和设备 `model_id`，并写入 URI Record 与安卓 AAR（`com.tencent.mm`）。请先按 [../../docs/nfc.md](../../docs/nfc.md) 完成微信后台和服务端配置。
+
+- 安卓/鸿蒙真机可写入；微信开发者工具不能模拟硬件。
+- iPhone 可系统碰一碰，但 `Ndef.writeNdefMessage` 不支持 iOS 写入。
+- 未配置微信能力时可以保存资料，但标签保持待写入，界面不会假报成功。
+- 「预览拾获页」只验证页面与接口，不能代替 NFC/AAR 真机验收。
 
 ## 导入微信开发者工具
 

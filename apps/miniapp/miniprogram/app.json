@@ -5,7 +5,9 @@
     "pages/publish/index",
     "pages/detail/index",
     "pages/me/index",
-    "pages/edit/index"
+    "pages/edit/index",
+    "pages/nfc/index",
+    "pages/nfc-edit/index"
   ],
   "window": {
     "navigationBarBackgroundColor": "#660874",

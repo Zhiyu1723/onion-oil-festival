@@ -169,6 +169,10 @@ export function createAuthService(
         "UPDATE claims SET applicant_user_id = ? WHERE applicant_user_id = ?"
       )
       .run(userId, anonymousId);
+    // NFC 物品也是用户资产，匿名身份升级时必须一起迁移。
+    await database
+      .prepare("UPDATE nfc_assets SET owner_user_id = ? WHERE owner_user_id = ?")
+      .run(userId, anonymousId);
   }
 
   async function exchangeCodeForOpenId(code: string): Promise<string> {

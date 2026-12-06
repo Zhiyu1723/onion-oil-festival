@@ -1,0 +1,8 @@
+{
+  "navigationBarTitleText": "NFC 物品管理",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "app-tabbar": "/components/app-tabbar/index",
+    "privacy-gate": "/components/privacy-gate/index"
+  }
+}

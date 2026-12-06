@@ -1,6 +1,8 @@
 export type ItemType = "lost" | "found";
 export type ItemStatus = "open" | "contacted" | "closed";
 export type ClaimStatus = "pending" | "contacted";
+export type NfcAssetStatus = "active" | "lost" | "found" | "returned";
+export type NfcWriteState = "pending" | "written";
 /**
  * 列表的排序方式。
  *
@@ -127,6 +129,53 @@ export interface CreateItemInput {
    */
   latitude: number | null;
   longitude: number | null;
+  /** 仅 NFC 碰一碰发布招领时携带，普通发布省略。 */
+  nfcToken?: string;
+}
+
+export interface NfcFoundItem {
+  id: string;
+  title: string;
+  location: string;
+  status: ItemStatus;
+  createdAt: string;
+}
+
+export interface NfcAsset {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  imageUrl: string | null;
+  status: NfcAssetStatus;
+  writeState: NfcWriteState;
+  hasLaunchScheme: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastWrittenAt: string | null;
+}
+
+export interface NfcAssetWithFound extends NfcAsset {
+  foundItems: NfcFoundItem[];
+}
+
+export interface NfcConfiguration {
+  configured: boolean;
+  message: string;
+}
+
+export interface NfcWritePayload {
+  token: string;
+  scheme: string | null;
+  aarPackage: "com.tencent.mm";
+  configuration?: NfcConfiguration;
+}
+
+export interface NfcAssetInput {
+  name: string;
+  category: string;
+  description: string;
+  imageUrl: string | null;
 }
 
 /** 「附近」筛选的元信息，用于告诉用户当前是基于什么在排序。 */

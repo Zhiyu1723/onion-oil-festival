@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "录入 NFC 物品",
+  "usingComponents": {
+    "privacy-gate": "/components/privacy-gate/index"
+  }
+}

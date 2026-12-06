@@ -1,5 +1,9 @@
-import type { ItemType } from "../../types";
-import { createItem, uploadPickedImage } from "../../utils/api";
+import type { ItemType, NfcAsset } from "../../types";
+import {
+  createItem,
+  resolveNfcAsset,
+  uploadPickedImage
+} from "../../utils/api";
 import {
   CATEGORIES,
   currentTimeValue,
@@ -16,9 +20,13 @@ function errorMessage(error: unknown): string {
 Page({
   data: {
     type: "lost" as ItemType,
+    nfcToken: "",
+    nfcAsset: null as NfcAsset | null,
+    nfcLoading: false,
+    nfcPreview: false,
     title: "",
     categoryIndex: 0,
-    categories: [...CATEGORIES],
+    categories: [...CATEGORIES] as string[],
     location: "",
     /**
      * 地图选点得到的坐标。
@@ -43,7 +51,41 @@ Page({
     progress: ""
   },
 
+  onLoad(options: Record<string, string | undefined>) {
+    const token = options.nfc?.trim() ?? "";
+    const scheme = options.scheme?.trim() ?? "";
+    if (!token && !scheme) {
+      return;
+    }
+    this.setData({
+      type: "found",
+      nfcToken: token,
+      nfcLoading: true,
+      nfcPreview: options.preview === "1",
+      error: ""
+    });
+    void resolveNfcAsset({ token: token || undefined, scheme: scheme || undefined })
+      .then(({ asset, tagToken }) => {
+        const categoryIndex = Math.max(0, this.data.categories.indexOf(asset.category));
+        this.setData({
+          nfcAsset: asset,
+          nfcToken: tagToken,
+          title: asset.name,
+          categoryIndex,
+          nfcLoading: false
+        });
+        wx.setNavigationBarTitle({ title: "NFC 拾获招领" });
+      })
+      .catch((error: unknown) => {
+        this.setData({ nfcLoading: false, error: errorMessage(error) });
+      });
+  },
+
   selectType(event: WechatMiniprogram.TouchEvent) {
+    // NFC 入口的语义固定为“我拾到了”，不能切成寻物后绕过关联规则。
+    if (this.data.nfcToken || this.data.nfcAsset || this.data.nfcLoading) {
+      return;
+    }
     const type = event.currentTarget.dataset.type as ItemType;
     if (type === "lost" || type === "found") {
       this.setData({ type });
@@ -51,11 +93,15 @@ Page({
   },
 
   onTitleInput(event: WechatMiniprogram.Input) {
-    this.setData({ title: event.detail.value });
+    if (!this.data.nfcAsset) {
+      this.setData({ title: event.detail.value });
+    }
   },
 
   onCategoryChange(event: WechatMiniprogram.PickerChange) {
-    this.setData({ categoryIndex: Number(event.detail.value) });
+    if (!this.data.nfcAsset) {
+      this.setData({ categoryIndex: Number(event.detail.value) });
+    }
   },
 
   onLocationInput(event: WechatMiniprogram.Input) {
@@ -184,6 +230,19 @@ Page({
       return;
     }
 
+    if (this.data.nfcLoading) {
+      this.setData({ error: "正在读取 NFC 物品，请稍候" });
+      return;
+    }
+    if ((this.data.nfcToken || this.data.nfcAsset) && !this.data.nfcAsset) {
+      this.setData({ error: "NFC 物品尚未识别成功，请重新碰一碰或返回后重试" });
+      return;
+    }
+    if (this.data.nfcPreview) {
+      this.setData({ error: "这是物主预览模式。请用另一微信账号碰一碰后发布测试招领。" });
+      return;
+    }
+
     const title = this.data.title.trim();
     const location = this.data.location.trim();
     const description = this.data.description.trim();
@@ -238,7 +297,8 @@ Page({
         // 显式传 null 而不是省略：服务端把「只给一个坐标」判成错误，
         // 而「两个都是 null」才是「我没标位置」。
         latitude: this.data.latitude,
-        longitude: this.data.longitude
+        longitude: this.data.longitude,
+        ...(this.data.nfcAsset ? { nfcToken: this.data.nfcToken } : {})
       });
 
       this.setData({ progress: "发布完成" });

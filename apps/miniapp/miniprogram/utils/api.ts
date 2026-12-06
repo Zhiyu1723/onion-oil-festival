@@ -6,7 +6,13 @@ import type {
   ItemMatchesResponse,
   ItemSearchResponse,
   MyClaim,
-  OwnerItem
+  OwnerItem,
+  NfcAsset,
+  NfcAssetInput,
+  NfcAssetStatus,
+  NfcAssetWithFound,
+  NfcConfiguration,
+  NfcWritePayload
 } from "../types";
 import { ApiError } from "./errors";
 import {
@@ -436,4 +442,84 @@ export function deleteItem(itemId: string): Promise<{ ok: true }> {
   return request(`/api/items/${encodeURIComponent(itemId)}`, {
     method: "DELETE"
   });
+}
+
+/* ------------------------- NFC 个人物品与标签 ------------------------- */
+
+export function getNfcAssets(): Promise<{
+  assets: NfcAssetWithFound[];
+  configuration: NfcConfiguration;
+}> {
+  return request("/api/me/nfc-assets");
+}
+
+export function getNfcAsset(assetId: string): Promise<{ asset: NfcAsset }> {
+  return request(`/api/me/nfc-assets/${encodeURIComponent(assetId)}`);
+}
+
+export function createNfcAsset(input: NfcAssetInput): Promise<{
+  asset: NfcAsset;
+  writePayload: NfcWritePayload;
+  configuration: NfcConfiguration;
+}> {
+  return request("/api/nfc-assets", {
+    method: "POST",
+    data: input as unknown as WechatMiniprogram.IAnyObject
+  });
+}
+
+export function updateNfcAsset(
+  assetId: string,
+  input: NfcAssetInput
+): Promise<{ asset: NfcAsset }> {
+  return request(`/api/me/nfc-assets/${encodeURIComponent(assetId)}`, {
+    method: "PUT",
+    data: input as unknown as WechatMiniprogram.IAnyObject
+  });
+}
+
+export function getNfcWritePayload(
+  assetId: string,
+  refresh = false
+): Promise<NfcWritePayload> {
+  const suffix = refresh ? "?refresh=1" : "";
+  return request(
+    `/api/me/nfc-assets/${encodeURIComponent(assetId)}/write-payload${suffix}`,
+    { method: "POST" }
+  );
+}
+
+export function confirmNfcWrite(
+  assetId: string,
+  token: string
+): Promise<{ asset: NfcAsset }> {
+  return request(
+    `/api/me/nfc-assets/${encodeURIComponent(assetId)}/confirm-write`,
+    { method: "POST", data: { token } }
+  );
+}
+
+export function setNfcAssetStatus(
+  assetId: string,
+  status: Extract<NfcAssetStatus, "active" | "lost" | "returned">
+): Promise<{ asset: NfcAsset }> {
+  return request(`/api/me/nfc-assets/${encodeURIComponent(assetId)}/status`, {
+    method: "POST",
+    data: { status }
+  });
+}
+
+export function deleteNfcAsset(assetId: string): Promise<{ ok: true }> {
+  return request(`/api/me/nfc-assets/${encodeURIComponent(assetId)}`, {
+    method: "DELETE"
+  });
+}
+
+export function resolveNfcAsset(query: {
+  token?: string;
+  scheme?: string;
+}): Promise<{ asset: NfcAsset; tagToken: string }> {
+  const key = query.token ? "token" : "scheme";
+  const value = query.token ?? query.scheme ?? "";
+  return request(`/api/nfc/resolve?${key}=${encodeURIComponent(value)}`);
 }

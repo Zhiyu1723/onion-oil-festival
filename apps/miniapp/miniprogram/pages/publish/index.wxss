@@ -32,6 +32,65 @@
   margin-top: 34rpx;
 }
 
+.nfc-resolve-card {
+  margin-bottom: 24rpx;
+  padding: 28rpx;
+  border-radius: 16rpx;
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  text-align: center;
+  font-size: 24rpx;
+}
+
+.nfc-preview-notice {
+  margin-bottom: 22rpx;
+  font-size: 22rpx;
+}
+
+.nfc-asset-card {
+  display: flex;
+  overflow: hidden;
+  margin-bottom: 24rpx;
+  border: 1.5rpx solid rgba(102, 8, 116, 0.2);
+  border-radius: 20rpx;
+  background: var(--paper-raised);
+  box-shadow: 0 8rpx 24rpx rgba(72, 5, 84, 0.08);
+}
+
+.nfc-asset-card > image {
+  width: 168rpx;
+  min-height: 168rpx;
+  flex: 0 0 168rpx;
+}
+
+.nfc-asset-card__body {
+  display: flex;
+  min-width: 0;
+  padding: 22rpx;
+  flex: 1;
+  flex-direction: column;
+}
+
+.nfc-asset-card__eyebrow {
+  color: var(--accent);
+  font-size: 19rpx;
+  font-weight: 700;
+}
+
+.nfc-asset-card__name {
+  margin-top: 6rpx;
+  font-family: var(--font-display);
+  font-size: 32rpx;
+  font-weight: 700;
+}
+
+.nfc-asset-card__description {
+  margin-top: 8rpx;
+  color: var(--ink-soft);
+  font-size: 21rpx;
+  line-height: 1.65;
+}
+
 .publish-card {
   padding: 30rpx;
 }

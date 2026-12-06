@@ -18,7 +18,7 @@
  */
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { applyColumnMigrations } from "../src/db.js";
+import { applyColumnMigrations, applyIndexMigrations } from "../src/db.js";
 import {
   createTestDatabase,
   describeTestDatabaseRequirement
@@ -113,10 +113,20 @@ test("旧结构的表会被补上坐标列", async (t) => {
 
   // 3. 跑迁移。
   await applyColumnMigrations(database);
+  await applyIndexMigrations(database);
 
   const after = await columnsOf(database, "items");
   assert.ok(after.includes("latitude"), "迁移后应有 latitude 列");
   assert.ok(after.includes("longitude"), "迁移后应有 longitude 列");
+  assert.ok(after.includes("nfc_asset_id"), "迁移后应有 NFC 关联列");
+  const nfcIndex = await database
+    .prepare(
+      `SELECT INDEX_NAME AS name FROM information_schema.STATISTICS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'items'
+         AND INDEX_NAME = 'uq_items_nfc_finder'`
+    )
+    .get();
+  assert.ok(nfcIndex, "老库也应补上 NFC 防重复索引");
 
   // 4. 旧数据必须还在，且新列的值为 NULL（而不是 0 —— 0 是有效坐标，
   //    会被空间逻辑当成「真的在几内亚湾附近」）。
@@ -146,6 +156,8 @@ test("迁移是幂等的：重复执行不报错也不改结构", async (t) => {
   // 已经跑过一次迁移了，再跑两次。
   await applyColumnMigrations(database);
   await applyColumnMigrations(database);
+  await applyIndexMigrations(database);
+  await applyIndexMigrations(database);
 
   const columns = await columnsOf(database, "items");
   const latCount = columns.filter((c) => c === "latitude").length;

@@ -503,6 +503,7 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
   await execSchemaWithRetry(database);
   // 建表之后还要补列：已存在的表不会被 CREATE TABLE IF NOT EXISTS 改动。
   await applyColumnMigrations(database);
+  await applyIndexMigrations(database);
   return database;
 }
 
@@ -599,6 +600,12 @@ const COLUMN_MIGRATIONS: ColumnMigration[] = [
     column: "coordinate_source",
     definition:
       "VARCHAR(16) NULL COMMENT 'user=用户选点 dictionary=地名估算 NULL=不明'"
+  },
+  {
+    // NFC 招领帖子关联的个人物品。普通帖子为 NULL；解绑物品时也恢复为 NULL。
+    table: "items",
+    column: "nfc_asset_id",
+    definition: "VARCHAR(64) NULL COMMENT 'NFC 个人物品 ID，可空'"
   }
 ];
 
@@ -621,6 +628,27 @@ export async function applyColumnMigrations(
     // 表名与列名都是代码里的常量（不是用户输入），因此可以安全拼接。
     await database.exec(
       `ALTER TABLE \`${migration.table}\` ADD COLUMN \`${migration.column}\` ${migration.definition}`
+    );
+  }
+}
+
+/**
+ * 老库补 NFC 防重复索引。新库的 SCHEMA 已包含它，这里只做幂等检查。
+ * MySQL 的唯一索引允许多个 NULL，因此普通（非 NFC）帖子不受影响。
+ */
+export async function applyIndexMigrations(database: AppDatabase): Promise<void> {
+  const existing = await database
+    .prepare(
+      `SELECT INDEX_NAME AS indexName
+         FROM information_schema.STATISTICS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'items'
+          AND INDEX_NAME = 'uq_items_nfc_finder'`
+    )
+    .get();
+  if (!existing) {
+    await database.exec(
+      "ALTER TABLE items ADD UNIQUE KEY uq_items_nfc_finder (nfc_asset_id, owner_user_id)"
     );
   }
 }
@@ -658,6 +686,8 @@ const SCHEMA = `
     -- 坐标来源：见 COLUMN_MIGRATIONS 里同名列的说明。
     -- 老数据为 NULL = 来源不明，界面据此改用不敢断言的措辞。
     coordinate_source VARCHAR(16) NULL,
+    -- NFC 碰一碰发布的招领帖子关联到个人物品；普通帖子与解绑后的帖子为 NULL。
+    nfc_asset_id VARCHAR(64) NULL,
     occurred_at VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
     contact_owner VARCHAR(255) NOT NULL,
@@ -668,6 +698,8 @@ const SCHEMA = `
     PRIMARY KEY (id),
     KEY idx_items_status_created (status, created_at),
     KEY idx_items_type_category (type, category),
+    -- 同一拾获者对同一 NFC 物品只能发布一条；普通帖子的 NULL 不冲突。
+    UNIQUE KEY uq_items_nfc_finder (nfc_asset_id, owner_user_id),
     CONSTRAINT chk_items_type CHECK (type IN ('lost', 'found')),
     CONSTRAINT chk_items_status CHECK (status IN ('open', 'contacted', 'closed'))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -698,6 +730,30 @@ const SCHEMA = `
     CONSTRAINT fk_claims_item FOREIGN KEY (item_id)
       REFERENCES items(id) ON DELETE CASCADE,
     CONSTRAINT chk_claims_status CHECK (status IN ('pending', 'contacted'))
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+  CREATE TABLE IF NOT EXISTS nfc_assets (
+    id VARCHAR(64) NOT NULL,
+    owner_user_id VARCHAR(128) NOT NULL,
+    -- 随机 bearer 凭证只用于解析公开物品资料，不在列表接口中下发。
+    tag_token VARCHAR(64) NOT NULL,
+    -- 微信 generateNFCScheme 返回值；未配置微信能力时先为 NULL。
+    launch_scheme TEXT NULL,
+    name VARCHAR(80) NOT NULL,
+    category VARCHAR(64) NOT NULL,
+    description TEXT NOT NULL,
+    image_url VARCHAR(512) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    -- pending 表示只有资料/Scheme，只有手机写卡成功后才能变成 written。
+    write_state VARCHAR(16) NOT NULL DEFAULT 'pending',
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    last_written_at VARCHAR(32) NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_nfc_assets_token (tag_token),
+    KEY idx_nfc_assets_owner (owner_user_id, created_at),
+    CONSTRAINT chk_nfc_assets_status CHECK (status IN ('active', 'lost', 'found', 'returned')),
+    CONSTRAINT chk_nfc_assets_write_state CHECK (write_state IN ('pending', 'written'))
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
   CREATE TABLE IF NOT EXISTS users (

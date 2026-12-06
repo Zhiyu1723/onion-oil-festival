@@ -28,6 +28,15 @@
       <text>发布</text>
     </button>
     <button
+      class="app-tabbar__item {{active === 'nfc' ? 'is-active' : ''}}"
+      data-page="nfc"
+      bindtap="switchPage"
+      aria-label="NFC 物品管理"
+      hover-class="is-pressed">
+      <text class="app-tabbar__glyph">碰</text>
+      <text>NFC</text>
+    </button>
+    <button
       class="app-tabbar__item {{active === 'me' ? 'is-active' : ''}}"
       data-page="me"
       bindtap="switchPage"

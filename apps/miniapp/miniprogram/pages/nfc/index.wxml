@@ -1,0 +1,92 @@
+<view class="page-wrap">
+  <view class="nfc-hero">
+    <text class="eyebrow">NFC BELONGINGS</text>
+    <text class="nfc-hero__title">让每件物品，都有回家的路</text>
+    <text class="nfc-hero__copy">
+      把标签贴在个人物品上。丢失后，拾获者碰一碰即可进入预填物品的招领页。
+    </text>
+    <view class="nfc-hero__actions">
+      <button class="button nfc-hero__primary" bindtap="goCreate" hover-class="is-pressed">录入 NFC 物品</button>
+      <button class="button nfc-hero__secondary" bindtap="scanTag" loading="{{scanning}}" hover-class="is-pressed">
+        {{scanning ? '等待靠近标签…' : '读取一张标签'}}
+      </button>
+    </view>
+  </view>
+
+  <view class="shell nfc-content">
+    <view class="nfc-config {{configuration.configured ? 'nfc-config--ready' : ''}}">
+      <text class="nfc-config__title">{{configuration.configured ? '微信 NFC 启动能力已配置' : '还可以先保存物品资料'}}</text>
+      <text>{{configuration.message}}</text>
+    </view>
+
+    <view wx:if="{{loading}}" class="nfc-loading">正在读取我的 NFC 物品…</view>
+    <view wx:elif="{{error}}" class="notice notice--error">{{error}}</view>
+
+    <view wx:elif="{{assets.length === 0}}" class="empty-state">
+      <text class="empty-state__title">还没有 NFC 物品</text>
+      <text>先录入名称和公开辨认特征，再用安卓微信写入 NDEF 标签。</text>
+      <button class="button button--primary empty-state__button" bindtap="goCreate" hover-class="is-pressed">录入第一件物品</button>
+    </view>
+
+    <view wx:else class="asset-list">
+      <view wx:for="{{assets}}" wx:key="id" class="asset-card card">
+        <view class="asset-card__head">
+          <image wx:if="{{item.imageUrl}}" class="asset-card__image" src="{{item.imageUrl}}" mode="aspectFill" />
+          <view wx:else class="asset-card__placeholder">NFC</view>
+          <view class="asset-card__heading">
+            <text class="asset-card__name">{{item.name}}</text>
+            <text class="asset-card__category">{{item.category}}</text>
+          </view>
+          <text class="asset-status asset-status--{{item.status}}">{{item.statusText}}</text>
+        </view>
+
+        <text class="asset-card__description">{{item.description}}</text>
+        <view class="asset-card__write">
+          <text>{{item.writeText}}</text>
+          <text wx:if="{{item.lastWrittenLabel}}">最近写入 {{item.lastWrittenLabel}}</text>
+        </view>
+
+        <view class="asset-actions">
+          <button class="touch-link" data-id="{{item.id}}" bindtap="editAsset" hover-class="is-pressed">编辑资料</button>
+          <button class="touch-link" data-id="{{item.id}}" bindtap="writeAsset" hover-class="is-pressed">
+            {{item.writeState === 'written' ? '重写标签' : '写入标签'}}
+          </button>
+          <button class="touch-link" data-id="{{item.id}}" data-status="{{item.status}}" bindtap="changeStatus" hover-class="is-pressed">状态</button>
+          <button class="touch-link" data-id="{{item.id}}" bindtap="previewTag" hover-class="is-pressed">预览拾获页</button>
+          <button class="touch-link touch-link--danger" data-id="{{item.id}}" bindtap="removeAsset" hover-class="is-pressed">解绑</button>
+        </view>
+
+        <view class="found-block">
+          <view class="found-block__title">
+            <text>关联招领信息</text>
+            <text>{{item.foundViews.length}} 条</text>
+          </view>
+          <text wx:if="{{item.foundViews.length === 0}}" class="found-block__empty">
+            还没有拾获者通过这张标签发布信息。
+          </text>
+          <button
+            wx:for="{{item.foundViews}}"
+            wx:for-item="found"
+            wx:key="id"
+            class="found-item"
+            data-id="{{found.id}}"
+            bindtap="openFound"
+            hover-class="is-pressed">
+            <view>
+              <text class="found-item__title">{{found.title}}</text>
+              <text class="found-item__meta">{{found.location}} · {{found.createdAtLabel}}</text>
+            </view>
+            <text class="found-item__status">{{found.statusLabel}} →</text>
+          </button>
+        </view>
+      </view>
+    </view>
+
+    <view class="notice nfc-note">
+      标签里只保存微信 NFC Scheme，不保存物主姓名或联系方式。请勿在公开特征中写入证件号码、住址等敏感信息。
+    </view>
+  </view>
+
+  <app-tabbar active="nfc" />
+  <privacy-gate />
+</view>

@@ -711,6 +711,15 @@ if (usesCloudContainer()) {
   }
 }
 
+// NFC 能力来自微信后台与服务端环境，项目结构检查无法代替人工审核与真机验证。
+if (appConfig?.pages?.includes("pages/nfc/index")) {
+  noteManual(
+    path.join(sourceRoot, "app.json"),
+    "NFC 发布前请确认设备接入与『NFC 标签调起小程序』能力已审核通过，" +
+      "服务端已配置 WX_APPID / WX_APPSECRET / WX_NFC_MODEL_ID，并用真机验证 URI + AAR 拉起"
+  );
+}
+
 if (failures.length > 0) {
   console.error(`小程序结构检查未通过，共 ${failures.length} 项：`);
   for (const failure of failures) {

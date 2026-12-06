@@ -1,15 +1,30 @@
 <view class="page-wrap">
   <view class="publish-hero">
     <text class="eyebrow">发布公开线索</text>
-    <text class="publish-hero__title">把线索写清楚，让回应更快</text>
+    <text class="publish-hero__title">{{nfcAsset ? '你拾到了一件 NFC 物品' : '把线索写清楚，让回应更快'}}</text>
     <text class="publish-hero__copy">
-      联系方式不会出现在公开列表；只有发布者在自己的记录中查看申请人信息。
+      {{nfcAsset
+        ? '物品资料已由标签自动带入。请补充拾获地点、时间与你的联系方式，物主可在物品管理中看到这条招领。'
+        : '联系方式不会出现在公开列表；只有发布者在自己的记录中查看申请人信息。'}}
     </text>
   </view>
 
   <view class="shell publish-content">
+    <view wx:if="{{nfcLoading}}" class="nfc-resolve-card">正在读取 NFC 标签与物品资料…</view>
+    <view wx:if="{{nfcPreview}}" class="notice nfc-preview-notice">
+      物主预览模式：这里展示拾获者看到的页面，测试发布请换另一微信账号。
+    </view>
+    <view wx:if="{{nfcAsset}}" class="nfc-asset-card">
+      <image wx:if="{{nfcAsset.imageUrl}}" src="{{nfcAsset.imageUrl}}" mode="aspectFill" />
+      <view class="nfc-asset-card__body">
+        <text class="nfc-asset-card__eyebrow">NFC 已识别 · {{nfcAsset.category}}</text>
+        <text class="nfc-asset-card__name">{{nfcAsset.name}}</text>
+        <text class="nfc-asset-card__description">{{nfcAsset.description}}</text>
+      </view>
+    </view>
+
     <view class="publish-card card">
-      <view class="field">
+      <view wx:if="{{!nfcAsset}}" class="field">
         <text class="field__label">信息类型</text>
         <view class="type-choice">
           <button
@@ -39,6 +54,7 @@
           maxlength="80"
           placeholder="例如：深绿色卡包、白色无线耳机"
           placeholder-class="placeholder"
+          disabled="{{nfcAsset !== null}}"
           bindinput="onTitleInput"
         />
       </view>
@@ -49,6 +65,7 @@
           mode="selector"
           range="{{categories}}"
           value="{{categoryIndex}}"
+          disabled="{{nfcAsset !== null}}"
           bindchange="onCategoryChange"
         >
           <view class="control picker-control">
@@ -128,12 +145,12 @@
       </view>
 
       <view class="field">
-        <text class="field__label">公开物品特征</text>
+        <text class="field__label">{{nfcAsset ? '拾获者补充' : '公开物品特征'}}</text>
         <textarea
           class="control control--textarea"
           value="{{description}}"
           maxlength="1000"
-          placeholder="描述颜色、外观、夹层物品等能帮助辨认的线索。不要填写完整证件号码。"
+          placeholder="{{nfcAsset ? '补充你看到的物品状态、明显特征或交接线索。上方物主公开特征会自动并入招领信息。' : '描述颜色、外观、夹层物品等能帮助辨认的线索。不要填写完整证件号码。'}}"
           placeholder-class="placeholder"
           bindinput="onDescriptionInput"
         />
@@ -210,10 +227,10 @@
       <button
         class="button button--primary submit-button"
         loading="{{submitting}}"
-        disabled="{{submitting}}"
+        disabled="{{submitting || nfcLoading}}"
         bindtap="submit"
         hover-class="is-pressed">
-        {{submitting ? '正在发布…' : '发布公开信息'}}
+        {{submitting ? '正在发布…' : (nfcAsset ? '发布 NFC 招领信息' : '发布公开信息')}}
       </button>
     </view>
 

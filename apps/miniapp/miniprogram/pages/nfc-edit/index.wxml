@@ -1,0 +1,70 @@
+<view class="page-wrap page-wrap--plain">
+  <view class="editor-hero">
+    <text class="eyebrow">NFC TAG EDITOR</text>
+    <text class="editor-hero__title">{{assetId ? '管理我的物品' : '录入一件新物品'}}</text>
+    <text>名称和公开特征用于拾获者辨认；联系方式不写入标签。</text>
+  </view>
+
+  <view class="shell editor-content">
+    <view wx:if="{{loading}}" class="editor-loading">正在读取物品资料…</view>
+    <view wx:else class="editor-card card">
+      <view class="field">
+        <text class="field__label">物品名称</text>
+        <input class="control" value="{{name}}" maxlength="80" placeholder="例如：黑色保温杯、蓝色钥匙串" placeholder-class="placeholder" bindinput="onNameInput" />
+      </view>
+
+      <view class="field">
+        <text class="field__label">物品类别</text>
+        <picker mode="selector" range="{{categories}}" value="{{categoryIndex}}" bindchange="onCategoryChange">
+          <view class="control picker-control">
+            <text>{{categories[categoryIndex]}}</text>
+            <text class="picker-control__arrow">选择</text>
+          </view>
+        </picker>
+      </view>
+
+      <view class="field">
+        <text class="field__label">公开辨认特征</text>
+        <textarea class="control control--textarea" value="{{description}}" maxlength="500" placeholder="颜色、外观、挂饰等。不要填写证件号码或私人联系方式。" placeholder-class="placeholder" bindinput="onDescriptionInput" />
+        <text class="field__hint">{{description.length}} / 500，将在 NFC 招领页向拾获者展示</text>
+      </view>
+
+      <view class="field">
+        <text class="field__label">物品照片（可选）</text>
+        <view wx:if="{{imagePath}}" class="asset-photo">
+          <image src="{{imagePath}}" mode="aspectFill" bindtap="previewImage" />
+          <button bindtap="removeImage" aria-label="移除物品照片" hover-class="is-pressed">×</button>
+        </view>
+        <view wx:else class="asset-photo-actions">
+          <button class="button button--secondary button--compact" data-source="camera" bindtap="chooseImage" hover-class="is-pressed">拍照</button>
+          <button class="button button--secondary button--compact" data-source="album" bindtap="chooseImage" hover-class="is-pressed">从相册选择</button>
+        </view>
+      </view>
+
+      <view wx:if="{{saveMessage}}" class="save-message">{{saveMessage}}</view>
+      <view wx:if="{{error}}" class="notice notice--error">{{error}}</view>
+      <view wx:if="{{progress}}" class="write-progress">
+        <view class="write-progress__pulse"></view>
+        <text>{{progress}}</text>
+      </view>
+
+      <button class="button button--secondary editor-save" loading="{{saving}}" disabled="{{saving || writing}}" data-write="0" bindtap="submitForm" hover-class="is-pressed">
+        {{saving ? '正在保存…' : '保存物品资料'}}
+      </button>
+      <button class="button button--primary editor-write" loading="{{writing}}" disabled="{{saving || writing}}" data-write="1" bindtap="submitForm" hover-class="is-pressed">
+        {{writing ? '等待 NFC 标签…' : (writeState === 'written' ? '保存并重写 NFC 标签' : '保存并写入 NFC 标签')}}
+      </button>
+      <button wx:if="{{assetId}}" class="preview-link" bindtap="previewTag" hover-class="is-pressed">预览拾获者看到的页面 →</button>
+    </view>
+
+    <view class="write-guide {{focusWrite ? 'write-guide--focus' : ''}}">
+      <text class="write-guide__title">写卡与使用说明</text>
+      <text>1. 使用安卓或鸿蒙手机的微信真机写入，开发者工具不能模拟 NFC 硬件。</text>
+      <text>2. 使用可写的 NDEF 标签；已有其他物品 Scheme 的标签会被拒绝覆盖。</text>
+      <text>3. 安卓碰一碰可直接拉起；iPhone 需 XS 或更新机型，并点一下系统通知横幅。</text>
+      <text>4. 标签包含微信 Scheme 与 AAR（com.tencent.mm），不包含物主联系方式。</text>
+    </view>
+  </view>
+
+  <privacy-gate />
+</view>
