@@ -235,11 +235,11 @@ Page({
       return;
     }
     if ((this.data.nfcToken || this.data.nfcAsset) && !this.data.nfcAsset) {
-      this.setData({ error: "NFC 物品尚未识别成功，请重新碰一碰或返回后重试" });
+      this.setData({ error: "NFC 物品尚未识别成功，请重新读取标签或返回后重试" });
       return;
     }
     if (this.data.nfcPreview) {
-      this.setData({ error: "这是物主预览模式。请用另一微信账号碰一碰后发布测试招领。" });
+      this.setData({ error: "这是物主预览模式。请用另一微信账号读取标签后发布测试招领。" });
       return;
     }
 

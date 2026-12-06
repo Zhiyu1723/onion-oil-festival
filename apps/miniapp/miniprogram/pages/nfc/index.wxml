@@ -3,7 +3,7 @@
     <text class="eyebrow">NFC BELONGINGS</text>
     <text class="nfc-hero__title">让每件物品，都有回家的路</text>
     <text class="nfc-hero__copy">
-      把标签贴在个人物品上。丢失后，拾获者碰一碰即可进入预填物品的招领页。
+      把标签贴在个人物品上。丢失后，拾获者在小程序内读取标签，即可进入预填物品的招领页。
     </text>
     <view class="nfc-hero__actions">
       <button class="button nfc-hero__primary" bindtap="goCreate" hover-class="is-pressed">录入 NFC 物品</button>
@@ -15,7 +15,7 @@
 
   <view class="shell nfc-content">
     <view class="nfc-config {{configuration.configured ? 'nfc-config--ready' : ''}}">
-      <text class="nfc-config__title">{{configuration.configured ? '微信 NFC 启动能力已配置' : '还可以先保存物品资料'}}</text>
+      <text class="nfc-config__title">{{configuration.configured ? '微信 NFC 启动能力已配置' : '已启用小程序内读取模式'}}</text>
       <text>{{configuration.message}}</text>
     </view>
 
@@ -83,7 +83,7 @@
     </view>
 
     <view class="notice nfc-note">
-      标签里只保存微信 NFC Scheme，不保存物主姓名或联系方式。请勿在公开特征中写入证件号码、住址等敏感信息。
+      标签里只保存一串随机凭证，不保存物主姓名或联系方式。请勿在公开特征中写入证件号码、住址等敏感信息。
     </view>
   </view>
 

@@ -192,7 +192,7 @@ Page({
       await writeNfcTag({ scheme: payload.scheme, aarPackage: payload.aarPackage });
       this.setData({ progress: "写入成功，正在确认标签状态…" });
       await confirmNfcWrite(this.data.assetId, payload.token);
-      this.setData({ writing: false, writeState: "written", progress: "", saveMessage: "NFC 标签已写入，可以用另一部手机测试碰一碰。" });
+      this.setData({ writing: false, writeState: "written", progress: "", saveMessage: "NFC 标签已写入。可以用另一部手机打开小程序，在「NFC」页点「读取一张标签」测试。" });
       hapticSuccess();
       wx.showToast({ title: "标签写入成功", icon: "success" });
       return true;

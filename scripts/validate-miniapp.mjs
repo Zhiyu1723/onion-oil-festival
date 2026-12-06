@@ -711,12 +711,13 @@ if (usesCloudContainer()) {
   }
 }
 
-// NFC 能力来自微信后台与服务端环境，项目结构检查无法代替人工审核与真机验证。
+// NFC 的写入与读取都必须在真机上验收，项目结构检查无法代替。
 if (appConfig?.pages?.includes("pages/nfc/index")) {
   noteManual(
     path.join(sourceRoot, "app.json"),
-    "NFC 发布前请确认设备接入与『NFC 标签调起小程序』能力已审核通过，" +
-      "服务端已配置 WX_APPID / WX_APPSECRET / WX_NFC_MODEL_ID，并用真机验证 URI + AAR 拉起"
+    "NFC 写入与读取必须用真实安卓/鸿蒙手机验收（开发者工具不能模拟 NFC 硬件）：" +
+      "录入一件物品并写入标签，再用另一微信账号在「NFC」页读取该标签。" +
+      "官方『NFC 标签调起小程序』能力是**可选升级**，不申请也不影响写卡与读取"
   );
 }
 
