@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   boxFromCenterAndScale,
+  CAMPUS_SCOPE_CORNERS,
   describeView,
+  fitPointsFor,
   hasMarkerInView,
-  shouldAutoRefit,
-  shouldSetInitialView,
   viewBoxCenter,
   viewBoxSpanMeters,
   type ViewBox
@@ -22,50 +22,90 @@ const BOX: ViewBox = {
   northeast: { latitude: 40.0018, longitude: 116.3223 }
 };
 
-test("用户没动过视野时，数据变化应当重新适配", () => {
-  assert.equal(shouldAutoRefit(false), true);
-});
-
-test("用户动过视野之后，数据变化不再动它", () => {
-  /*
-   * 这条是整个修复的核心断言。
-   *
-   * 之前每次 `loadItems()` / `applyFilter()` 都无条件把视野换成
-   * 「按标记算出来的中心 + 缩放」，于是用户下拉刷新、切筛选、
-   * 乃至从详情页返回（`onShow` 重新加载）时，地图都被拽回原位。
-   * 这里锁定后必须返回 false，否则那三种跳回会全部回来。
-   */
-  assert.equal(shouldAutoRefit(true), false);
-});
-
 test("视野中心取对角线的中点", () => {
   const center = viewBoxCenter(BOX);
   assert.equal(center.latitude, 40.0009);
   assert.ok(Math.abs(center.longitude - 116.32115) < 1e-9);
 });
 
-/* ---------------- 要不要定位到标记上 ---------------- */
+/* ---------------- 「回到全部」交给地图适配的坐标 ---------------- */
 
-test("没锁定时应当定位到标记上", () => {
-  assert.equal(shouldSetInitialView(false, true), true);
-  // 没锁定且还没有视野记录（首次加载）。
-  assert.equal(shouldSetInitialView(false, false), true);
-});
-
-test("锁定之后不再定位", () => {
-  assert.equal(shouldSetInitialView(true, true), false);
-});
-
-test("锁定但还没有任何视野记录时，仍然要定位一次", () => {
+test("标记够多时，原样交给地图，不掺校园范围", () => {
   /*
-   * 这条对应一个真实场景：首页那个地图面板默认收起，用户在展开**之前**
-   * 就改过筛选。数据在收起期间变了，按「锁定了就别动」会跳过定位，
-   * 等他人展开时看到的还是初始的校园中心 —— 与当前筛选无关的一片地方。
-   *
-   * 「锁」是为了别覆盖**已经存在**的用户视野；一次都还没有的时候，
-   * 没有什么可保护的，该定位就定位。
+   * 这一点很重要：用户为了看清某片密集区按「回到全部」时，
+   * 不该被拉到全校视野。点够多时按真实包围盒适配即可。
    */
-  assert.equal(shouldSetInitialView(true, false), true);
+  const markers = [
+    { latitude: 40.002, longitude: 116.321 },
+    { latitude: 40.003, longitude: 116.322 }
+  ];
+  const points = fitPointsFor(markers);
+
+  assert.equal(points.length, 2);
+  assert.deepEqual(points, markers);
+});
+
+test("只有一个标记时补上校园对角点，避免怼到最大级别", () => {
+  /*
+   * 只有一个点时包围盒退化成**一个点**，`includePoints` 会适配到最大
+   * 缩放级别 —— 用户按「回到全部」看到的是一栋楼贴脸放大，比不按更糟。
+   */
+  const points = fitPointsFor([{ latitude: 40.002, longitude: 116.321 }]);
+
+  assert.equal(points.length, 3);
+  // 原标记仍然在里面（不能被校园点挤掉）。
+  assert.ok(
+    points.some((point) => point.latitude === 40.002 && point.longitude === 116.321)
+  );
+  // 补进来的是真实的校园对角点。
+  for (const corner of CAMPUS_SCOPE_CORNERS) {
+    assert.ok(
+      points.some(
+        (point) =>
+          point.latitude === corner.latitude &&
+          point.longitude === corner.longitude
+      ),
+      `应当补上校园对角点 ${corner.latitude}/${corner.longitude}`
+    );
+  }
+});
+
+test("一个标记都没有时，落点是整个校园而不是空数组", () => {
+  /*
+   * 空数组交给 `includePoints` 会失败（没有可用坐标），地图留在原地 ——
+   * 用户按了按钮却什么都没发生。给校园范围是这里唯一合理的落点。
+   */
+  const points = fitPointsFor([]);
+  assert.equal(points.length, CAMPUS_SCOPE_CORNERS.length);
+  assert.deepEqual(points, [...CAMPUS_SCOPE_CORNERS]);
+});
+
+test("不可用的坐标（0/0、NaN）不算标记，同样会补校园点", () => {
+  /*
+   * 服务端的老数据可能没有坐标。如果把它当成一个正常标记，
+   * 包围盒会被 (0,0) 撑到几内亚湾去 —— 地图飞到非洲。
+   */
+  const points = fitPointsFor([{ latitude: 0, longitude: 0 }]);
+  assert.equal(points.length, CAMPUS_SCOPE_CORNERS.length);
+  assert.ok(
+    !points.some((point) => point.latitude === 0 && point.longitude === 0),
+    "不可用的坐标不该被交给地图"
+  );
+});
+
+test("两个不可用坐标 + 一个真实标记：真实标记仍然被保留", () => {
+  const points = fitPointsFor([
+    { latitude: 0, longitude: 0 },
+    { latitude: 40.0025, longitude: 116.3215 },
+    { latitude: Number.NaN, longitude: 116.32 }
+  ]);
+
+  assert.ok(
+    points.some(
+      (point) => point.latitude === 40.0025 && point.longitude === 116.3215
+    )
+  );
+  assert.equal(points.length, 3);
 });
 
 test("视野尺度用对角线距离，且折算经度收缩", () => {

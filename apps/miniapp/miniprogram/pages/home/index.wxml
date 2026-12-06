@@ -159,7 +159,17 @@
           按钮的长相不在这一页里重定义。
         -->
         <view class="map-panel__canvas">
+          <!--
+            id 是必需的：重新定位走 `wx.createMapContext("home-map")`
+            .includePoints()，拿不到这个 id 会静默失效（不报错，只是没反应）。
+
+            视野属性（latitude / longitude / scale）只在首次加载写一次，
+            之后一个字节都不再改 —— 它们是受控属性，组件每次更新都会
+            重新应用一遍，跟着数据走就一定会把用户拖到的位置贴回旧值。
+            详见 utils/map-view.ts。
+          -->
           <map
+            id="home-map"
             class="home-map"
             latitude="{{mapCenter.latitude}}"
             longitude="{{mapCenter.longitude}}"
@@ -175,9 +185,12 @@
             用户自己动过这张图之后才出现的「回到全部」。
             他一旦拖走，我们就不再自动重新定位（那正是他要的「别跳」），
             所以需要一条明确的路回到「按当前筛选该看到的位置」。
+
+            `markers.length > 0`：没有标记可看时按它也没用，
+            只会多一个点了没反应的按钮。
           -->
           <button
-            wx:if="{{viewLocked}}"
+            wx:if="{{viewMoved && markers.length > 0}}"
             class="button button--secondary button--compact map-panel__reset"
             bindtap="recenterMap"
             hover-class="is-pressed">

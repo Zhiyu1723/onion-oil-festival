@@ -28,7 +28,7 @@ import {
   locationOff,
   splitTransition
 } from "../../utils/location-filters";
-import { shouldSetInitialView } from "../../utils/map-view";
+import { fitPointsFor } from "../../utils/map-view";
 
 const EMPTY_FILTERS: ItemFilters = {
   q: "",
@@ -140,12 +140,11 @@ Page({
     /**
      * 用户是否自己动过这张地图（拖动或捏合缩放）。
      *
-     * 与地图页同一套道理：`latitude`/`scale` 是受控属性，
-     * 而首页的 `loadItems` 每次都会重算 `mapCenter` —— 从地图页返回、
-     * 下拉刷新、改筛选都会触发重新加载。不锁的话，用户刚拖到的位置
-     * 会被拽回去，看起来像这张图不能拖。
+     * 唯一用途是**决定要不要显示「回到全部」按钮**，不再控制任何
+     * 「要不要重设视野」的逻辑 —— 视野已经彻底不由数据驱动了
+     * （见 `loadItems` 里的说明）。
      */
-    viewLocked: false,
+    viewMoved: false,
     /**
      * 地图中心。显式标注为 number，而不是让 `{...CAMPUS_CENTER}` 推断出
      * 字面量类型（那样 setData 传入任意坐标都会被判类型错误）。
@@ -161,20 +160,13 @@ Page({
   },
 
   /**
-   * 地图上有没有一个「已经定过的视野」。
+   * 首次定位是否已经写过。
    *
-   * 只用一个布尔而不是像地图页那样存视野盒：首页不做聚合，
-   * 没有任何计算需要知道真实视野范围。它只回答一个问题 ——
-   * 「该不该重新定位」，见 `shouldSetInitialView` 的说明。
-   *
-   * 放在实例上而不是 `data`：它不参与渲染，
-   * 进 `data` 只会多一次无谓的 setData。
-   *
-   * 用 `boolean | null`：`null` 表示「还从来没定过视野」，
-   * 这与 `false`（定过、但用户后来把它复位了）必须能区分开 ——
-   * `recenterMap` 会先置 null 再按新筛选定一次。
+   * 放在实例上而不是 `data`：它不参与渲染，进 `data` 只会多一次 setData。
+   * 而它的作用是**保证那三个受控属性一辈子只被写一次** ——
+   * 多写一次就会把用户拖到的位置贴回旧值。
    */
-  view: null as boolean | null,
+  viewSeeded: false,
 
   onShow() {
     void this.loadItems(false);
@@ -203,6 +195,30 @@ Page({
     return { latitude, longitude };
   },
 
+  /**
+   * 首次加载时把地图定在「该看的地方」。**只调用一次。**
+   *
+   * 位置由 `decideMapCenter` 决定：有定位就用定位，否则用所有标记的重心，
+   * 最后兜底校园中心。级别用 `DEFAULT_MAP_SCALE` —— 首页地图是嵌在
+   * 列表里的一个小面板（560rpx 高），不需要像地图页那样按跨度反推
+   * 一个刚好装下全部标记的级别；而且它默认收起，用户展开后本来就会
+   * 按自己关心的那条去看。
+   *
+   * 已经在实例上标记过一次就不再写：那三个属性是受控的，
+   * 多写一次就等于把用户之后拖到的位置贴回旧值。
+   */
+  seedInitialView(items: ItemSummary[]) {
+    if (this.viewSeeded) {
+      return;
+    }
+    this.viewSeeded = true;
+
+    this.setData({
+      mapCenter: decideMapCenter(this.currentOrigin(), items),
+      mapScale: DEFAULT_MAP_SCALE
+    });
+  },
+
   toggleMap() {
     this.setData({ showMap: !this.data.showMap });
   },
@@ -211,12 +227,14 @@ Page({
    * 首页地图的视野变化。
    *
    * 比地图页简单：这一页不做聚合，所以不需要按视野重算任何东西 ——
-   * 只做一件事，把「用户动过视野」记下来，之后 `loadItems` 不再重设
-   * `mapCenter`。
+   * 只做一件事，把「用户动过视野」记下来，于是「回到全部」按钮出现。
    *
-   * 同样只认 `drag` / `scale`：`causedBy === "update"` 是我们自己
-   * `setData` 触发的，当成用户意图会让第一次加载就锁上，
-   * 之后改筛选再也不重新居中。
+   * 只认 `drag` / `scale`：`causedBy === "update"` 是我们自己
+   * （`includePoints`，或首次定位）触发的，当成用户意图会让按钮
+   * 在他什么都没做的时候冒出来。
+   *
+   * 视野本身不需要在这里记：`latitude`/`longitude`/`scale` 已经不再
+   * 跟着数据走（见 `loadItems` 里的说明），原生层自己保存用户的位置。
    */
   onRegionChange(
     event: WechatMiniprogram.CustomEvent<{
@@ -227,26 +245,50 @@ Page({
     if (event.detail?.type !== "end") {
       return;
     }
-    if (event.detail?.causedBy !== "drag" && event.detail?.causedBy !== "scale") {
+    const causedBy = event.detail?.causedBy;
+    if (causedBy !== "drag" && causedBy !== "scale") {
       return;
     }
-    if (this.data.viewLocked) {
+    if (this.data.viewMoved) {
       return;
     }
-    // 已经锁过就不用再 setData：拖动的 `end` 事件会连续触发，
+    // 已经记过就不用再 setData：拖动的 `end` 事件会连续触发，
     // 每次 setData 都是白跑一趟渲染。
-    this.setData({ viewLocked: true });
+    this.setData({ viewMoved: true });
   },
 
-  /** 首页地图的「回到全部」：解锁并立刻按当前筛选重新定位。 */
+  /**
+   * 首页地图的「回到全部」：把视野挪回「按当前筛选该看到的位置」。
+   *
+   * 与地图页一样必须走**命令式**的 `includePoints`：`mapCenter`/`mapScale`
+   * 是受控属性，用 `setData` 改它们会让组件在之后每次更新时都把这里
+   * 贴回去 —— 那正是「无论怎么拖动都挪回原位」的成因。
+   *
+   * 首页的标记不聚合，所以直接把手上的标记坐标交出去。
+   */
   recenterMap() {
-    // 清掉「已经有视野了」的记录，否则下次加载会跳过定位 ——
-    // 中心明明复位了，却停在锁定期间那个判断上。
-    this.view = null;
-    this.setData({ viewLocked: false });
-    const origin = this.currentOrigin();
-    this.setData({ mapCenter: decideMapCenter(origin, this.data.items) });
-    this.view = true;
+    this.setData({ viewMoved: false });
+
+    const points = this.data.markers.map((marker) => ({
+      latitude: marker.latitude,
+      longitude: marker.longitude
+    }));
+    // 首页地图面板默认收起、且用户可以只看一两条，点太少时包围盒会
+    // 退化成一个点，地图怼到最大级别 —— 补上校园对角点兜住级别。
+    const fitted = fitPointsFor(points);
+
+    const context = wx.createMapContext("home-map", this);
+    context.includePoints({
+      points: fitted,
+      /*
+       * `padding` 是兜底参数（官方标为可选，但开发者工具与部分机型缺省时
+       * 会报错）。首页地图高 560rpx，上 80 让开面板标题，下 80 留出
+       * 圆角与提示行。
+       */
+      padding: [80, 40, 80, 40],
+      // 失败不回滚：只是视野没挪过去，地图仍然可用。
+      fail: () => {}
+    });
   },
 
   /**
@@ -282,21 +324,18 @@ Page({
       const origin = this.currentOrigin();
 
       /*
-       * 标记每次都换（那是数据），视野只在「没有用户视野可保护」时才重设。
+       * 标记每次都换（那是数据），**视野一个字节都不再动**。
        *
-       * 两种情况都要重设，否则会有两个不同的毛病：
-       *   - 用户没动过（未锁定）→ 不重设的话，改筛选后地图停在没有
-       *     匹配结果的地方，用户以为数据丢了；
-       *   - 用户动过、但这张图**还没展开过**（`this.view` 为空）→
-       *     不重设的话，等他展开时看到的还是初始的校园中心，
-       *     与当前筛选无关。地图面板默认收起，这个场景很常见。
+       * `mapCenter` / `mapScale` 是受控属性，而且组件每次更新都会重新
+       * 应用一遍 —— 所以只要它们还跟着数据走，用户拖到哪里都会被贴回旧值。
+       * 这一页触发重新加载的时机非常多：下拉刷新、改筛选、从地图页或
+       * 详情页返回（`onShow`），之前几乎任何操作都会让地图跳回原位。
        *
-       * 判断规则见 `utils/map-view.ts`。
+       * 所以视野只在下面的 `seedInitialView` 里写一次，之后的重新定位
+       * 走命令式的 `includePoints`（见 `recenterMap`）。
+       * 代价：改筛选时地图不再自动重新居中，要用户按「回到全部」。
        */
-      const center = shouldSetInitialView(
-        this.data.viewLocked,
-        this.view !== null
-      );
+      this.seedInitialView(response.items);
 
       this.setData({
         items: response.items,
@@ -313,20 +352,8 @@ Page({
         mapScope: describeMapScope(
           response.near?.source ?? "none",
           response.near?.label ?? this.data.nearLabel
-        ),
-        ...(center
-          ? { mapCenter: decideMapCenter(origin, response.items) }
-          : {})
+        )
       });
-
-      /*
-       * 记下「地图上已经有视野了」。首页不聚合，不需要真实视野盒，
-       * 所以只用一个布尔 —— 但要记在**实例**上而不是 `data`：
-       * 它不参与渲染，进 `data` 只会多一次无谓的 setData。
-       */
-      if (center) {
-        this.view = true;
-      }
     } catch (error) {
       if (requestId !== this.data.requestId) {
         return;

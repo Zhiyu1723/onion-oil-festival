@@ -23,13 +23,18 @@
  *
  * ## 视野归谁管
  *
- * `latitude` / `longitude` / `scale` 是受控属性，`data` 里是什么值组件就照
- * 什么摆。所以**每次重新加载都必须决定「要不要把视野换掉」**，
- * 而不是无条件重设 —— 无条件重设的后果是用户拖到食堂、切个筛选就被拽回原位，
- * 看起来像地图不能自由拖拽。
+ * `latitude` / `longitude` / `scale` 是**受控属性**，而且组件**每次更新都会
+ * 重新应用一遍**（改 `markers`、改这一页任何数据都会触发）。所以只要这三个
+ * 属性还跟着数据走，无论我怎么算、什么时候算，用户拖到哪里都会被贴回旧值 ——
+ * 这是「无论怎么移动都挪回原位」的真正原因，详见 `utils/map-view.ts` 的说明。
  *
- * 规则与判断都在 `utils/map-view.ts`：用户没动过就自动适配（切筛选要能看到
- * 新的点），动过之后就归用户，直到他自己按「回到全部」。
+ * 因此这里的规则是：
+ *
+ *   - 这三个属性**只在首次加载写一次**，之后一个字节都不再改；
+ *   - 需要重新定位时（首次适配、以及用户按「回到全部」）用命令式的
+ *     `MapContext.includePoints()`。
+ *
+ * 代价：切筛选时地图不再自动重新适配，要用户按「回到全部」。
  */
 import { listItems } from "../../utils/api";
 import { describeRequestFailure } from "../../utils/request-failure";
@@ -41,8 +46,8 @@ import {
 import {
   boxFromCenterAndScale,
   describeView,
+  fitPointsFor,
   hasMarkerInView,
-  shouldSetInitialView,
   type ViewBox
 } from "../../utils/map-view";
 import {
@@ -166,11 +171,14 @@ Page({
     /**
      * 用户是否自己动过视野（拖动或捏合缩放）。
      *
-     * 为 true 之后，重新加载 / 切换筛选**都不再**改 `center` 与 `scale`，
-     * 只换标记 —— 这样他放大看的那栋楼不会被拽走。
-     * 只有他自己按「回到全部」或重新定位时才复位。
+     * 唯一用途是**决定要不要显示「回到全部」按钮** —— 它不再控制任何
+     * 「要不要重设视野」的逻辑，因为视野已经彻底不由数据驱动了
+     * （见本文件顶部「视野归谁管」）。
+     *
+     * 名字从 `viewLocked` 改成 `viewMoved` 就是为了说清这一点：
+     * 它不「锁」任何东西，只记录「他已经动过了，所以给他一个回位的入口」。
      */
-    viewLocked: false,
+    viewMoved: false,
     /** 当前视野的说明，如「这一屏约 280 米」。 */
     viewLabel: "校园地图",
     /** 当前视野里一个标记都没有 —— 提示他可能看得太偏了。 */
@@ -194,6 +202,15 @@ Page({
    */
   view: null as (ClusterViewport & { scale: number }) | null,
 
+  /**
+   * 首次定位是否已经写过。
+   *
+   * 放在实例上而不是 `data`：它不参与渲染，进 `data` 只会多一次 setData。
+   * 而它的作用是**保证那三个受控属性一辈子只被写一次** ——
+   * 多写一次就会把用户拖到的位置贴回旧值（见本文件顶部「视野归谁管」）。
+   */
+  viewSeeded: false,
+
   onLoad() {
     void this.loadItems();
   },
@@ -211,6 +228,18 @@ Page({
       // 不带筛选，取回全部（服务端上限 200 条），让地图尽量完整。
       const response = await listItems(NO_FILTERS);
       this.setData({ items: response.items });
+      /*
+       * 首次定位必须在这里做，而且**只做这一次**。
+       *
+       * 为什么只能做一次：`latitude`/`longitude`/`scale` 是受控属性，
+       * 组件每次更新都会重新应用 —— 之后任何一次写入都会把用户拖到的
+       * 位置贴回这个值。所以「首次加载把视野定在能看见全部标记的地方」
+       * 与「之后再也不碰它」要一起成立（见本文件顶部「视野归谁管」）。
+       *
+       * 放在 `applyFilter` **之前**：`applyFilter` 会按当前 `center`/`scale`
+       * 估算视野盒，先写进去它才估得对。
+       */
+      this.seedInitialView(response.items);
       this.applyFilter(this.data.filter, response.items);
     } catch (error) {
       this.setData({
@@ -220,6 +249,39 @@ Page({
         )
       });
     }
+  },
+
+  /**
+   * 首次加载时把视野定在「能看见全部标记」的地方。**只调用一次。**
+   *
+   * 按标记的坐标跨度反推缩放级别（`fitMapScale`）。固定用
+   * `CAMPUS_MAP_SCALE`（14）是不行的：校园坐标跨度约 824m × 1219m，
+   * 而 14 级一屏只看得到一千米上下，边缘的标记会落在画面外 ——
+   * 用户看到的地图几乎是空的，只会以为「这条没位置」。
+   *
+   * 已经在实例上标记过一次就不再写，这是这条规则的关键部分：
+   * 再写一次就等于把用户之后拖到的位置贴回旧值。
+   */
+  seedInitialView(items: ItemSummary[]) {
+    if (this.viewSeeded) {
+      return;
+    }
+    this.viewSeeded = true;
+
+    const points = items
+      .filter((item) => isUsableCoordinate(item.latitude, item.longitude))
+      .map((item) => ({
+        latitude: item.latitude as number,
+        longitude: item.longitude as number
+      }));
+
+    this.setData({
+      center: this.decideCenter(items),
+      scale:
+        points.length > 1
+          ? fitMapScale(points, VIEWPORT, CAMPUS_MAP_SCALE)
+          : CAMPUS_MAP_SCALE
+    });
   },
 
   /**
@@ -290,49 +352,19 @@ Page({
     const sources = countBySource(mappable);
 
     /*
-     * 视野：没有定位时让所有标记都进画面。
+     * 这里**故意不再动视野**。
      *
-     * 第一版固定用 DEFAULT_MAP_SCALE（17），结果校园尺度的坐标
-     * （跨度 824m × 1219m）大部分落在画面外 —— 地图看起来几乎是空的。
-     * 所以这里按实际坐标跨度反推缩放级别。
+     * `latitude` / `longitude` / `scale` 是受控属性，而且组件每次更新都会
+     * 重新应用一遍 —— 所以只要这三个属性还跟着数据走，用户拖到哪里都会被
+     * 贴回旧值。之前在这里按「标记跨度」重算 center/scale，并以为
+     * 「锁定之后不写就不会跳」，结果是跳得更彻底：不再写入 ≠ 不再被应用，
+     * 组件更新时照样把**上一次写进去的值**贴回去。
      *
-     * 只有一个标记时**不给**默认级别：那会算出最高级别、直接怼到那一栋楼上，
-     * 用户看不出周围还有什么，反而以为地图坏了。只有一条时保持校园全图，
-     * 让他能自己捏合放大。
+     * 所以视野只在 `seedInitialView` 里写一次，而它只从 `loadItems` 的
+     * 第一次成功加载调用；之后的重新定位走 `MapContext.includePoints()`
+     * （见 `recenterToFit`）。代价是切筛选时地图不再自动适配，
+     * 要用户按「回到全部」—— 这是根治「跳回」必须放弃的东西。
      */
-    const points = mappable
-      .filter((item) => isUsableCoordinate(item.latitude, item.longitude))
-      .map((item) => ({
-        latitude: item.latitude as number,
-        longitude: item.longitude as number
-      }));
-
-    /*
-     * 视野归谁管 —— 这是「能不能自由拖拽缩放」的关键一步。
-     *
-     * 用户动过视野（拖动 / 捏合）之后就不再重设 `center` 与 `scale`：
-     * `latitude`/`longitude`/`scale` 是受控属性，重设一次就等于把他
-     * 刚拖到的位置拽回算出来的地方。而他触发重新加载的时机非常多 ——
-     * 下拉刷新、切筛选、**从详情页返回**（`onShow`），所以之前
-     * 几乎任何操作都会让地图跳回原位。
-     *
-     * 没动过的时候仍然自动适配：否则切到「招领」后地图会停在
-     * 一个没有招领标记的地方，用户以为数据丢了。
-     */
-    const refit = shouldSetInitialView(
-      this.data.viewLocked,
-      this.view !== null
-    );
-    const autoScale =
-      points.length > 1
-        ? fitMapScale(points, VIEWPORT, CAMPUS_MAP_SCALE)
-        : CAMPUS_MAP_SCALE;
-    const viewPatch = refit
-      ? { scale: autoScale, center: this.decideCenter(mappedItems) }
-      : // 锁定期间连 center/scale 字段都不放进 patch。
-        // 放进去即使是同一个值，也会让 `<map>` 走一次属性更新；
-        // 少一次更新就少一次「看起来像跳了一下」的机会。
-        {};
 
     this.setData({
       loading: false,
@@ -350,46 +382,45 @@ Page({
       // 换筛选后原来的选中项可能已经不在地图上了。
       selectedGroup: -1,
       selectedSingle: -1,
-      sheet: null,
-      ...viewPatch
+      sheet: null
     });
 
     /*
      * 说明文字在 setData 之后算：`viewLabelPatch` 依赖刚写进去的
-     * `markers` / `userCount` / `estimateCount` 与新的 `center`，
-     * 在 setData 之前算会拿到上一轮的旧值（比如「这一屏 0 个选点」
-     * 而屏幕上已经有图钉了）。
-     *
-     * 传 `refit`：视野刚被我们重算过，`this.view` 必须跟着换成
-     * 与新的 center/scale 一致的盒子。（锁定时 refit 为 false，
-     * 此时 this.view 保留用户真实视野，正是我们要的。）
+     * `markers` 与当前视野盒，在 setData 之前算会拿到上一轮的旧值
+     * （比如「这一屏 0 个图钉」而屏幕上已经有图钉了）。
      */
-    this.refreshViewLabels(refit);
+    this.refreshViewLabels();
   },
 
   /**
-   * 按**当前实际视野**刷新顶部说明，并在视野被重算时同步 `this.view`。
+   * 按**当前实际视野**刷新顶部说明。
    *
-   * ## 为什么需要 `refit` 这个参数
-   *
-   * `this.view` 是「用户现在看的是哪一片」，聚合格子与那句「这一屏约 N 米」
-   * 都由它算。而 `center` / `scale` 变了之后，如果不同步 `this.view`，
-   * 它会继续指着一个**已经不成立**的视野盒 —— 症状是用户按「回到全部」后
-   * 标题还写着刚才的「约 120 米」，聚合也按那个旧视野分格。
-   *
-   * 所以凡是重设了 `center` / `scale` 的地方都必须传 `refit: true`：
-   * 那说明视野是我们算出来的，用中心点 + 级别重新估一个盒子即可。
-   * 用户自己拖动时不要传 —— 那种情况 `this.view` 已经由
-   * `getRegion` 写成了真实视野，用估算覆盖它反而更不准。
+   * `this.view` 由 `onRegionChange` 在每次视野变化后写成真实视野，
+   * 或在还没有记录时用中心点 + 级别估一个（见 `ensureView`）。
    */
-  refreshViewLabels(refit = false) {
-    if (refit || !this.view) {
-      this.view = {
-        ...boxFromCenterAndScale(this.data.center, this.data.scale, VIEWPORT),
-        scale: this.data.scale
-      };
+  refreshViewLabels() {
+    this.ensureView();
+    if (this.view) {
+      this.setData(this.viewLabelPatch(this.view));
     }
-    this.setData(this.viewLabelPatch(this.view));
+  },
+
+  /**
+   * 保证 `this.view` 有一个可用的视野盒。
+   *
+   * 首次加载时 `getRegion` 还没回来，但「这一屏约 N 米」与「这一屏有没有
+   * 图钉」都需要一个盒子。此时按 `data.center` + `data.scale` 估算一个 ——
+   * 它们是首次定位写进去的值，能对上。
+   */
+  ensureView() {
+    if (this.view) {
+      return;
+    }
+    this.view = {
+      ...boxFromCenterAndScale(this.data.center, this.data.scale, VIEWPORT),
+      scale: this.data.scale
+    };
   },
 
   /** 有定位就用定位，否则用所有标记的重心，最后兜底校园中心。 */
@@ -424,21 +455,21 @@ Page({
   },
 
   /**
-   * 视野变化：记录用户视野，必要时重算聚合。
+   * 视野变化：记下用户视野，必要时重算聚合。
    *
-   * ## 两种 `causedBy` 必须分开对待
+   * ## 三种 `causedBy` 的处理
    *
-   *   - `drag` / `scale` —— **用户**动的。要：
-   *       1. 记下这次视野（`this.view`，同时把 `viewLocked` 置为 true），
-   *          从此重新加载不再重设 `center` / `scale`；
-   *       2. 更新顶部那句视野说明（「这一屏约 N 米」）。
+   *   - `drag` / `scale` —— **用户**动的。记下这次视野（`this.view`），
+   *       并把 `viewMoved` 置为 true（于是「回到全部」按钮出现）。
    *       拖动时**不重算聚合**：拖动不改变点与点之间的距离，格子
    *       和上次一样，重算只会白跑一遍还可能让图钉微跳。
-   *   - `update` —— **我们自己**改的（`setData` 重设视野触发）。
-   *       只重算聚合，**绝不能**记成「用户的选择」：把它当成用户意图的话，
-   *       第一次加载就会立刻把视野锁上，之后切筛选再也不重新居中 ——
-   *       那等于用另一个 bug 换掉这个 bug。
+   *   - `update` —— 我们**自己**改的（`includePoints`，或首次定位）。
+   *       只重算聚合与说明，**不能**记成「用户动过」：那会让按钮
+   *       在用户什么都没做的时候冒出来。
    *   - `begin` 一律忽略：手指还在动，中途重算会让图钉闪烁。
+   *
+   * 三个阶段刻意分开处理，是因为它们对「要不要重算聚合」的答案不同，
+   * 而重算的代价是整个筛选项重新聚合一遍。
    */
   onRegionChange(
     event: WechatMiniprogram.CustomEvent<{
@@ -462,8 +493,9 @@ Page({
      * 先取当前缩放档位，再取视野盒。
      *
      * 两步分开是因为 `getScale` 比 `getRegion` 便宜也稳得多，而
-     * 「用户停在哪一级」是锁定视野必需的信息：只要它是用户手动缩放的，
-     * 不取到就只能拿 `data.scale` 兜底，而那个值可能已经被我们改过。
+     * 「用户停在哪一级」是判断聚合格子与视野说明必需的信息 ——
+     * 拿不到就只能按 `data.scale` 估，而那个值只在首次定位写过，
+     * 与用户当前停在哪一级可能差很远。
      *
      * `getRegion` 失败时用 `getScale` 的结果保持原样 —— 不为了
      * 一个次要字段把整次回调作废。
@@ -486,7 +518,7 @@ Page({
             };
 
             if (byUser) {
-              this.lockViewToUser();
+              this.markViewMoved();
             }
 
             // 拖动不改变「哪些点挨着」，所以只有缩放（用户或我们自己
@@ -497,18 +529,16 @@ Page({
           },
           fail: () => {
             /*
-             * 读不出视野盒，但用户的意图仍然是「我想停在这儿」，
-             * 这与我们能不能读出他的视野盒无关。所以照样锁住 ——
-             * 否则在 `getRegion` 偶发失败的机型上，地图还是会被拽回原位。
+             * 读不出视野盒。这不是「用户没动过」—— 他确实动了，
+             * 所以照样要给出「回到全部」按钮，否则在 `getRegion` 偶发
+             * 失败的机型上他拖远了就没有回位的入口。
              *
-             * 此时复现不了他的具体位置（没读到盒），但中心点也没有被
-             * 改动过，继续用 `data.center` 就还是他停的地方。
+             * 视野盒读不出来不影响别的：地图的位置本来就由原生层保存，
+             * 我们不写那三个属性，它就一直停在用户放的地方。
              */
-            this.view = this.view
-              ? { ...this.view, scale }
-              : this.view;
+            this.view = this.view ? { ...this.view, scale } : this.view;
             if (byUser) {
-              this.setData({ viewLocked: true });
+              this.markViewMoved();
             }
             const cell =
               VIEWPORT.width *
@@ -527,40 +557,70 @@ Page({
   /**
    * 回到「能看见全部图钉」的视野。
    *
-   * 这是视野锁的**唯一出口**，用户必须有一条明确的路走回来：
-   * 锁定之后我们不再自动重设视野，所以没有它，他拖到校园外
-   * 就只能一路拖回来。加锁与给出口要一起做，只加锁是把
-   * 「不再乱跳」换成「回不去了」。
+   * ## 为什么必须用命令式的 `includePoints`
    *
-   * 复位后 `viewLocked` 变回 false，于是又回到「自动适配」状态 ——
-   * 接下来切筛选会重新居中，这与用户按下按钮的意图一致（他要看全部）。
+   * 用 `setData` 改 `data.center`/`data.scale` 是**不行**的：那三个属性是
+   * 受控的，组件每次更新都会重新应用一遍 —— 也就是说，只要它们还跟着
+   * 数据走，用户之后每一次拖动都会被贴回这里，问题原样复现。
+   *
+   * `MapContext.includePoints()` 由我们显式调用，调用一次生效一次，
+   * 不受组件更新影响。这是唯一能在「冻结绑定」之后还能重新定位的办法。
+   *
+   * ## 交给它的坐标
+   *
+   * 走 `fitPointsFor`：标记太少时补上校园对角点，否则包围盒退化成一个点，
+   * 地图会怼到最大级别、把那栋楼贴脸放大 —— 按「回到全部」得到这种结果
+   * 比不按更糟。
+   *
+   * `padding` 是必需的兜底参数（官方文档标为可选，但开发者工具与部分机型
+   * 缺省时会报错，项目里踩过）。上 170 让开顶部 HUD（标题 + 筛选 + 图例），
+   * 下 190 让开底部 tabbar 与可能弹出的卡片；左右各 60 留一点边。
    */
   recenterToFit() {
-    /*
-     * 清掉 `this.view`：它还指着用户刚才拖到的那一片。不清的话
-     * `refreshViewLabels(refit)` 会以为「视野已经有记录」而跳过重算 ——
-     * 中心与级别明明已经复位了，那句「这一屏约 N 米」却还写着旧值。
-     */
+    // 先清掉 `this.view`：它还指着用户刚才拖到的那一片。不清的话
+    // `ensureView` 会认为「已经有视野」而不再重估，那句「这一屏约 N 米」，
+    // 以及聚合用的格子大小，都会继续按旧视野算。
     this.view = null;
-    this.setData({ viewLocked: false });
-    // applyFilter 会按当前标记重算 center 与 scale，并刷新视野说明
-    // 与「这一屏有没有东西」。
-    this.applyFilter(this.data.filter);
+    this.setData({ viewMoved: false });
+
+    const points = fitPointsFor(
+      this.singles.map((item) => ({
+        latitude: item.latitude as number,
+        longitude: item.longitude as number
+      }))
+    );
+
+    const context = wx.createMapContext("campus-map", this);
+    context.includePoints({
+      points,
+      padding: [170, 60, 190, 60],
+      /*
+       * 失败时不提示、不回滚：这只是「视野没挪过去」，地图仍然可用，
+       * 用户再拖一下就好。`includePoints` 在没有可用坐标时会失败，
+       * 而那种情况下面也没有更好的落点。
+       */
+      fail: () => {}
+    });
+
+    // 视野说明与「这一屏有没有东西」要按新视野重算。`includePoints`
+    // 会触发 `bindregionchange`（`causedBy === "update"`）把 `this.view`
+    // 更新成真实视野；在那之前先按当前中心估一个，避免标题停在旧值。
+    this.refreshViewLabels();
   },
 
   /**
-   * 把视野标记为「用户自己定的」。
+   * 记下「用户自己动过视野」。
    *
-   * 只改 `viewLocked`，**不**在这里刷视野说明：调用它的地方紧接着
+   * 只改 `viewMoved`，**不**在这里刷视野说明：调用它的地方紧接着
    * 会走 `recluster()`，那条路径本来就会刷新说明（`render` 最后调
    * `refreshViewLabels`）。两处都刷等于同一次手势里做两次全量 setData，
    * 而捏合缩放本来就是最吃性能的操作。
-   *
-   * 唯一例外是读不出视野盒那个分支：那时没有 `this.view` 可用，
-   * 走不到 `recluster` 的说明刷新，所以它单独刷一次。
    */
-  lockViewToUser() {
-    this.setData({ viewLocked: true });
+  markViewMoved() {
+    if (this.data.viewMoved) {
+      return;
+    }
+    this.setData({ viewMoved: true });
   },
 
   /**
