@@ -180,6 +180,16 @@
   border-top: 8rpx solid var(--accent);
 }
 
+/*
+ * 「编辑」按钮为主、次要动作为辅。这里不复用 `.owner-panel > text:nth-child(2)`
+ * 那条规则：按钮被放进容器后，那条选择器匹配的是容器而不是文字，间距会失效。
+ */
+.owner-panel__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 14rpx;
+}
+
 .owner-panel__title,
 .claim-panel__title {
   display: block;

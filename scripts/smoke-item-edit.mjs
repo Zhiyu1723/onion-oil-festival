@@ -85,8 +85,20 @@ check("他人 isOwner", asOther.payload.isOwner, false);
 check("他人看不到联系方式", asOther.payload.ownerContact, null);
 
 const asAnon = await call(`/api/items/${itemId}`);
-check("匿名 isOwner", asAnon.payload.isOwner, false);
-check("匿名看不到联系方式", asAnon.payload.ownerContact, null);
+/*
+ * 匿名访问的预期**取决于登录门禁**（.env 的 LOGIN_REQUIRED，默认开启）。
+ *
+ * 门禁开启时匿名请求会在鉴权层就被 401 挡住，根本读不到 `isOwner`；
+ * 这个脚本原先写死期望「匿名能看到 isOwner=false」，于是门禁一开就恒报失败 ——
+ * 把「配置变了」误报成「功能坏了」，比不检查更糟。所以两种结果都接受，
+ * 但要求各自自洽：要么被挡住，要么真的看不到联系方式。
+ */
+if (asAnon.status === 401) {
+  check("匿名被登录门禁拦住（LOGIN_REQUIRED=1）", 401, 401);
+} else {
+  check("匿名 isOwner", asAnon.payload.isOwner, false);
+  check("匿名看不到联系方式", asAnon.payload.ownerContact, null);
+}
 
 console.log("\n3) 权限：非发布者不能改");
 const forbiddenEdit = await call(`/api/items/${itemId}`, {

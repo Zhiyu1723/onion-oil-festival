@@ -83,7 +83,9 @@ Page({
       longitude: CAMPUS_CENTER.longitude as number
     },
     mapScale: DEFAULT_MAP_SCALE,
-    hasCoordinate: false
+    hasCoordinate: false,
+    /** 刚去过编辑页：`onShow` 据此判断要不要静默刷新（见 onShow 的说明）。 */
+    editPending: false
   },
 
   onLoad(options: Record<string, string | undefined>) {
@@ -100,8 +102,40 @@ Page({
     void this.loadDetail();
   },
 
-  async loadDetail() {
-    this.setData({ loading: true, error: "" });
+  /**
+   * 从编辑页返回时静默地重新拉一次。
+   *
+   * 两件事要同时满足：
+   *
+   * 1. **必须刷新**。详情页原本只在 `onLoad` 拉数据，所以「编辑 → 返回」看到的
+   *    还是旧内容，用户会以为改动没保存。
+   * 2. **不能闪**。`onShow` 在 `wx.previewImage` 关闭时也会触发，而 `loadDetail()`
+   *    会置 `loading`，那一置就会把整页替换成「正在读取公开线索…」的加载态 ——
+   *    用户只是看完图返回，却看到整页闪一下。所以用 `editPending` 只认「从编辑页回来」
+   *    这一种情况，并且走静默刷新。
+   *
+   * 判断 `id` 是否存在：`onShow` 在 `onLoad` 之前就可能触发，那时还没有 id，
+   * 直接请求会打到一个空 id 上。
+   */
+  onShow() {
+    if (!this.data.id || !this.data.editPending) {
+      return;
+    }
+    this.setData({ editPending: false });
+    void this.loadDetail({ silent: true });
+  },
+
+  /** 编辑自己发布的信息（详情页是用户实际看帖子的地方，入口必须在这里）。 */
+  editItem() {
+    this.setData({ editPending: true });
+    wx.navigateTo({
+      url: `/pages/edit/index?id=${encodeURIComponent(this.data.id)}`
+    });
+  },
+
+  async loadDetail(options?: { silent?: boolean }) {
+    // 静默刷新不置 loading，避免整页闪成加载态（见 onShow 的说明）。
+    this.setData({ loading: !options?.silent, error: "" });
     try {
       const item = await getItem(this.data.id);
       this.setData({
