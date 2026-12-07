@@ -917,6 +917,8 @@ function connectNdef(ndef: NdefLike): Promise<void> {
 
 interface WriteAttemptOptions {
   records?: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>;
+  /** 微信代写的 Text 记录（纯文本，**不含网址**）。 */
+  texts?: string[];
   uris?: string[];
 }
 
@@ -934,27 +936,35 @@ function writeMessage(ndef: NdefLike, options: WriteAttemptOptions): Promise<voi
 }
 
 /**
- * 写入方式，按"最可能成功"的顺序排列。
+ * 写入方式，按"最想成功"到"最不想用"排列。
  *
- * ## 为什么首选是让微信自己生成 URI 记录
+ * ## 核心约束：标签里**不要出现网址**
  *
- * 真机实测（错误码 13012 NDEF 解析失败）：**手工构造的原始记录会被微信拒绝**。
- * 旧版本的代码里也留着同样的证据 —— 它把 13012 归为"内容被拒"并退回到
- * `uris` 重试，而那正是它在真机上能写成功的原因。
+ * 微信自带的写入接受三种参数：`records`（二进制，我们自己拼）、`texts`（文本）、
+ * `uris`（网址）。往 `uris` 里塞网址虽然能写成功，但那条 URI 记录会被 Android
+ * 当成**可浏览链接**：碰一下时系统会给出"用浏览器打开"的入口，而我们的凭证网址
+ * （`gxf.invalid`）根本打不开 —— 纯粹是打扰用户。
  *
- * 所以我们把顺序倒过来：先请微信生成标准的 URI 记录（`uris`，我们无法控制它
- * 怎么写，但它一定合法），失败了再用自己拼的原始记录试一次。两条都失败时，
- * 说明问题不在"记录怎么写"，而在标签或贴卡时机 —— 那时候如实报错才有意义。
+ * 所以顺序是：
  *
- * AAR 仍然自己带上：安卓靠它把标签关联到微信。
+ * 1. `texts` + AAR —— 微信代写 **Text 记录**，标签里没有网址。理想解。
+ * 2. 只写 AAR —— 连文本记录都不要，标签上只剩"这是微信的标签"这一个标记。
+ * 3. 自己拼的原始记录（URI + AAR）—— 手工记录会被微信挑刺，留作退路。
+ * 4. `uris` + AAR —— **最后才用**。它能写成功，但会把网址留在标签上（见上）。
+ *
+ * 真机实测（错误码 13012 NDEF 解析失败）说明微信对**手工构造的原始记录**很挑，
+ * 所以第 3 条不能当首选；第 1、2 条都交给微信自己拼，正是为了绕开这个挑剔。
  */
 function buildWriteAttempts(
   payload: NfcWritePayload,
   records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>
 ): WriteAttemptOptions[] {
+  const aar = [records[1]!];
   return [
-    { records: [records[1]!], uris: [tagTokenToUri(payload.text)] },
-    { records }
+    { records: aar, texts: [payload.text] },
+    { records: aar },
+    { records },
+    { records: aar, uris: [tagTokenToUri(payload.text)] }
   ];
 }
 

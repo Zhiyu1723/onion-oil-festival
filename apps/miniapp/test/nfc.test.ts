@@ -127,9 +127,11 @@ function count(calls: string[], expected: string): number {
 function installFakeWx(options: FakeOptions = {}) {
   const calls: string[] = [];
   const writes: NdefRecord[][] = [];
-  /** 每次写入时提交给微信的 `uris`（首选路径写这里）。 */
+  /** 每次写入时提交给微信的 `uris`（带网址的写法，应当最后才用）。 */
   const writtenUris: string[][] = [];
-  /** 每次写入实际落盘的凭证（从 `uris` 或原始记录里解出），解不出为 null。 */
+  /** 每次写入时提交给微信的 `texts`（无网址的写法，首选）。 */
+  const writtenTexts: string[][] = [];
+  /** 每次写入实际落盘的凭证（从 texts/uris/records 里解出），解不出为 null。 */
   const writtenTokens: Array<string | null> = [];
   let listener: ((result: unknown) => void) | undefined;
   let pendingConnect: CallbackOptions | undefined;
@@ -146,24 +148,30 @@ function installFakeWx(options: FakeOptions = {}) {
       }
     },
     writeNdefMessage(
-      writeOptions: CallbackOptions & { records: NdefRecord[]; uris?: string[] }
+      writeOptions: CallbackOptions & {
+        records: NdefRecord[];
+        texts?: string[];
+        uris?: string[];
+      }
     ) {
       calls.push("writeNdefMessage");
       writes.push(writeOptions.records);
-      /*
-       * 记下这次到底写了什么。
-       *
-       * 首选路径是让微信自己生成 URI 记录（只传 `uris`），此时 `records` 里只有
-       * AAR —— 所以凭证要从 `uris` 里读，不能只读 records，否则会漏掉真实写入内容。
-       */
       const uris = writeOptions.uris ?? [];
+      const texts = writeOptions.texts ?? [];
       writtenUris.push(uris);
-      writtenTokens.push(
-        uris.length > 0 ? readTokenFromUri(uris[0]!) : (readNdefTagContent(writeOptions.records)?.token ?? null)
-      );
+      writtenTexts.push(texts);
+      /*
+       * 记下这次到底写了什么，用来断言"标签里的凭证就是我们给的那个"。
+       *
+       * 三种参数各自要读法不同：`texts` 是纯文本，`uris` 里是网址（要取出凭证），
+       * `records` 是二进制。只读 `records` 会漏掉微信代写的内容。
+       */
+      const fromRecords = readNdefTagContent(writeOptions.records)?.token ?? null;
+      const fromTexts = texts.map((text) => parseTagText(text)?.token ?? null).find(Boolean) ?? null;
+      writtenTokens.push(fromTexts ?? (uris.length > 0 ? readTokenFromUri(uris[0]!) : null) ?? fromRecords);
       /*
        * `failFirstWrite`：只让**第一次**尝试失败，用于验证「内容被拒时换写法重试」。
-       * 真实场景里微信对原始记录返回 13012，正是这条路径。
+       * 真实场景里微信对手工记录返回 13012，正是这条路径。
        */
       if (options.failFirstWrite !== undefined && writes.length === 1) {
         writeOptions.fail?.(options.failFirstWrite);
@@ -237,6 +245,7 @@ function installFakeWx(options: FakeOptions = {}) {
     calls,
     writes,
     writtenUris,
+    writtenTexts,
     writtenTokens,
     completeConnect() {
       pendingConnect?.success?.();
@@ -467,48 +476,66 @@ test("坏记录之后仍能找到有效 URI", () => {
   assert.equal(readNdefScheme([{ type: "bad", payload: 1 }, valid]), LEGACY_SCHEME);
 });
 
-test("首选路径：请微信自己生成 URI 记录，我们只带 AAR", async () => {
+test("首选路径：让微信代写文本记录，标签里**没有网址**", async () => {
   /*
-   * 这是真机验证与失败复盘后定下的首选路径。
+   * 这条断言锁住本次的核心诉求：**标签里不要出现网址**。
    *
-   * 手工构造的原始记录会被微信以 13012 拒绝，而让它自己生成 URI 记录能写成功，
-   * 所以第一次尝试必须走 `uris`。这条断言把「先走哪条路」钉死，防止有人改回去。
+   * 往 `uris` 里塞网址虽然写得进去，但那条 URI 记录会被 Android 当成可浏览链接，
+   * 碰一下时系统会给出「用浏览器打开」的入口，而 `gxf.invalid` 根本打不开 ——
+   * 纯粹打扰用户。所以首选必须是 `texts`（纯文本）。
    */
   const fake = installFakeWx({ discoveries: [[aarRecord()]] });
 
   await writeNfcTag(payload);
 
   assert.equal(fake.writes.length, 1);
-  assert.deepEqual(fake.writtenUris[0], [tagTokenToUri(TAG_TEXT)]);
-  // 只提交 AAR + uris：URI 记录交给微信生成，自己不拼。
+  assert.deepEqual(fake.writtenTexts[0], [TAG_TEXT], "首选应当提交 texts");
+  assert.deepEqual(fake.writtenUris[0], [], "首选**绝不能**带网址");
+  // 只自己带 AAR：文本记录交给微信生成，自己不拼。
   assert.equal(fake.writes[0].length, 1, "首选路径只自己带 AAR");
   assert.deepEqual(bytes(fake.writes[0][0]!.payload), ascii("com.tencent.mm"));
 });
 
-test("微信拒绝首选写法时，退回自己拼的原始记录并成功", async () => {
+test("写卡成功后，四种写法里绝不包含可跳转的网址（除最后那条兜底）", async () => {
   /*
-   * 真机上 13012 就是这么出现的：首选写法被拒。退路必须真的能救回来，
-   * 否则用户看到的就是「写卡失败」。
+   * 把「前三种写法都不带网址」钉死。第四种（uris）是万不得已的兜底，它会留下网址，
+   * 所以正常路径**一次都不该用到它**。
    */
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
-    failFirstWrite: {
+    // 让前两次（texts、仅 AAR）都被拒，看第三次是否仍然不带网址。
+    failFirstWrite: { errCode: 13012, errMsg: "writeNdefMessage:fail parse NdefMessage failed" }
+  });
+
+  await writeNfcTag(payload);
+
+  assert.equal(fake.writes.length, 2, "第一次被拒后换第二种写法");
+  assert.deepEqual(fake.writtenUris[0], [], "第一种写法不带网址");
+  assert.deepEqual(fake.writtenUris[1], [], "第二种写法不带网址");
+  assert.deepEqual(fake.writtenTexts[0], [TAG_TEXT]);
+  // 第二种是「只写 AAR」：连文本记录都不带。
+  assert.equal(fake.writes[1].length, 1);
+  assert.equal(fake.writtenTokens[1], null, "只写 AAR 时标签上没有凭证");
+});
+
+test("带网址的写法排在最后：前三种都失败才用它，且提示里说明", async () => {
+  /*
+   * `uris` 是官方支持的参数，也确实能写成功 —— 但它会把网址留在标签上。
+   * 所以它只能是**最后**一条路，不能因为"能成功"就提到前面去。
+   */
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    writeError: {
       errCode: 13012,
       errMsg: "writeNdefMessage:fail parse NdefMessage failed"
     }
   });
 
-  await writeNfcTag(payload);
-
-  assert.equal(fake.writes.length, 2, "应当换第二种写法重试一次");
-  assert.deepEqual(fake.writtenUris[1], [], "第二种写法不再用 uris");
-  // 第二种写法是完整的原始记录：URI + AAR。
-  assert.deepEqual(
-    fake.writes[1].map(bytesRecord),
-    buildNdefRecords(payload).map(bytesRecord)
-  );
-  assert.equal(fake.writtenTokens[1], TAG_TEXT);
-  assert.equal(count(fake.calls, "close"), 1);
+  await assert.rejects(writeNfcTag(payload), /已尝试 4 种记录写法/);
+  assert.equal(fake.writes.length, 4, "四种写法各试一次");
+  // 只有最后一条带网址。
+  assert.deepEqual(fake.writtenUris.slice(0, 3), [[], [], []], "前三条都不带网址");
+  assert.deepEqual(fake.writtenUris[3], [tagTokenToUri(TAG_TEXT)], "第四条才带网址");
 });
 
 test("是我们自己的凭证时可重写，重复 onDiscovered 也只写一次且清理一次", async () => {
@@ -709,7 +736,7 @@ test("estimateNdefMessageBytes 按 NDEF 规范计算，并能指出超出 NTAG21
   assert.ok(longBytes > estimateNdefMessageBytes(payload));
 });
 
-test("两种写法都被拒时如实报错，并说明已经试过两种", async () => {
+test("四种写法都被拒时如实报错，并说明已经试过四种", async () => {
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
     writeError: {
@@ -725,14 +752,14 @@ test("两种写法都被拒时如实报错，并说明已经试过两种", async
   assert.ok(error);
   assert.match(error.message, /NDEF 内容被系统拒绝/);
   /*
-   * 首选（微信生成 URI）与退路（自己拼原始记录）都失败了，此时"内容被拒"是真的，
-   * 提示必须说明试过两种 —— 否则用户会以为只试了一次就放弃。
+   * 四种写法都失败了，此时"内容被拒"是真的，提示必须说明试过四种 ——
+   * 否则用户会以为只试了一次就放弃。
    */
-  assert.equal(fake.writes.length, 2, "应当两种写法各试一次");
+  assert.equal(fake.writes.length, 4, "应当四种写法各试一次");
   assert.equal(
-    /已尝试 2 种记录写法/.test(error.message),
+    /已尝试 4 种记录写法/.test(error.message),
     true,
-    "两种都失败时应说明已尝试两种写法"
+    "四种都失败时应说明已尝试四种写法"
   );
   assert.equal(count(fake.calls, "connect"), 1);
   assert.equal(count(fake.calls, "offDiscovered"), 1);
@@ -779,7 +806,3 @@ test("无错误码时不再把 API 名当成关键词：连接类错误仍报连
   });
   await assert.rejects(writeNfcTag(payload), /连接 NFC 标签失败/);
 });
-
-function bytesRecord(record: NdefRecord): number[][] {
-  return [bytes(record.id), bytes(record.type), bytes(record.payload)];
-}
