@@ -166,6 +166,20 @@ export interface NfcConfiguration {
 
 export interface NfcWritePayload {
   token: string;
+  /**
+   * 要写进 NFC 标签的正文 —— **只有凭证（物品 id）**，没有任何物品信息。
+   *
+   * 这是唯一被写入标签的内容。标签不存物品名/类别，所以物主改了这些字段
+   * **不需要重写标签**；读取时用凭证去服务端查最新信息。
+   * 只有 47 字节，NTAG213（137 字节）完全够用。
+   */
+  text: string;
+  /**
+   * 微信官方 Scheme，未配置官方 NFC 能力时为 `null`。
+   *
+   * 它**只决定「碰一下能不能自动拉起小程序」**，不影响写卡与读卡：
+   * 写卡用的是上面的 `text`。
+   */
   scheme: string | null;
   aarPackage: "com.tencent.mm";
   configuration?: NfcConfiguration;

@@ -9,7 +9,24 @@
 
 const URI_RECORD_TYPE = 0x55;
 const AAR_RECORD_TYPE = "android.com:pkg";
+/** NDEF Well-known Text 记录的类型字节 `T`。 */
+const TEXT_RECORD_TYPE = 0x54;
+/**
+ * 文本记录状态字节里「编码」那一位的取值。
+ *
+ * NDEF 规范规定 bit7 = 0 表示 UTF-8、= 1 表示 UTF-16。所以 UTF-8 这一位是 **0**，
+ * 不是 2 —— 低 6 位是语言码长度，那部分由 `encodeTextRecordPayload` 另行或进去。
+ * 把它写成 2 会让读卡器按 UTF-16 解码，整段正文在别人手机上是乱码。
+ */
+const TEXT_STATUS_UTF8 = 0x00;
+const TEXT_LANGUAGE = "zh";
 const DEFAULT_TIMEOUT_MS = 15_000;
+
+/**
+ * 凭证（= 物品 id）的形状。必须与**服务端** `apps/api/src/nfc.ts` 的
+ * `NFC_TOKEN_PATTERN` 一致 —— 两边解析同一个标签，改一边就必须改另一边。
+ */
+const TAG_TOKEN_PATTERN = /gxf_[A-Za-z0-9_-]{43}/;
 
 /** NDEF URI prefix code：0 表示完整 URI，1～4 是常见 HTTP/HTTPS 前缀。 */
 const URI_PREFIXES = [
@@ -21,8 +38,28 @@ const URI_PREFIXES = [
 ] as const;
 
 export interface NfcWritePayload {
-  scheme: string;
+  /**
+   * 要写进标签的正文 —— **只有凭证（物品 id）**，没有任何物品信息。
+   *
+   * 物品信息只存在服务端一处：登记时连同这个凭证一起写进数据库，
+   * 读标签时用凭证去查。因此物主改了物品名/描述**不需要重写标签**，
+   * 标签里也只有 47 字节，NTAG213 完全够用。
+   */
+  text: string;
   aarPackage: string;
+}
+
+/**
+ * 从标签里读出的内容。
+ *
+ * 只有凭证 —— 标签上本来就只有这一个值。物品名称、类别、描述都要拿凭证去
+ * 服务端查（`resolveNfcAsset`）。这样读卡不会因为标签里信息过时而出错。
+ */
+export interface NfcTagContent {
+  /** 标签上的原始正文，原样保留以便回传给服务端。 */
+  tagText: string;
+  /** 凭证（= 物品 id）。 */
+  token: string;
 }
 
 interface UnknownRecord {
@@ -123,22 +160,27 @@ function encodeUtf8(text: string): Uint8Array {
 }
 
 /**
- * 只生成微信官方要求的 URI Record 与 Android AAR 两条记录。
- * URI payload 的首字节是 URI code；code 0 后紧跟完整 scheme 的 UTF-8 字节。
+ * 生成写进标签的 NDEF 记录：一条 **Text 记录**（物品信息 + 凭证）。
+ *
+ * 为什么是 Text 记录而不是 URI 记录：
+ *   1. **可读**——任何手机的原生 NFC 读卡器碰一下就能直接看到「这是什么物品」，
+ *      不需要装我们的 App、也不需要能打开某个网址。这是这个功能的主要价值。
+ *   2. **省字节**——URI 记录要带一个 scheme 前缀；凭证只是被编在文字里，
+ *      NDEF 按字节解析并不要求内容长得像 URL。NTAG213 只有 137 字节，
+ *      省下的每个字节都要紧。
+ *
+ * Text 记录 payload 格式（NFC Forum）：
+ *   [状态字节][语言码长度][语言码][UTF-8 文本]
+ * 状态字节 bit7 = 0 表示 UTF-8（bit7 = 1 是 UTF-16，不用）。
  */
 export function buildNdefRecords(
   payload: NfcWritePayload
 ): Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }> {
-  const schemeBytes = encodeUtf8(payload.scheme);
-  const uriPayload = new Uint8Array(schemeBytes.byteLength + 1);
-  uriPayload[0] = 0x00;
-  uriPayload.set(schemeBytes, 1);
-
   return [
     {
       id: new ArrayBuffer(0),
-      type: new Uint8Array([URI_RECORD_TYPE]).buffer,
-      payload: uriPayload.buffer
+      type: new Uint8Array([TEXT_RECORD_TYPE]).buffer,
+      payload: encodeTextRecordPayload(payload.text)
     },
     {
       id: new ArrayBuffer(0),
@@ -149,10 +191,68 @@ export function buildNdefRecords(
 }
 
 /**
+ * 把正文编成 Text 记录 payload。
+ *
+ * 按 NDEF 规范，布局是 **[状态字节][语言码][文本]** —— 语言码长度**没有**独立的
+ * 一个字节，它编码在状态字节的低 6 位里。多写一个长度字节会让读卡器把语言码的
+ * 第二个字符当成正文开头（整段文字前面多一个 'h'），所以这里不能"对称地"写。
+ */
+function encodeTextRecordPayload(text: string): ArrayBuffer {
+  // encodeAscii 返回的是 ArrayBuffer，要包一层 Uint8Array 才能按下标写入。
+  const language = new Uint8Array(encodeAscii(TEXT_LANGUAGE));
+  const body = encodeUtf8(text);
+  const payload = new Uint8Array(1 + language.byteLength + body.byteLength);
+  // 状态字节：bit7 = 0（UTF-8）+ 语言码长度。
+  payload[0] = TEXT_STATUS_UTF8 | language.byteLength;
+  payload.set(language, 1);
+  payload.set(body, 1 + language.byteLength);
+  return payload.buffer;
+}
+
+/** 严格校验：整串恰好是一个凭证（用 `^…$` 而不是搜索）。 */
+function isTagToken(value: string): boolean {
+  return /^gxf_[A-Za-z0-9_-]{43}$/.test(value);
+}
+
+/**
+ * 从旧格式的标签链接里取出凭证。
+ *
+ * 早先的版本把凭证写成链接（自建短链或微信官方 Scheme），凭证都在**最后一个
+ * 斜杠或等号之后**，所以一条规则就能覆盖。保留它是为了不让那些已经贴出去的
+ * 实物标签直接失效。
+ */
+export function readLegacyToken(text: string): string | null {
+  const candidate = text.trim().split(/[/=?&]/).filter(Boolean).pop() ?? "";
+  return isTagToken(candidate) ? candidate : null;
+}
+
+/**
+ * 从标签正文里读出凭证（= 物品 id）。
+ *
+ * 标签里**只有**这一个值，所以判断就是「整段内容是否恰好是一个合法凭证」。
+ * 用「恰好相等」而不是「从中搜出一个像凭证的串」是有意的：读卡器会送来
+ * **任何人的**标签，宽松匹配会让别人标签上碰巧出现的同类文字被当成我们的 id，
+ * 进而查出别人的物品。
+ *
+ * **不抛异常** —— 读卡工具对坏数据要保持全失败安全。
+ */
+export function parseTagText(text: string): NfcTagContent | null {
+  const trimmed = text.trim();
+  const token = isTagToken(trimmed) ? trimmed : readLegacyToken(trimmed);
+  if (!token) {
+    return null;
+  }
+  return { tagText: text, token };
+}
+
+/**
  * 估算写进标签的 NDEF 报文总字节数（含 TLV 与终止符）。
  *
- * 为什么需要它：NTAG213 这类最常见的圆形贴纸**只有 137 字节**可用，
- * 而「微信 NFC Scheme + AAR」两条记录很容易接近甚至超过这个数。
+ * 为什么需要它：NTAG213 这类最常见的圆形贴纸**只有 137 字节**可用。
+ * 现在标签里只有一个 47 字节的凭证，加上 Text 与 AAR 两条记录的开销共约 75 字节，
+ * NTAG213 绰绰有余 —— 这个函数因此从「经常报警」变成了「兜底保险」：
+ * 万一以后往标签里加东西，或有人拿极小的标签来写，它能立刻指出原因。
+ *
  * 超出容量时平台只回一句含糊的写入失败，因此把字节数显示出来，
  * 让「标签太小」这个原因可以被直接验证，而不是靠猜。
  *
@@ -322,6 +422,93 @@ function readNdefUris(messages: unknown): string[] {
     }
   }
   return uris;
+}
+
+/**
+ * 解一条 NDEF Text 记录。
+ *
+ * 只接受 UTF-8（bit7 = 0）且语言码长度合法的记录；UTF-16 与坏长度一律返回 null。
+ * 语言码本身不校验具体值 —— 别的设备可能写 `en`，那不影响我们读文本。
+ */
+function decodeTextRecord(record: UnknownRecord): string | null {
+  try {
+    const type = asBytes(record.type);
+    if (type === null || type.byteLength !== 1 || type[0] !== TEXT_RECORD_TYPE) {
+      return null;
+    }
+    const payload = asBytes(record.payload);
+    if (payload === null || payload.byteLength < 1) {
+      return null;
+    }
+    const status = payload[0] as number;
+    // bit7 = 1 是 UTF-16，我们不写也不读。
+    if ((status & 0x80) !== 0) {
+      return null;
+    }
+    const languageLength = status & 0x3f;
+    const textStart = 1 + languageLength;
+    if (payload.byteLength <= textStart) {
+      return null;
+    }
+    return decodeUtf8(payload.subarray(textStart));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 读出标签里第一条 Text 记录的原始文本（不做「是不是我们的」判断）。
+ *
+ * 与 `readNdefTagContent` 的区别：那个只返回**我们格式**的内容（能解出凭证），
+ * 这个返回任何文字，供覆盖保护判断「标签上是否已有别人的内容」。
+ */
+export function readNdefTextRecord(messages: unknown): string | null {
+  try {
+    for (const record of flattenRecords(messages)) {
+      const text = decodeTextRecord(record);
+      if (text !== null) {
+        return text;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * 标签里是否已经有可读内容（任何文字或链接）。
+ *
+ * 覆盖保护只关心「有没有别人的东西」，所以这里不看格式。
+ */
+export function hasTagContent(messages: unknown): boolean {
+  return readNdefTextRecord(messages) !== null || readNdefUris(messages).length > 0;
+}
+
+/**
+ * 从标签里读出我们自己的内容（一个凭证）。
+ *
+ * 遍历所有 Text 记录，返回第一条能解析出**合法凭证**的内容。
+ * 找不到就返回 `null` —— 读卡器会送来任何人的标签，`null` 就等于
+ * 「这不是我们的标签」，调用方要据此给出明确提示，而不是当成空标签继续写。
+ */
+export function readNdefTagContent(messages: unknown): NfcTagContent | null {
+  try {
+    for (const record of flattenRecords(messages)) {
+      const text = decodeTextRecord(record);
+      if (text === null) {
+        continue;
+      }
+      const parsed = parseTagText(text);
+      if (parsed !== null) {
+        return parsed;
+      }
+    }
+  } catch {
+    // 宿主对象可能异常；读卡工具对坏数据保持全失败安全。
+    return null;
+  }
+  return null;
 }
 
 /**
@@ -703,27 +890,17 @@ function writeMessage(ndef: NdefLike, options: WriteAttemptOptions): Promise<voi
 }
 
 /**
- * 写入方式。第一条是官方文档的原始记录写法；只有平台明确拒绝内容时才降级到
- * 让微信自己生成 URI 记录，避免因为原始 type 字节不被接受而永远写不进去。
+ * 写入方式。只有一种：把 Text + AAR 两条记录原样写入。
+ *
+ * 这里**故意不再有第二种写法**。之前有一条「平台拒绝原始记录时改让微信自己
+ * 生成 URI 记录」的降级重试，那是为 URI 记录准备的；现在写的是纯文本正文，
+ * 没有等价的「让微信代生成」路径，硬凑一种写法只会把真实错误掩盖成另一种失败。
+ * 内容被拒时应当如实报出，并按提示改用 NTAG215/216 或检查标签。
  */
 function buildWriteAttempts(
-  payload: NfcWritePayload,
   records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>
 ): WriteAttemptOptions[] {
-  return [
-    { records },
-    { records: [records[1] as (typeof records)[number]], uris: [payload.scheme] }
-  ];
-}
-
-/** 平台拒绝「内容本身」而非「贴卡时机」时，才值得换一种记录写法重试。 */
-function shouldRetryWithUriRecord(details: { code?: number; message: string }): boolean {
-  if (details.code === 13011 || details.code === 13012 || details.code === 13024) {
-    return true;
-  }
-  return /parameter|parse|invalid|not support|unsupported/.test(
-    stripApiPrefix(details.message).toLowerCase()
-  );
+  return [{ records }];
 }
 
 /**
@@ -753,7 +930,15 @@ function writeFailure(
   return userError(`${mapped}（${notes.join("；")}）`);
 }
 
-/** 写入 URI + AAR；已有不同 URI 时拒绝覆盖，同 URI 可以安全重写。 */
+/**
+ * 写入标签正文 + AAR。
+ *
+ * 覆盖保护：标签上已有**不是我们写的**内容时拒绝覆盖，避免把别人在用的标签写掉。
+ * 判断标准很简单 —— 只要标签上已经有可读内容（文字或链接），而它又解不出
+ * 我们的凭证，就说明那是别人的东西。
+ *
+ * 是我们自己写过的凭证时允许重写（同一张标签重写、或换绑到另一件物品）。
+ */
 export async function writeNfcTag(
   payload: NfcWritePayload,
   options?: { timeoutMs?: number }
@@ -761,9 +946,11 @@ export async function writeNfcTag(
   const records = buildNdefRecords(payload);
   const sizeBytes = estimateNdefMessageBytes(payload);
   await discoverNfc<void>("write", options?.timeoutMs, async (context) => {
-    const existingUris = readNdefUris(getMessages(context.discovery));
-    if (existingUris.some((uri) => uri !== payload.scheme)) {
-      throw userError("该 NFC 标签已绑定其他链接，为保护原数据，已取消覆盖。");
+    const messages = getMessages(context.discovery);
+    if (hasTagContent(messages) && readNdefTagContent(messages) === null) {
+      throw userError(
+        "该 NFC 标签里已有其他内容，为保护原数据，已取消覆盖。请换一张空白标签。"
+      );
     }
 
     if (!context.isActive()) {
@@ -775,9 +962,9 @@ export async function writeNfcTag(
       throw userError("NFC 操作已结束。");
     }
 
-    const attempts = buildWriteAttempts(payload, records);
+    const attempts = buildWriteAttempts(records);
     let lastError: { code?: number; message: string } | undefined;
-    for (const [index, attempt] of attempts.entries()) {
+    for (const attempt of attempts) {
       if (!context.isActive()) {
         throw userError("NFC 操作已结束。");
       }
@@ -786,24 +973,34 @@ export async function writeNfcTag(
         return;
       } catch (error) {
         lastError = errorDetails(error);
-        const isLast = index === attempts.length - 1;
-        // 「贴卡不稳」类错误换写法没用，立刻失败并保留原始原因。
-        if (isLast || !shouldRetryWithUriRecord(lastError)) {
-          throw writeFailure(lastError, index + 1, sizeBytes);
-        }
+        // 只有一种写法，没有可换的退路：如实报出原因。
+        throw writeFailure(lastError, 1, sizeBytes);
       }
     }
     throw writeFailure(lastError ?? { message: "" }, attempts.length, sizeBytes);
   });
 }
 
-/** 发现标签后直接读取 messages，找到目标 scheme 即返回并清理资源。 */
-export async function scanNfcTag(options?: { timeoutMs?: number }): Promise<string> {
-  return discoverNfc<string>("read", options?.timeoutMs, async (context) => {
-    const scheme = readNdefScheme(getMessages(context.discovery));
-    if (scheme === null) {
-      throw userError("未在 NFC 标签中找到有效的 weixin:// 或 https:// 链接。");
+/**
+ * 发现标签后读出其中的**物品信息与凭证**，随即清理资源。
+ *
+ * 这是拾得者的入口：碰一下标签 → 拿到「这是什么物品、属于谁的哪一张标签」，
+ * 然后带着这些信息跳到发布页预填。
+ *
+ * 标签里没有我们格式的内容时给出中文提示 —— 读卡器会把**任何人的**标签
+ * 都送过来，所以「这不是我们的标签」必须是正常的、能说清楚的结果，
+ * 而不是一句难懂的解析错误。
+ */
+export async function scanNfcTag(
+  options?: { timeoutMs?: number }
+): Promise<NfcTagContent> {
+  return discoverNfc<NfcTagContent>("read", options?.timeoutMs, async (context) => {
+    const content = readNdefTagContent(getMessages(context.discovery));
+    if (content === null) {
+      throw userError(
+        "这个标签不是「校园失物」的标签。请确认碰的是贴在失物上的那张标签。"
+      );
     }
-    return scheme;
+    return content;
   });
 }

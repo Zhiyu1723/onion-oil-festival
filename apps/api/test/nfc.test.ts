@@ -4,10 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import {
-  buildNfcTagUri,
+  composeTagText,
   createNfcSchemeService,
-  NFC_TAG_URI_BASE,
-  tagTokenFromUri,
+  tagTokenFromTagText,
   type NfcSchemeService
 } from "../src/nfc.js";
 import { buildServer } from "../src/server.js";
@@ -75,13 +74,34 @@ test("NFC 物品到招领闭环：写入、权限、关联、防重复、找回�
   assert.equal(created.statusCode, 201);
   const assetId = created.json().asset.id as string;
   const token = created.json().writePayload.token as string;
-  let scheme = created.json().writePayload.scheme as string;
   assert.match(token, /^gxf_[A-Za-z0-9_-]{43}$/);
-  assert.ok(scheme.includes(encodeURIComponent(token)));
   assert.equal(created.json().writePayload.aarPackage, "com.tencent.mm");
   assert.equal(created.json().asset.writeState, "pending");
   assert.equal("ownerUserId" in created.json().asset, false);
   assert.equal("tagToken" in created.json().asset, false);
+
+  /*
+   * 核心契约：**标签里只有一个 id**（凭证本身），不含任何物品信息。
+   *
+   * 物品信息只存在数据库一处，读标签时用这个 id 去查。这样物主改了名称或
+   * 描述都不需要重写标签，标签也不会泄露物品信息给随手读到它的人。
+   */
+  const tagText = created.json().writePayload.text as string;
+  assert.equal(tagText, composeTagText(token));
+  assert.equal(tagText, token, "写进标签的正文就是凭证本身");
+  assert.equal(tagText.includes(assetInput.name), false, "标签里不应含物品名称");
+  assert.equal(tagText.includes(assetInput.description), false, "标签里不应含物品描述");
+  /*
+   * 也不应含链接：标签里只有一个 id，写入的是纯文本记录。
+   * 链接既浪费容量，也会让人以为点得开。
+   */
+  assert.equal(/https?:\/\//.test(tagText), false, "标签正文不应含 URL");
+  assert.equal(/weixin:\/\//.test(tagText), false, "标签正文不应含微信 Scheme");
+  /*
+   * 容量是这个设计的直接收益：47 字节的 id 加上两条记录的开销约 75 字节，
+   * 常见的 NTAG213 只有 137 字节。把上限钉住，防止以后有人往标签里加字段。
+   */
+  assert.ok(tagText.length <= 64, `标签正文应足够短，实际 ${tagText.length} 字节`);
 
   const forbidden = await app.inject({
     method: "POST",
@@ -107,7 +127,6 @@ test("NFC 物品到招领闭环：写入、权限、关联、防重复、找回�
     headers: owner
   });
   assert.equal(refreshed.statusCode, 200);
-  scheme = refreshed.json().scheme as string;
   const afterRefresh = await app.inject({
     method: "GET",
     url: `/api/me/nfc-assets/${assetId}`,
@@ -140,13 +159,39 @@ test("NFC 物品到招领闭环：写入、权限、关联、防重复、找回�
   assert.equal(resolved.json().tagToken, token);
   assert.equal("ownerUserId" in resolved.json().asset, false);
 
-  const byScheme = await app.inject({
+  /*
+   * 改过物品名之后，标签内容**不变** —— 标签里只有 id。
+   * 这正是不把物品信息写进标签的好处：改名不需要重写实物标签，
+   * 拾得者读到的永远是最新名字。
+   */
+  const afterEdit = await app.inject({
+    method: "POST",
+    url: `/api/me/nfc-assets/${assetId}/write-payload`,
+    headers: owner
+  });
+  assert.equal(afterEdit.statusCode, 200);
+  assert.equal(afterEdit.json().text, token, "改名后要写入标签的内容仍是同一个凭证");
+  assert.equal(
+    (afterEdit.json().text as string).includes("紫色保温杯（蓝色挂绳）"),
+    false,
+    "标签内容里不应出现物品名"
+  );
+
+  /*
+   * 而物品信息要拿凭证查：同一个凭证查出来的是**新名字**。
+   * 这两条断言合起来才是这个设计的完整意图 —— 标签稳定、信息最新。
+   */
+  const byTagText = await app.inject({
     method: "GET",
-    url: `/api/nfc/resolve?scheme=${encodeURIComponent(scheme)}`,
+    url: `/api/nfc/resolve?scheme=${encodeURIComponent(afterEdit.json().text as string)}`,
     headers: finder
   });
-  assert.equal(byScheme.statusCode, 200);
-  assert.equal(byScheme.json().asset.id, assetId);
+  assert.equal(byTagText.statusCode, 200);
+  assert.equal(byTagText.json().asset.id, assetId);
+  assert.equal(byTagText.json().asset.name, "紫色保温杯（蓝色挂绳）");
+  assert.equal(byTagText.json().tagToken, token);
+  // resolve 回显标签内容，供小程序核对「碰到的到底是哪张标签」。
+  assert.equal(byTagText.json().tagText, afterEdit.json().text);
 
   const ownFound = await app.inject({
     method: "POST",
@@ -271,10 +316,17 @@ test("未配置微信 NFC 能力时，标签仍可写入并在小程序内读取
   const id = created.json().asset.id as string;
   const token = created.json().writePayload.token as string;
 
-  // 未配置官方能力 → 写入内容回落到自建链接，但**取得到**，不报错。
-  assert.equal(created.json().writePayload.scheme, buildNfcTagUri(token));
-  assert.equal(created.json().asset.hasLaunchScheme, true);
+  // 未配置官方能力：`scheme` 就是 null（它就是官方 Scheme 的意思），
+  // 但**写入内容照样取得到** —— 写卡不依赖官方能力。
+  assert.equal(created.json().writePayload.scheme, null);
   assert.equal(created.json().configuration.configured, false);
+  /*
+   * 这一条是本次改动的核心：**未配置官方能力时标签也必须能写**。
+   * 判断依据是「有没有可写正文」，而不是「有没有官方 Scheme」；
+   * 若只看 scheme，小程序会把一张写得出来的标签显示成「待配置」。
+   */
+  assert.equal(created.json().asset.hasLaunchScheme, true);
+  assert.ok(created.json().writePayload.text as string);
 
   // 重新取一次写入内容：仍然取得到，且与首次一致（不因未配置而 503）。
   const payload = await app.inject({
@@ -283,7 +335,8 @@ test("未配置微信 NFC 能力时，标签仍可写入并在小程序内读取
     headers
   });
   assert.equal(payload.statusCode, 200);
-  assert.equal(payload.json().scheme, buildNfcTagUri(token));
+  assert.equal(payload.json().scheme, null);
+  assert.equal(payload.json().text, created.json().writePayload.text);
 
   // 写卡确认必须能成功 —— 否则「标签可写入」就是空话。
   const confirm = await app.inject({
@@ -295,43 +348,98 @@ test("未配置微信 NFC 能力时，标签仍可写入并在小程序内读取
   assert.equal(confirm.statusCode, 200);
   assert.equal(confirm.json().asset.writeState, "written");
 
-  // 读卡闭环：把**标签上真实会写的那串内容**交给 resolve，必须能解析出这张标签。
+  /*
+   * 读卡闭环：把**标签上真实会写的那串正文**交给 resolve，必须能找回这张标签。
+   * 这就是拾得者的真实路径 —— 读到标签、把内容发上来、拿到物品信息。
+   */
   const resolved = await app.inject({
     method: "GET",
-    url: `/api/nfc/resolve?scheme=${encodeURIComponent(buildNfcTagUri(token))}`,
+    url: `/api/nfc/resolve?scheme=${encodeURIComponent(created.json().writePayload.text as string)}`,
     headers
   });
   assert.equal(resolved.statusCode, 200);
   assert.equal(resolved.json().asset.name, assetInput.name);
-
-  /*
-   * 再验一次**凭证解析**那条分支，而不是精确匹配。
-   *
-   * 上面那次 `scheme` 恰好等于库里的 `launch_scheme`，走的是精确匹配——也就是说
-   * 即使 `tagTokenFromUri` 整个坏掉，上面那条也照样绿（变异测试证实了这一点）。
-   * 而真实场景里两种标签会混用：先用自建链接写卡，后来申请到能力又写官方 Scheme，
-   * 此时库里的 `launch_scheme` 仍是旧的自建链接，用户扫的却是官方 Scheme ——
-   * 只能靠从链接里解析凭证才能找到这张标签。
-   */
-  const officialScheme = `weixin://dl/business/?t=${token}`;
-  const byParsedToken = await app.inject({
-    method: "GET",
-    url: `/api/nfc/resolve?scheme=${encodeURIComponent(officialScheme)}`,
-    headers
-  });
-  assert.equal(byParsedToken.statusCode, 200);
-  assert.equal(byParsedToken.json().asset.name, assetInput.name);
-  assert.equal(byParsedToken.json().tagToken, token);
+  assert.equal(resolved.json().tagToken, token);
 });
 
-test("标签链接：写入内容与解析出的凭证一致（读写自洽）", () => {
+test("resolve 拒绝「像凭证但不是」的标签，不会认领别人的标签", async (context) => {
   /*
-   * 两种形态都必须能解析回同一个凭证：
-   *   - 自建降级链接 `https://nfc.guixun.local/t/gxf_...`
-   *   - 官方 Scheme `weixin://dl/business/?t=gxf_...`
+   * 单独给 `tagTokenFromTagText` 和 resolve 一层直接断言。
    *
-   * 两种标签会混用（先降级写、后来申请到能力又写官方的），
-   * 只要有一条读不出来，用户就会看到「不认识这张标签」。
+   * 为什么必须单独测：在完整流程里，判定放宽之后返回的是一个**带的垃圾串**，
+   * 拿它去按 `tag_token` 查库自然查不到，于是接口照样回 404 —— 测试会一直是绿的，
+   * 却掩盖了「判定已经变松」这件事。只有直接断言返回值才能盯住这个契约。
+   */
+  const root = mkdtempSync(path.join(os.tmpdir(), "guixun-nfc-strict-"));
+  const testDatabase = await createTestDatabase({ label: "nfc_strict" });
+  const app = await buildServer({
+    database: testDatabase.database,
+    uploadsDir: path.join(root, "uploads"),
+    webDistDir: path.join(root, "web"),
+    seed: false,
+    loginRequired: false,
+    nfcSchemes: fakeSchemes()
+  });
+  context.after(async () => {
+    await app.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  const owner = { "x-user-id": "nfc-strict-owner" };
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/nfc-assets",
+    headers: owner,
+    payload: assetInput
+  });
+  assert.equal(created.statusCode, 201);
+  const token = created.json().writePayload.token as string;
+
+  // 纯函数层面：只有「整段恰好是凭证」才算数。
+  assert.equal(tagTokenFromTagText(token), token);
+  assert.equal(tagTokenFromTagText(` ${token}\n`), token, "首尾空白应被容忍");
+  assert.equal(tagTokenFromTagText(`我的标签 ${token}`), null);
+  assert.equal(tagTokenFromTagText(`物品：保温杯\n备注：${token}`), null);
+  assert.equal(tagTokenFromTagText(`${token} 补充说明`), null);
+  assert.equal(tagTokenFromTagText("随便什么文字"), null);
+  assert.equal(tagTokenFromTagText(`gxf_${"!".repeat(43)}`), null);
+  assert.equal(tagTokenFromTagText(`gxf_${"A".repeat(42)}`), null);
+
+  /*
+   * 接口层面：把一段含有**真实凭证**的外来文字发上来，必须查不到。
+   * 这是「别人的标签不该被认领」的端到端验证 —— 用的是真实存在的凭证，
+   * 所以判定一旦变松就会命中这条记录。
+   */
+  for (const hostile of [
+    `我的标签 ${token}`,
+    `物品：保温杯\n备注：${token}`,
+    `${token} 补充说明`
+  ]) {
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/nfc/resolve?scheme=${encodeURIComponent(hostile)}`,
+      headers: { "x-user-id": "nfc-strict-finder" }
+    });
+    assert.equal(response.statusCode, 404, `不该认领：${hostile}`);
+  }
+
+  // 而凭证本身当然要能查到。
+  const ok = await app.inject({
+    method: "GET",
+    url: `/api/nfc/resolve?token=${encodeURIComponent(token)}`,
+    headers: { "x-user-id": "nfc-strict-finder" }
+  });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(ok.json().tagToken, token);
+});
+
+test("标签内容：写入的凭证能被读回，且不会误认别人的标签", () => {
+  /*
+   * 标签里只写一个 id，所以「自洽」就是「写进去的凭证能原样读回来」。
+   *
+   * 真正的风险不在编码，而在**判定**：读卡器会把任何人的标签送过来，
+   * 若判定太宽松，别人标签上一段恰好像凭证的文字就会被当成我们的 id，
+   * 进而查出别人的物品。下面两种情况都必须被拒绝。
    */
   const tokens = [
     `gxf_${"A".repeat(43)}`,
@@ -339,16 +447,51 @@ test("标签链接：写入内容与解析出的凭证一致（读写自洽）",
     `gxf_${"1".repeat(43)}`
   ];
   for (const token of tokens) {
-    const uri = buildNfcTagUri(token);
-    assert.ok(uri.startsWith(`${NFC_TAG_URI_BASE}/t/`));
-    assert.equal(tagTokenFromUri(uri), token, `应能从 ${uri} 解析回凭证`);
+    const text = composeTagText(token);
+    assert.equal(text, token, "标签内容就是凭证本身");
+    assert.equal(tagTokenFromTagText(text), token, "写进去的凭证必须能读回来");
   }
-  // 官方 Scheme 也必须能解析，否则两种标签混用时会读不出物品。
-  const official = `weixin://dl/business/?t=gxf_${"Z".repeat(43)}`;
-  assert.equal(tagTokenFromUri(official), `gxf_${"Z".repeat(43)}`);
-  // 坏数据一律 null，让调用方走「不认识这张标签」的路径。
-  assert.equal(tagTokenFromUri(`${NFC_TAG_URI_BASE}/t/`), null);
-  assert.equal(tagTokenFromUri("https://example.com/whatever"), null);
+
+  // 首尾空白不该影响判定（微信读到的内容可能带空白）。
+  assert.equal(tagTokenFromTagText(`  ${tokens[0]}\n`), tokens[0]);
+
+  /*
+   * 「不是我们的标签」必须能被明确判定。
+   * 关键在于**整段内容恰好是凭证**才算数，而不是「从中搜出一个像凭证的串」。
+   */
+  assert.equal(tagTokenFromTagText("随便什么文字"), null);
+  assert.equal(
+    tagTokenFromTagText(`我的标签 ${tokens[0]}`),
+    null,
+    "正文里夹着凭证不算 —— 否则别人的标签会被误认"
+  );
+  assert.equal(
+    tagTokenFromTagText(`物品：保温杯\n备注：${tokens[0]}`),
+    null,
+    "多行文字里出现凭证也不算"
+  );
+  // 凭证格式不对（先导错、长度错、字符非法）一律不算。
+  assert.equal(tagTokenFromTagText("gxf_太短"), null);
+  assert.equal(tagTokenFromTagText(`gxfx_${"A".repeat(43)}`), null);
+  assert.equal(tagTokenFromTagText(`gxf_${"!".repeat(43)}`), null);
+  assert.equal(tagTokenFromTagText(`gxf_${"A".repeat(42)}`), null);
+  assert.equal(tagTokenFromTagText(`gxf_${"A".repeat(44)}`), null);
+  assert.equal(tagTokenFromTagText(""), null);
+
+  /*
+   * 旧标签兼容：早先写过链接形态的标签（自建短链 / 微信官方 Scheme）已经贴在
+   * 实物上了，不能因为改版就让它们失效 —— 凭证都在最后一段。
+   */
+  assert.equal(
+    tagTokenFromTagText(`https://nfc.guixun.local/t/${tokens[0]}`),
+    tokens[0]
+  );
+  assert.equal(
+    tagTokenFromTagText(`weixin://dl/business/?t=${tokens[1]}`),
+    tokens[1]
+  );
+  // 但链接里没有合法凭证时仍然拒绝。
+  assert.equal(tagTokenFromTagText("https://example.com/other-page"), null);
 });
 
 test("generateNFCScheme 使用 NFC 专用端点并缓存 access_token", async () => {

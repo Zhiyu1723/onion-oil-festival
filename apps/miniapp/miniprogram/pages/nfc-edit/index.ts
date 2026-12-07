@@ -32,6 +32,8 @@ Page({
     imageDirty: false,
     writeState: "pending" as "pending" | "written",
     writePayload: null as NfcWritePayload | null,
+    /** 即将写入标签的正文，原样展示给物主核对（他要看清标签上会印什么字）。 */
+    tagText: "",
     loading: false,
     saving: false,
     writing: false,
@@ -47,6 +49,25 @@ Page({
     this.setData({ assetId: id, focusWrite: options.write === "1" });
     if (id) {
       void this.loadAsset(id);
+    }
+  },
+
+  /**
+   * 取一次「将要写入标签的内容」，用于在页面上展示给物主核对。
+   *
+   * 内容就是凭证本身，由**服务端**生成（凭证的格式与合法性只有一处定义，
+   * 避免小程序与服务端各写一份而慢慢跑偏）。拿不到时只是不显示预览，
+   * 不影响保存与写卡。
+   */
+  async refreshTagText() {
+    if (!this.data.assetId) {
+      return;
+    }
+    try {
+      const payload = await getNfcWritePayload(this.data.assetId);
+      this.setData({ tagText: payload.text });
+    } catch {
+      // 预览不是关键路径，静默失败。
     }
   },
 
@@ -66,6 +87,7 @@ Page({
         loading: false
       });
       wx.setNavigationBarTitle({ title: "编辑 NFC 物品" });
+      void this.refreshTagText();
     } catch (error) {
       this.setData({ loading: false, error: messageOf(error) });
     }
@@ -147,10 +169,16 @@ Page({
       let assetId = this.data.assetId;
       if (assetId) {
         await updateNfcAsset(assetId, input);
+        // 名称/类别可能刚改过，标签正文要跟着变（正文由服务端按当前资料生成）。
+        this.setData({ saved: true });
+        void this.refreshTagText();
       } else {
         const created = await createNfcAsset(input);
         assetId = created.asset.id;
-        this.setData({ writePayload: created.writePayload });
+        this.setData({
+          writePayload: created.writePayload,
+          tagText: created.writePayload.text
+        });
       }
       this.setData({
         assetId,
@@ -184,13 +212,13 @@ Page({
     this.setData({ writing: true, error: "", progress: "正在准备 NFC 写入内容…" });
     try {
       const payload = await getNfcWritePayload(this.data.assetId, true);
-      this.setData({ writePayload: payload });
+      this.setData({ writePayload: payload, tagText: payload.text });
       /*
-       * 服务端在未配置官方能力时**也会**返回可写内容（自建降级链接），所以这个
-       * 分支正常情况下不会走到 —— 保留它是为了挡住「服务端改版前后取到的旧响应」，
+       * 服务端总会返回可写正文（与是否配置官方 NFC 能力无关），所以这个分支
+       * 正常情况下不会走到 —— 保留它是为了挡住「服务端改版前后取到的旧响应」，
        * 那种情况下没有内容可写，报错比写出一个空标签好。
        */
-      if (!payload.scheme) {
+      if (!payload.text) {
         throw new Error(
           payload.configuration?.message ??
             "服务端没有返回可写入的内容，请返回列表重新进入本页再试"
@@ -200,7 +228,7 @@ Page({
       // 先把要写入的字节数显示出来：NTAG213 只有 137 字节，容量不足是写入失败
       // 最常见也最容易被忽略的原因，用户可以直接和自己的标签参数核对。
       const sizeBytes = estimateNdefMessageBytes({
-        scheme: payload.scheme,
+        text: payload.text,
         aarPackage: payload.aarPackage
       });
       const capacityNote =
@@ -210,7 +238,7 @@ Page({
       this.setData({
         progress: `请将空白 NDEF 标签贴近手机背部，本条数据约 ${sizeBytes} 字节${capacityNote}`
       });
-      await writeNfcTag({ scheme: payload.scheme, aarPackage: payload.aarPackage });
+      await writeNfcTag({ text: payload.text, aarPackage: payload.aarPackage });
       this.setData({ progress: "写入成功，正在确认标签状态…" });
       await confirmNfcWrite(this.data.assetId, payload.token);
       this.setData({ writing: false, writeState: "written", progress: "", saveMessage: "NFC 标签已写入，可以用另一部手机测试碰一碰。" });

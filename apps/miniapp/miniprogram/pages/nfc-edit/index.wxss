@@ -11,6 +11,11 @@
 .asset-photo-actions { display: flex; gap: 16rpx; }
 .asset-photo-actions .button { flex: 1; }
 .save-message { margin-bottom: 20rpx; padding: 16rpx 18rpx; border-radius: 12rpx; color: var(--success); background: var(--success-soft); font-size: 22rpx; }
+/* 标签内容预览：物主必须能看清标签上到底会写什么，所以正文用等宽感、原样换行。 */
+.tag-preview { display: flex; margin-bottom: 20rpx; padding: 20rpx; border: 1.5rpx dashed var(--line); border-radius: 14rpx; background: rgba(255,255,255,.72); flex-direction: column; }
+.tag-preview__title { margin-bottom: 12rpx; color: var(--ink-soft); font-size: 21rpx; }
+.tag-preview__body { color: var(--ink); font-size: 24rpx; line-height: 1.7; white-space: pre-wrap; word-break: break-all; }
+.tag-preview__hint { margin-top: 12rpx; color: var(--ink-soft); font-size: 20rpx; line-height: 1.6; }
 .editor-save,
 .editor-write { margin-top: 18rpx; }
 .preview-link { display: block; margin: 22rpx auto 0; padding: 10rpx; color: var(--accent); font-size: 23rpx; }

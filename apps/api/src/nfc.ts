@@ -7,6 +7,72 @@ export const NFC_AAR_PACKAGE = "com.tencent.mm";
 const NFC_TOKEN_PATTERN = /^gxf_[A-Za-z0-9_-]{43}$/;
 const NFC_PAGE_PATH = "/pages/publish/index";
 
+/*
+ * 标签里**只存一个 id**（凭证），不存任何物品信息。
+ *
+ * ## 为什么
+ *
+ * 1. **容量**。最常见的 NTAG213 只有 137 字节。把物品名/类别/描述也写进标签，
+ *    光是固定开销就要 90 多字节，留给物品名的只剩十来个汉字，稍长的名字就写不下。
+ *    只存 47 字节的凭证后，标签里还剩一大半空间，NTAG213 完全够用。
+ * 2. **唯一事实来源**。物品信息只存在数据库里一处。物主改了名字、改了描述、
+ *    换了照片，标签**不需要重写**就能生效 —— 标签只负责回答「这是哪一件物品」。
+ *    否则「标签上写的」和「帖子里写的」两处各有一份，迟早会不一致。
+ * 3. **隐私**。标签掉了被别人捡到、或被人随手读取，只能看到一个随机 id，
+ *    看不到任何物品信息与物主线索。信息要经过服务端（且物品仍然有效）才拿得到。
+ *
+ * 登记时把物品信息连同这个 id 一起写进数据库；读标签时用 id 去数据库查。
+ *
+ * 因此标签正文就是凭证本身，形如 `gxf_<43 位 base64url>`。
+ */
+/**
+ * 从旧格式的标签链接里取出凭证。
+ *
+ * 早先的版本把凭证写成链接（`https://nfc.guixun.local/t/<凭证>`）或微信官方
+ * Scheme（`weixin://dl/business/?t=<凭证>`），两种都把它放在**最后一个
+ * 斜杠或等号之后**，所以一条规则就能覆盖。
+ *
+ * 保留它是为了不让那些已经写出去、贴在实物上的标签直接失效。
+ */
+function tagTokenFromUri(uri: string): string | null {
+  const candidate = uri.split(/[/=?&]/).filter(Boolean).pop() ?? "";
+  return NFC_TOKEN_PATTERN.test(candidate) ? candidate : null;
+}
+
+/**
+ * 写进标签的正文 —— 现在就是**凭证本身**。
+ *
+ * 保留 `gxf_` 前缀（4 字节）：它是没有任何含义的随机串，但前缀让「这是不是
+ * 我们系统的标签」有一个便宜的判据，避免把别人标签上一段恰好像凭证的文字
+ * 误认成我们的 id。
+ */
+export function composeTagText(tagToken: string): string {
+  return tagToken;
+}
+
+/** 取标记行后面的内容；找不到标记时返回空串。 */
+/**
+ * 从标签内容里取出凭证（= 物品 id）。
+ *
+ * 标签里只有这一个值，所以判断很直接：整段内容去掉首尾空白后，是否**恰好**
+ * 是一个合法凭证。用「恰好相等」而不是「从中搜出一个像凭证的串」是有意的：
+ * 读卡器会把**任何人的**标签送过来，宽松匹配会让别人标签上碰巧出现的
+ * `gxf_` + 43 位文字被当成我们的 id，进而查出别人的物品。
+ *
+ * 兼容旧标签：早先的版本写过 `https://nfc.guixun.local/t/<凭证>` 这类链接，
+ * 用 `tagTokenFromUri` 兜一层，免得已经写出去的实物标签直接失效。
+ *
+ * **不抛异常** —— 读卡工具对坏数据要保持全失败安全。
+ */
+export function tagTokenFromTagText(tagText: string): string | null {
+  const trimmed = tagText.trim();
+  if (NFC_TOKEN_PATTERN.test(trimmed)) {
+    return trimmed;
+  }
+  // 旧格式：链接形态，凭证在最后一段。
+  return tagTokenFromUri(trimmed);
+}
+
 export type NfcAssetStatus = "active" | "lost" | "found" | "returned";
 export type NfcWriteState = "pending" | "written";
 
@@ -42,42 +108,6 @@ const ASSET_COLUMNS = `
   last_written_at AS lastWrittenAt
 `;
 
-/**
- * 写进标签的自建链接前缀（**降级方案的关键**）。
- *
- * 官方「NFC 标签调起小程序」能力要求小程序完成硬件设备接入并拿到 `model_id`，
- * 个人主体通常申请不到。但标签上**必须写点什么**「写卡」这个动作才成立。
- *
- * 所以未配置官方能力时改为写入一个**只作为凭证容器**的链接：小程序读到它之后
- * 把整串发给服务端解析出凭证，再跳发布页。也就是说这个网址**不需要能打开**——
- * 它不承担跳转职责，只承担「把凭证安全地带到手机」这一件事。
- *
- * 选择不产生费用的占位域名而不是真实云托管地址，是有意的：云托管的「公网访问」
- * 是**服务级开关**，打开后整个 API 都公网可达，别人碰一下标签就能在浏览器里
- * 拿到凭证。占位地址既不产生费用，也不暴露凭证。
- *
- * 以后真的拿到 `model_id`，配好环境变量就会自动改回官方 Scheme，无需改写标签逻辑。
- */
-export const NFC_TAG_URI_BASE = "https://nfc.guixun.local";
-
-/** 写进标签的自建链接。`gxf_...` 凭证的位置与官方 Scheme 的 `?t=` 之后一致。 */
-export function buildNfcTagUri(tagToken: string): string {
-  return `${NFC_TAG_URI_BASE}/t/${tagToken}`;
-}
-
-/**
- * 从标签里读到的链接中取出凭证。
- *
- * 同时兼容两种形态：
- *   - 官方 Scheme：`weixin://dl/business/?t=gxf_...`
- *   - 本项目降级链接：`https://nfc.guixun.local/t/gxf_...`
- * 两者都把凭证放在**最后一个斜杠或等号之后**，所以一条规则就能覆盖。
- */
-export function tagTokenFromUri(uri: string): string | null {
-  const candidate = uri.split(/[/=?&]/).filter(Boolean).pop() ?? "";
-  return NFC_TOKEN_PATTERN.test(candidate) ? candidate : null;
-}
-
 function publicAsset(row: NfcAssetRow) {
   return {
     id: row.id,
@@ -90,11 +120,13 @@ function publicAsset(row: NfcAssetRow) {
     /*
      * 「有可写内容」而不是「有官方 Scheme」。
      *
-     * 未配置官方能力时我们仍然写自建链接，标签照样能写、能读，
-     * 所以这里不能只认 `launchScheme` —— 那会让小程序把一张
-     * 其实已经写好的标签显示成「还没写」。
+     * 写卡只依赖 `tagToken`（凭证会编进标签正文），与是否配置官方能力无关。
+     * 所以这里**不能只看 `launchScheme`** —— 未配置时它是 NULL，小程序会把一张
+     * 其实写得出来的标签显示成「待配置」，把可用的路径锁死。
+     *
+     * （字段名沿用 `hasLaunchScheme` 是为了不改动已在用的接口契约。）
      */
-    hasLaunchScheme: Boolean(row.launchScheme) || Boolean(row.tagToken),
+    hasLaunchScheme: Boolean(row.tagToken),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     lastWrittenAt: row.lastWrittenAt
@@ -408,17 +440,15 @@ export function registerNfcRoutes(
     const id = randomUUID();
     const tagToken = createTagToken();
     /*
-     * 配置缺失时允许先存资料：**写入内容回落到自建链接**，而不是留空。
+     * `launch_scheme` **只存官方 Scheme**：没有配置微信 NFC 能力时就是 NULL，
+     * 不再往里塞任何自建链接（那条路已废）。
      *
-     * 留空会让「未配置也能用」自相矛盾 —— 小程序拿到 `scheme: null` 就没有
-     * 任何可写内容，写卡按钮只能一直停在那里。回落之后写卡与读卡都能闭环，
-     * 官方能力只是让标签多一个「碰一下自动拉起小程序」的加分项。
+     * 写卡完全不受影响 —— 真正写进标签的是 `writePayload.text`（物品信息 + 凭证），
+     * 它与是否配置官方能力无关。`launch_scheme` 只决定「碰一下能不能自动拉起小程序」。
      *
      * 已配置但微信拒绝生成时仍然直接报错，不写出一个无法启动的假标签。
      */
-    const launchScheme = schemes.configured
-      ? await schemes.generate(tagToken)
-      : buildNfcTagUri(tagToken);
+    const launchScheme = schemes.configured ? await schemes.generate(tagToken) : null;
     const now = new Date().toISOString();
     await database
       .prepare(`
@@ -444,6 +474,7 @@ export function registerNfcRoutes(
       asset: publicAsset(row),
       writePayload: {
         token: tagToken,
+        text: composeTagText(tagToken),
         scheme: launchScheme,
         aarPackage: NFC_AAR_PACKAGE
       },
@@ -477,7 +508,15 @@ export function registerNfcRoutes(
     return { asset: publicAsset(await findOwnedAsset(database, id, userId)) };
   });
 
-  /** 取写入内容。若创建时未配置，这里会在配置补齐后补生成 Scheme。 */
+  /**
+   * 取写入内容。
+   *
+   * 返回里最重要的是 **`text`**：要写进标签的正文，**只有凭证（物品 id）**。
+   * 小程序把它写成一条 NDEF 文本记录。
+   *
+   * 标签里不放物品信息，所以物主改了名字或描述之后**不需要重写标签** ——
+   * 那些字段只存在数据库一处，读标签时用 id 去查即可。
+   */
   app.post("/api/me/nfc-assets/:id/write-payload", async (request) => {
     const userId = await resolveUser(request);
     enforceRate(`nfc-write-payload:${userId}`, 20, 10 * 60_000);
@@ -486,24 +525,21 @@ export function registerNfcRoutes(
     const query = request.query as { refresh?: unknown };
     const refresh = query.refresh === "1";
 
+    // 要写进标签的正文：物品信息 + 凭证，与人用手机自带读卡器看到的一致。
+    const tagText = composeTagText(row.tagToken);
+
     /*
-     * 未配置官方能力**不是错误**，只是写不出「碰一下自动拉起小程序」的标签。
-     * 下面回落到自建链接，所以写入内容永远取得到，写卡流程不会因为缺 model_id
-     * 而中断 —— 这正是「降级为小程序内读写」能成立的前提。
-     */
-    const tagUri = buildNfcTagUri(row.tagToken);
-    /*
-     * 刷新语义：`?refresh=1` 表示「我要重写这张标签」，于是重新生成。
-     * 不带 refresh 时就回用已存的内容，实物标签因此不会被无故改写 ——
-     * 这个保证由「只在 refresh 时才 generate」直接给出，不需要额外的
-     * 「已写卡就不改写」守卫（那个守卫会和 refresh 打架：刷新后应当回到
-     * `pending`，守卫却会把它留在 `written`，让人以为没生效）。
+     * 刷新语义：`?refresh=1` 表示「我要重写这张标签」，于是重新生成官方 Scheme。
+     * 不带 refresh 时就回用已存的值 —— 这个保证由「只在 refresh 时才 generate」
+     * 直接给出，不需要额外的「已写卡就不改写」守卫（那个守卫会和 refresh 打架：
+     * 刷新后应当回到 `pending`，守卫却会把它留在 `written`，让人以为没生效）。
      *
-     * 未配置官方能力时不抛错，回落到自带凭证的自建链接，所以写入内容永远取得到。
+     * 未配置官方能力时不生成 Scheme、`scheme` 保持 null，**这不影响写卡**：
+     * 真正写入的 `text` 与是否配置官方能力完全无关。
      */
     const launchScheme = schemes.configured && (refresh || !row.launchScheme)
       ? await schemes.generate(row.tagToken)
-      : (row.launchScheme ?? tagUri);
+      : row.launchScheme;
     if (launchScheme !== row.launchScheme) {
       await database
         .prepare("UPDATE nfc_assets SET launch_scheme = ?, write_state = 'pending', updated_at = ? WHERE id = ?")
@@ -511,6 +547,7 @@ export function registerNfcRoutes(
     }
     return {
       token: row.tagToken,
+      text: tagText,
       scheme: launchScheme,
       aarPackage: NFC_AAR_PACKAGE,
       configuration: {
@@ -589,14 +626,15 @@ export function registerNfcRoutes(
         throw new ApiError(400, "NFC Scheme 过长", "INVALID_NFC_SCHEME");
       }
       /*
-       * 两种标签都要能读：
-       *   - 自建降级链接：从链接里**解析出凭证**再按 `tag_token` 查；
+       * 标签里只有一个 id，但历史上标签被写成过几种形态，都要能读：
+       *   - 现在：正文就是凭证 `gxf_...`；
+       *   - 旧版自建链接：`https://nfc.guixun.local/t/gxf_...`，从链接末尾取凭证；
        *   - 官方 Scheme：按 `launch_scheme` 精确匹配（它由微信生成，不可自行拼）。
        *
-       * 之前这里只认 `weixin://`，结果自己写出去的自建链接读不回来 ——
-       * 「不申请官方能力也能用」这条降级路径就断在这一行。
+       * 必须**先**按凭证查、再按 Scheme 精确匹配：官方 Scheme 里也含凭证，
+       * 但那条记录的 `tag_token` 与它未必对得上，按 Scheme 精确匹配才是权威。
        */
-      const token = tagTokenFromUri(query.scheme);
+      const token = tagTokenFromTagText(query.scheme);
       row = token
         ? ((await database
             .prepare(`SELECT ${ASSET_COLUMNS} FROM nfc_assets WHERE tag_token = ?`)
@@ -613,6 +651,14 @@ export function registerNfcRoutes(
     if (row.status === "returned") {
       throw new ApiError(409, "这个物品已由物主标记找回", "NFC_ASSET_RETURNED");
     }
-    return { asset: publicAsset(row), tagToken: row.tagToken };
+    /*
+     * 一并把**标签正文**返回：小程序读卡后要用它预填「拾获招领」，
+     * 而正文本来就存在标签上，这里只是把它回显出来。
+     */
+    return {
+      asset: publicAsset(row),
+      tagToken: row.tagToken,
+      tagText: composeTagText(row.tagToken)
+    };
   });
 }

@@ -12,6 +12,7 @@ import {
 import { pickImages, type ImageSource } from "../../utils/image";
 import { hapticSuccess } from "../../utils/haptics";
 import { LocationCancelledError, pickLocation } from "../../utils/location";
+import { parseTagText } from "../../utils/nfc";
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "发布没有完成，请稍后再试";
@@ -24,6 +25,15 @@ Page({
     nfcAsset: null as NfcAsset | null,
     nfcLoading: false,
     nfcPreview: false,
+    /** 凭证查不到物品资料：没有东西可发，发布入口停用。 */
+    nfcFailed: false,
+    /**
+     * 物品信息来自 NFC 标签（碰一碰路径）。
+     *
+     * 此时标题/类别由服务端按凭证查出的资料决定，不允许拾得者改动 ——
+     * 改了会让「这张标签对应的物品」和帖子写的不一致。
+     */
+    fromTag: false,
     title: "",
     categoryIndex: 0,
     categories: [...CATEGORIES] as string[],
@@ -52,19 +62,48 @@ Page({
   },
 
   onLoad(options: Record<string, string | undefined>) {
+    const tagText = options.tag?.trim() ?? "";
     const token = options.nfc?.trim() ?? "";
     const scheme = options.scheme?.trim() ?? "";
-    if (!token && !scheme) {
+    if (!tagText && !token && !scheme) {
       return;
     }
+    /*
+     * 碰一碰路径。标签里**只有一个凭证**（物品 id），物品信息全在服务端，
+     * 所以这里必须先查一次库才能知道「捡到的是什么」。
+     *
+     * 从标签里本地解析出凭证只是为了少一次「先问服务端凭证在哪」的往返；
+     * 权威判断仍在服务端（它会校验凭证、并确认这件物品还在有效期内）。
+     */
+    const parsed = tagText ? parseTagText(tagText) : null;
+    const resolvedToken = parsed?.token ?? token;
     this.setData({
       type: "found",
-      nfcToken: token,
-      nfcLoading: true,
+      /*
+       * 一进入碰一碰路径就锁定类型与标题/类别，**不等**服务端返回。
+       * 物品信息虽然还没到，但「这是标签招领」这件事已经确定了；
+       * 等回来再锁的话，加载那几百毫秒里用户能改，改了就会被随后的
+       * 服务端资料覆盖，看起来像是「我改的没生效」。
+       */
+      fromTag: true,
+      nfcToken: resolvedToken,
       nfcPreview: options.preview === "1",
+      // 还没有物品信息，等查库回来才填；期间显示加载态。
+      nfcLoading: Boolean(resolvedToken || scheme),
       error: ""
     });
-    void resolveNfcAsset({ token: token || undefined, scheme: scheme || undefined })
+    /*
+     * 默认用**发布者当前的定位**作为拾获地点：他正站在捡到东西的地方，
+     * 这个地点比事后回想准确得多。用选点器而不是静默取定位，原因见
+     * `utils/location.ts` —— `wx.getLocation` 有类目限制，未开通会直接失败。
+     *
+     * 用户取消也没关系，他仍可手打地名。
+     */
+    void this.fillLocationFromCurrentPosition();
+    if (!resolvedToken && !scheme) {
+      return;
+    }
+    void resolveNfcAsset({ token: resolvedToken || undefined, scheme: scheme || undefined })
       .then(({ asset, tagToken }) => {
         const categoryIndex = Math.max(0, this.data.categories.indexOf(asset.category));
         this.setData({
@@ -72,18 +111,76 @@ Page({
           nfcToken: tagToken,
           title: asset.name,
           categoryIndex,
+          description: this.data.description || asset.description,
           nfcLoading: false
         });
         wx.setNavigationBarTitle({ title: "NFC 拾获招领" });
       })
       .catch((error: unknown) => {
-        this.setData({ nfcLoading: false, error: errorMessage(error) });
+        /*
+         * 查不到就**必须**如实报错，不能退回「让用户自己填」：
+         * 标签里没有物品信息，查不到就等于什么都不知道，
+         * 硬让用户猜着填只会发出一条和标签无关的帖子。
+         *
+         * 置 `nfcFailed` 让发布按钮停用 —— 没有物品资料就不该发得出去。
+         */
+        this.setData({
+          nfcLoading: false,
+          nfcFailed: true,
+          error: errorMessage(error)
+        });
+        wx.showModal({
+          title: "这张标签暂时查不到",
+          content: errorMessage(error),
+          showCancel: false,
+          confirmText: "知道了"
+        });
       });
+  },
+
+  /**
+   * 用发布者当前定位预填拾获地点。
+   *
+   * 只在还没填过时预填 —— 用户自己写的「三教 3205 门口」比任何地址都准确，
+   * 不能被覆盖掉。
+   */
+  async fillLocationFromCurrentPosition() {
+    if (this.data.location.trim()) {
+      return;
+    }
+    this.setData({ locating: true });
+    try {
+      const picked = await pickLocation();
+      const name = picked.name.trim() || picked.address.trim();
+      // 期间用户可能已经自己填了，再检查一次，绝不覆盖用户输入。
+      if (this.data.location.trim()) {
+        this.setData({ locating: false });
+        return;
+      }
+      this.setData({
+        locating: false,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
+        pickedAddress: name,
+        location: name
+      });
+    } catch (error) {
+      this.setData({ locating: false });
+      // 用户主动取消不算错误；类目未开通等失败也只提示一句，不阻断发布。
+      if (error instanceof LocationCancelledError) {
+        return;
+      }
+      wx.showToast({
+        title: "未能自动定位，请手动填写拾获地点",
+        icon: "none",
+        duration: 2600
+      });
+    }
   },
 
   selectType(event: WechatMiniprogram.TouchEvent) {
     // NFC 入口的语义固定为“我拾到了”，不能切成寻物后绕过关联规则。
-    if (this.data.nfcToken || this.data.nfcAsset || this.data.nfcLoading) {
+    if (this.data.nfcToken || this.data.nfcAsset || this.data.nfcLoading || this.data.fromTag) {
       return;
     }
     const type = event.currentTarget.dataset.type as ItemType;
@@ -93,6 +190,12 @@ Page({
   },
 
   onTitleInput(event: WechatMiniprogram.Input) {
+    /*
+     * 碰一碰路径下标题来自标签，是这张标签的身份，不允许改 ——
+     * 改了标题会让「标签上写的」和「帖子里写的」不一致。
+     * 但服务端没查到时（`nfcAsset` 为空）允许改，那说明只有标签文字可用，
+     * 让用户补正比锁死更好。
+     */
     if (!this.data.nfcAsset) {
       this.setData({ title: event.detail.value });
     }
@@ -234,7 +337,7 @@ Page({
       this.setData({ error: "正在读取 NFC 物品，请稍候" });
       return;
     }
-    if ((this.data.nfcToken || this.data.nfcAsset) && !this.data.nfcAsset) {
+    if (this.data.fromTag && !this.data.nfcAsset) {
       this.setData({ error: "NFC 物品尚未识别成功，请重新读取标签或返回后重试" });
       return;
     }

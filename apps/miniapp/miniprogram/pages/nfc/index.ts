@@ -119,9 +119,16 @@ Page({
     }
     this.setData({ scanning: true });
     try {
-      const scheme = await scanNfcTag();
+      /*
+       * 读卡得到的只是**凭证（物品 id）** —— 标签里就存了这一个值。
+       *
+       * 物品信息要拿凭证去服务端查，所以这里只把凭证传下去；发布页会在
+       * 显示前查出「捡到的是什么」。标签本体不存物品名，物主改了名字也
+       * 不用重写标签，读到的永远是最新信息。
+       */
+      const content = await scanNfcTag();
       wx.navigateTo({
-        url: `/pages/publish/index?scheme=${encodeURIComponent(scheme)}`
+        url: `/pages/publish/index?nfc=${encodeURIComponent(content.token)}`
       });
     } catch (error) {
       wx.showToast({ title: messageOf(error), icon: "none", duration: 2800 });

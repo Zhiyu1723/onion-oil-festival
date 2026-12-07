@@ -24,7 +24,8 @@
     </view>
 
     <view class="publish-card card">
-      <view wx:if="{{!nfcAsset}}" class="field">
+      <!-- 碰一碰路径固定为「招领」，信息类型由标签决定，不给选。 -->
+      <view wx:if="{{!fromTag}}" class="field">
         <text class="field__label">信息类型</text>
         <view class="type-choice">
           <button
@@ -54,7 +55,7 @@
           maxlength="80"
           placeholder="例如：深绿色卡包、白色无线耳机"
           placeholder-class="placeholder"
-          disabled="{{nfcAsset !== null}}"
+          disabled="{{fromTag}}"
           bindinput="onTitleInput"
         />
       </view>
@@ -65,7 +66,7 @@
           mode="selector"
           range="{{categories}}"
           value="{{categoryIndex}}"
-          disabled="{{nfcAsset !== null}}"
+          disabled="{{fromTag}}"
           bindchange="onCategoryChange"
         >
           <view class="control picker-control">
@@ -233,7 +234,7 @@
       <button
         class="button button--primary submit-button"
         loading="{{submitting}}"
-        disabled="{{submitting || nfcLoading}}"
+        disabled="{{submitting || nfcLoading || nfcFailed}}"
         bindtap="submit"
         hover-class="is-pressed">
         {{submitting ? '正在发布…' : (nfcAsset ? '发布 NFC 招领信息' : '发布公开信息')}}

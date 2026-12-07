@@ -515,11 +515,19 @@ export function deleteNfcAsset(assetId: string): Promise<{ ok: true }> {
   });
 }
 
+/**
+ * 用凭证换回物品信息。
+ *
+ * 标签里只有凭证，物品名称/类别/描述全在服务端，所以读卡之后必须走这一步。
+ * `scheme` 是历史参数：旧标签里写的是链接，服务端会从链接里取出凭证。
+ */
 export function resolveNfcAsset(query: {
   token?: string;
   scheme?: string;
-}): Promise<{ asset: NfcAsset; tagToken: string }> {
-  const key = query.token ? "token" : "scheme";
-  const value = query.token ?? query.scheme ?? "";
-  return request(`/api/nfc/resolve?${key}=${encodeURIComponent(value)}`);
+}): Promise<{ asset: NfcAsset; tagToken: string; tagText: string }> {
+  if (query.token) {
+    return request(`/api/nfc/resolve?token=${encodeURIComponent(query.token)}`);
+  }
+  const value = query.scheme ?? "";
+  return request(`/api/nfc/resolve?scheme=${encodeURIComponent(value)}`);
 }
