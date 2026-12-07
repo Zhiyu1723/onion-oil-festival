@@ -1,9 +1,4 @@
-import type {
-  NfcAssetStatus,
-  NfcAssetWithFound,
-  NfcConfiguration,
-  NfcFoundItem
-} from "../../types";
+import type { NfcAssetStatus, NfcAssetWithFound, NfcFoundItem } from "../../types";
 import {
   deleteNfcAsset,
   getNfcAssets,
@@ -62,10 +57,6 @@ Page({
     refreshing: false,
     error: "",
     assets: [] as AssetView[],
-    configuration: {
-      configured: false,
-      message: "正在读取 NFC 配置…"
-    } as NfcConfiguration,
     scanning: false,
     busyId: ""
   },
@@ -84,7 +75,6 @@ Page({
       const response = await getNfcAssets();
       this.setData({
         assets: response.assets.map(assetView),
-        configuration: response.configuration,
         loading: false,
         refreshing: false
       });

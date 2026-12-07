@@ -14,11 +14,6 @@
   </view>
 
   <view class="shell nfc-content">
-    <view class="nfc-config {{configuration.configured ? 'nfc-config--ready' : ''}}">
-      <text class="nfc-config__title">{{configuration.configured ? '微信 NFC 启动能力已配置' : '还可以先保存物品资料'}}</text>
-      <text>{{configuration.message}}</text>
-    </view>
-
     <view wx:if="{{loading}}" class="nfc-loading">正在读取我的 NFC 物品…</view>
     <view wx:elif="{{error}}" class="notice notice--error">{{error}}</view>
 
