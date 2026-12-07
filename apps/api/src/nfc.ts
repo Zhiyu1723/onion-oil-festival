@@ -23,7 +23,13 @@ const NFC_PAGE_PATH = "/pages/publish/index";
  *
  * 登记时把物品信息连同这个 id 一起写进数据库；读标签时用 id 去数据库查。
  *
- * 因此标签正文就是凭证本身，形如 `gxf_<43 位 base64url>`。
+ * 因此标签的**语义内容**只有凭证本身，形如 `gxf_<43 位 base64url>`。
+ *
+ * 注意"语义内容"与"实际字节"的差别：小程序侧写入时会把它包成
+ * `https://gxf.invalid/t/<凭证>` 这样一个网址。原因是微信自带的 URI 写入只接受
+ * 合法网址（自己拼的原始 NDEF 记录会被它以 13012 拒绝），裸凭证不是网址。
+ * 那个域名是 RFC 2606 保留的 `.invalid`，永不解析，纯粹是外壳 —— 服务端**不需要**
+ * 知道这层外壳，也**不应该**开始依赖它：读卡时按"最后一段是凭证"解析即可。
  */
 /**
  * 从旧格式的标签链接里取出凭证。
@@ -443,8 +449,9 @@ export function registerNfcRoutes(
      * `launch_scheme` **只存官方 Scheme**：没有配置微信 NFC 能力时就是 NULL，
      * 不再往里塞任何自建链接（那条路已废）。
      *
-     * 写卡完全不受影响 —— 真正写进标签的是 `writePayload.text`（物品信息 + 凭证），
-     * 它与是否配置官方能力无关。`launch_scheme` 只决定「碰一下能不能自动拉起小程序」。
+     * 写卡完全不受影响 —— 真正写进标签的是 `writePayload.text`（**只有凭证**，
+     * 物品信息在服务端），它与是否配置官方能力无关。`launch_scheme` 只决定
+     * 「碰一下能不能自动拉起小程序」。
      *
      * 已配置但微信拒绝生成时仍然直接报错，不写出一个无法启动的假标签。
      */
@@ -525,7 +532,7 @@ export function registerNfcRoutes(
     const query = request.query as { refresh?: unknown };
     const refresh = query.refresh === "1";
 
-    // 要写进标签的正文：物品信息 + 凭证，与人用手机自带读卡器看到的一致。
+    // 要写进标签的正文：**只有凭证**。物品信息在服务端，随名字/描述改动实时生效。
     const tagText = composeTagText(row.tagToken);
 
     /*

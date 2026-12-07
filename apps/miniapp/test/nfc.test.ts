@@ -3,6 +3,7 @@ import test, { afterEach } from "node:test";
 import {
   buildNdefRecords,
   estimateNdefMessageBytes,
+  hasTagContent,
   nfcSupportMessage,
   NTAG213_CAPACITY_BYTES,
   parseTagText,
@@ -10,6 +11,7 @@ import {
   readNdefTagContent,
   readNdefTextRecord,
   scanNfcTag,
+  tagTokenToUri,
   writeNfcTag,
   type NfcWritePayload
 } from "../miniprogram/utils/nfc.js";
@@ -32,6 +34,8 @@ interface FakeOptions {
   startError?: unknown;
   connectError?: unknown;
   writeError?: unknown;
+  /** 只让第一次写入尝试失败，用于验证「内容被拒 → 换写法重试」。 */
+  failFirstWrite?: unknown;
   delayConnect?: boolean;
   duplicateWriteCallbacks?: boolean;
 }
@@ -98,6 +102,15 @@ function textRecord(
 const TAG_TOKEN = `gxf_${"k".repeat(43)}`;
 const TAG_TEXT = TAG_TOKEN;
 
+/**
+ * 从一条凭证 URL 里取出凭证 —— 复刻小程序读卡时的做法。
+ *
+ * 写入的 URL 形如 `https://gxf.invalid/t/gxf_<43位>`，凭证在最后一段。
+ */
+function readTokenFromUri(uri: string): string | null {
+  return parseTagText(uri)?.token ?? null;
+}
+
 function aarRecord(payload = "com.tencent.mm"): NdefRecord {
   return {
     id: new ArrayBuffer(0),
@@ -114,8 +127,10 @@ function count(calls: string[], expected: string): number {
 function installFakeWx(options: FakeOptions = {}) {
   const calls: string[] = [];
   const writes: NdefRecord[][] = [];
-  /** 每次写入时，从写进去的字节里解出的 Text 正文（解不出为 null）。 */
-  const writtenTexts: Array<string | null> = [];
+  /** 每次写入时提交给微信的 `uris`（首选路径写这里）。 */
+  const writtenUris: string[][] = [];
+  /** 每次写入实际落盘的凭证（从 `uris` 或原始记录里解出），解不出为 null。 */
+  const writtenTokens: Array<string | null> = [];
   let listener: ((result: unknown) => void) | undefined;
   let pendingConnect: CallbackOptions | undefined;
 
@@ -136,10 +151,24 @@ function installFakeWx(options: FakeOptions = {}) {
       calls.push("writeNdefMessage");
       writes.push(writeOptions.records);
       /*
-       * 记录下这次到底写了什么：现在只有一条 Text 记录，
-       * 断言「写进去的正文就是服务端给的正文」必须从字节里解出来才算数。
+       * 记下这次到底写了什么。
+       *
+       * 首选路径是让微信自己生成 URI 记录（只传 `uris`），此时 `records` 里只有
+       * AAR —— 所以凭证要从 `uris` 里读，不能只读 records，否则会漏掉真实写入内容。
        */
-      writtenTexts.push(readNdefTextRecord(writeOptions.records));
+      const uris = writeOptions.uris ?? [];
+      writtenUris.push(uris);
+      writtenTokens.push(
+        uris.length > 0 ? readTokenFromUri(uris[0]!) : (readNdefTagContent(writeOptions.records)?.token ?? null)
+      );
+      /*
+       * `failFirstWrite`：只让**第一次**尝试失败，用于验证「内容被拒时换写法重试」。
+       * 真实场景里微信对原始记录返回 13012，正是这条路径。
+       */
+      if (options.failFirstWrite !== undefined && writes.length === 1) {
+        writeOptions.fail?.(options.failFirstWrite);
+        return;
+      }
       if (options.writeError !== undefined) {
         writeOptions.fail?.(options.writeError);
       } else {
@@ -207,7 +236,8 @@ function installFakeWx(options: FakeOptions = {}) {
   return {
     calls,
     writes,
-    writtenTexts,
+    writtenUris,
+    writtenTokens,
     completeConnect() {
       pendingConnect?.success?.();
     },
@@ -222,22 +252,41 @@ const payload: NfcWritePayload = {
   aarPackage: "com.tencent.mm"
 };
 
-test("buildNdefRecords 生成 Text/AAR 两条，Text 的状态字节、语言码与 UTF-8 正文正确", () => {
+test("buildNdefRecords 生成 URI/AAR 两条，URI code 与完整凭证 URL 字节正确", () => {
   const records = buildNdefRecords(payload);
   assert.equal(records.length, 2);
   assert.deepEqual(bytes(records[0].id), []);
-  // 0x54 是 NDEF Well-known 的 `T`（Text 记录）。
-  assert.deepEqual(bytes(records[0].type), [0x54]);
+  // 0x55 是 NDEF Well-known 的 `U`（URI 记录）。
+  assert.deepEqual(bytes(records[0].type), [0x55]);
   /*
-   * payload = [状态字节][语言码][UTF-8 正文]。**语言码长度没有独立字节**。
-   * 状态字节 0x02 = bit7 为 0（UTF-8）+ 低 6 位 = 语言码长度 2 —— 这一条必须锁住：
-   * 若 bit7 被写成 1，读卡器会按 UTF-16 解码，正文在别人手机上就是乱码。
+   * payload = [URI code][URI]。
+   *
+   * code 必须是 0（= 后面是完整 URI）。这不是随便选的：微信**自己**生成 URI 记录
+   * 时要能识别出这是一个 URL，用 0 表示不做前缀压缩，最简单也最难出错。
    */
-  assert.deepEqual(bytes(records[0].payload), [
-    0x02,
-    ...ascii("zh"),
-    ...Array.from(new TextEncoder().encode(TAG_TEXT))
-  ]);
+  // payload = [URI code][URI]；code 0 表示"后面是完整 URI"，不做前缀压缩。
+  const uriPayload = bytes(records[0].payload);
+  assert.equal(uriPayload[0], 0x00, "URI code 必须是 0");
+  assert.deepEqual(
+    uriPayload.slice(1),
+    ascii(tagTokenToUri(TAG_TEXT)),
+    "URI 正文应当是完整的凭证 URL"
+  );
+});
+
+test("写入的凭证 URL 形如 https://gxf.invalid/t/<凭证>，且能原样读回", () => {
+  /*
+   * 微信自带的 URI 写入要求一个合法 URL，裸凭证不是 URL，所以必须包一层 scheme。
+   * 这里把「包进去」与「读回来」成对钉住：只测其中一个都可能掩盖不对称的改动。
+   */
+  const uri = tagTokenToUri(TAG_TOKEN);
+  assert.equal(uri, `https://gxf.invalid/t/${TAG_TOKEN}`);
+  assert.equal(parseTagText(uri)?.token, TAG_TOKEN, "写进去的 URL 必须能读回凭证");
+  /*
+   * `.invalid` 是 RFC 2606 保留域名，规范保证永不解析 —— 用它当容器就不会产生
+   * 流量与费用，也不可能被别人抢注后指向别处。这条断言防止有人日后随手换成真域名。
+   */
+  assert.ok(uri.includes(".invalid/"), "凭证 URL 必须用保留域名 .invalid");
 });
 
 test("buildNdefRecords 的 AAR type/package 都是官方 ASCII 字节", () => {
@@ -282,6 +331,40 @@ test("标签内容：不是我们的标签一律拒绝（读卡器会送来任�
   assert.equal(parseTagText(`https://nfc.guixun.local/t/${TAG_TOKEN}`)?.token, TAG_TOKEN);
   assert.equal(parseTagText(`weixin://dl/business/?t=${TAG_TOKEN}`)?.token, TAG_TOKEN);
   assert.equal(parseTagText("https://example.com/other"), null);
+});
+
+test("readNdefTagContent 认得我们写出去的 URI 记录（否则会不认识自己的标签）", () => {
+  /*
+   * 我们现在写出去的是 **URI 记录**（微信自带的写入只接受 URL）。只读 Text 记录的
+   * 实现会「不认识自己写出去的标签」——后果有两处，都很隐蔽：
+   *   - 覆盖保护把自己的标签当成别人的内容，拒绝重写；
+   *   - 读卡（scanNfcTag）读不出凭证，拾获者碰了标签却没反应。
+   * 所以这里必须直接钉住。
+   */
+  const written = buildNdefRecords(payload);
+  assert.equal(readNdefTagContent(written)?.token, TAG_TOKEN, "必须认得自己写的 URI 标签");
+  // 覆盖保护据此判断「这是我们的标签」，允许重写。
+  assert.equal(hasTagContent(written), true);
+
+  // 别人的链接仍然不是我们的。
+  assert.equal(readNdefTagContent([uriRecord("https://example.com/other")]), null);
+  assert.equal(readNdefTagContent([uriRecord("weixin://dl/business/?t=someone-else")]), null);
+});
+
+test("scanNfcTag 从 URI 记录读出凭证（拾获者的真实读卡路径）", async () => {
+  /*
+   * 这是拾获者碰一下标签时真正发生的事：微信把标签内容作为 **URI 记录**送过来。
+   * 用 `buildNdefRecords` 的真实字节构造读到的内容，而不是手工拼一条假记录 ——
+   * 否则写与读可能各自自洽、合起来却不匹配。
+   */
+  const asReadBack = buildNdefRecords(payload);
+  const fake = installFakeWx({ discoveries: [[...asReadBack]] });
+
+  const content = await scanNfcTag();
+  assert.equal(content.token, TAG_TOKEN);
+  assert.equal(count(fake.calls, "connect"), 0, "读卡不应连接");
+  assert.equal(fake.writes.length, 0, "读卡不应写入");
+  assert.equal(count(fake.calls, "close"), 1);
 });
 
 test("readNdefTagContent 从 Text 记录读出凭证，忽略 AAR 与别人的文本", () => {
@@ -384,6 +467,50 @@ test("坏记录之后仍能找到有效 URI", () => {
   assert.equal(readNdefScheme([{ type: "bad", payload: 1 }, valid]), LEGACY_SCHEME);
 });
 
+test("首选路径：请微信自己生成 URI 记录，我们只带 AAR", async () => {
+  /*
+   * 这是真机验证与失败复盘后定下的首选路径。
+   *
+   * 手工构造的原始记录会被微信以 13012 拒绝，而让它自己生成 URI 记录能写成功，
+   * 所以第一次尝试必须走 `uris`。这条断言把「先走哪条路」钉死，防止有人改回去。
+   */
+  const fake = installFakeWx({ discoveries: [[aarRecord()]] });
+
+  await writeNfcTag(payload);
+
+  assert.equal(fake.writes.length, 1);
+  assert.deepEqual(fake.writtenUris[0], [tagTokenToUri(TAG_TEXT)]);
+  // 只提交 AAR + uris：URI 记录交给微信生成，自己不拼。
+  assert.equal(fake.writes[0].length, 1, "首选路径只自己带 AAR");
+  assert.deepEqual(bytes(fake.writes[0][0]!.payload), ascii("com.tencent.mm"));
+});
+
+test("微信拒绝首选写法时，退回自己拼的原始记录并成功", async () => {
+  /*
+   * 真机上 13012 就是这么出现的：首选写法被拒。退路必须真的能救回来，
+   * 否则用户看到的就是「写卡失败」。
+   */
+  const fake = installFakeWx({
+    discoveries: [[aarRecord()]],
+    failFirstWrite: {
+      errCode: 13012,
+      errMsg: "writeNdefMessage:fail parse NdefMessage failed"
+    }
+  });
+
+  await writeNfcTag(payload);
+
+  assert.equal(fake.writes.length, 2, "应当换第二种写法重试一次");
+  assert.deepEqual(fake.writtenUris[1], [], "第二种写法不再用 uris");
+  // 第二种写法是完整的原始记录：URI + AAR。
+  assert.deepEqual(
+    fake.writes[1].map(bytesRecord),
+    buildNdefRecords(payload).map(bytesRecord)
+  );
+  assert.equal(fake.writtenTokens[1], TAG_TEXT);
+  assert.equal(count(fake.calls, "close"), 1);
+});
+
 test("是我们自己的凭证时可重写，重复 onDiscovered 也只写一次且清理一次", async () => {
   const fake = installFakeWx({
     discoveries: [[textRecord(TAG_TEXT)], [textRecord(TAG_TEXT)]],
@@ -393,8 +520,8 @@ test("是我们自己的凭证时可重写，重复 onDiscovered 也只写一次
   await writeNfcTag(payload);
 
   assert.equal(fake.writes.length, 1);
-  // 写进去的内容必须与 payload 一致，而不是被改过或写空。
-  assert.equal(fake.writtenTexts[0], TAG_TEXT);
+  // 写进去的凭证必须与 payload 一致，而不是被改过或写空。
+  assert.equal(fake.writtenTokens[0], TAG_TEXT);
   assert.equal(count(fake.calls, "connect"), 1);
   assert.equal(count(fake.calls, "offDiscovered"), 1);
   assert.equal(count(fake.calls, "stopDiscovery"), 1);
@@ -545,43 +672,44 @@ test("Android 且存在 Adapter 时 nfcSupportMessage 返回 null", () => {
 test("estimateNdefMessageBytes 按 NDEF 规范计算，并能指出超出 NTAG213 容量", () => {
   /*
    * 手算期望值，而不是抄一个数字：
-   *   Text 记录：1(头) + 1(type) + 1(长度) + 1(type 内容) + payload
-   *   payload = 1(状态字节) + 2("zh" 语言码) + UTF-8(正文)
+   *   URI 记录：1(头) + 1(type) + 1(长度) + 1(type 内容) + payload
+   *   payload = 1(URI code) + UTF-8(凭证 URL)
    *   AAR 记录：1 + 1 + 1 + 15("android.com:pkg") + 13("com.tencent.mm")
    * 外层再各加 TLV 与终止符。
    */
-  const textPayload = 3 + Array.from(new TextEncoder().encode(TAG_TEXT)).length;
+  const uriPayload = 1 + ascii(tagTokenToUri(TAG_TEXT)).length;
   const message =
-    1 + 1 + 1 + 1 + textPayload + (1 + 1 + 1 + "android.com:pkg".length + "com.tencent.mm".length);
+    1 + 1 + 1 + 1 + uriPayload + (1 + 1 + 1 + "android.com:pkg".length + "com.tencent.mm".length);
   const expected = message + 1 + 1 + 1;
   assert.equal(estimateNdefMessageBytes(payload), expected);
 
   /*
-   * **「只存 id」这个决定的直接收益就在这里。**
+   * 微信自带的 URI 写入要求一个完整 URL，所以报文里必然含 `https://gxf.invalid/t/`
+   * 这段固定前缀（25 字节）+ AAR（35 字节），整条约 100 字节 —— 仍低于 NTAG213
+   * 的 137 字节，常见的圆形贴纸够用。
    *
-   * 之前标签里写物品名+类别+凭证，固定开销就有 95 字节，一份正文实测上百字节，
-   * 圆形 NTAG213（137 字节）刚好装不下，必须换更贵的标签。
-   * 现在标签里只有 47 字节的凭证，整条报文约 75 字节，NTAG213 绰绰有余。
+   * 这个数字要如实反映**整条报文**，不能只报凭证本身的大小：否则真机上容量不足时，
+   * 用户看到的字节数会小于实际，反而更难判断原因。
    */
   assert.ok(
     estimateNdefMessageBytes(payload) <= NTAG213_CAPACITY_BYTES,
-    `只存凭证应当轻松装下 NTAG213（${estimateNdefMessageBytes(payload)} / ${NTAG213_CAPACITY_BYTES} 字节）`
+    `应装得下 NTAG213（${estimateNdefMessageBytes(payload)} / ${NTAG213_CAPACITY_BYTES} 字节）`
   );
 
   /*
-   * 容量检查本身不能被绕过：换一段足够长的正文（模拟以后有人往标签里塞东西），
+   * 容量检查本身不能被绕过：换一段足够长的内容（模拟以后有人往标签里塞东西），
    * 必须能报出「装不下」。只断言「装得下」无法区分「估算正常」与「函数恒定返回小数」。
    */
   const longText = `${TAG_TOKEN}${"测".repeat(40)}`;
   const longBytes = estimateNdefMessageBytes({ ...payload, text: longText });
   assert.ok(
     longBytes > NTAG213_CAPACITY_BYTES,
-    `长正文应超过 NTAG213 的 ${NTAG213_CAPACITY_BYTES} 字节，实际 ${longBytes}`
+    `长内容应超过 NTAG213 的 ${NTAG213_CAPACITY_BYTES} 字节，实际 ${longBytes}`
   );
   assert.ok(longBytes > estimateNdefMessageBytes(payload));
 });
 
-test("内容被拒时如实报错，不再伪造第二种写法（文本记录没有等价退路）", async () => {
+test("两种写法都被拒时如实报错，并说明已经试过两种", async () => {
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
     writeError: {
@@ -590,16 +718,21 @@ test("内容被拒时如实报错，不再伪造第二种写法（文本记录�
     }
   });
 
-  await assert.rejects(writeNfcTag(payload), /NDEF 内容被系统拒绝/);
+  const error = await writeNfcTag(payload).then(
+    () => null,
+    (reason: unknown) => reason as Error
+  );
+  assert.ok(error);
+  assert.match(error.message, /NDEF 内容被系统拒绝/);
   /*
-   * 之前这里会重试一次（改成让微信自己生成 URI 记录）。那条退路是给 URI
-   * 记录准备的，现在写的是纯文本正文，没有等价写法；硬凑一种只会把真实
-   * 错误掩盖成另一种失败，所以只写一次、如实报出原因。
+   * 首选（微信生成 URI）与退路（自己拼原始记录）都失败了，此时"内容被拒"是真的，
+   * 提示必须说明试过两种 —— 否则用户会以为只试了一次就放弃。
    */
-  assert.equal(fake.writes.length, 1, "只应尝试一次写入");
-  assert.deepEqual(
-    fake.writes[0].map(bytesRecord),
-    buildNdefRecords(payload).map(bytesRecord)
+  assert.equal(fake.writes.length, 2, "应当两种写法各试一次");
+  assert.equal(
+    /已尝试 2 种记录写法/.test(error.message),
+    true,
+    "两种都失败时应说明已尝试两种写法"
   );
   assert.equal(count(fake.calls, "connect"), 1);
   assert.equal(count(fake.calls, "offDiscovered"), 1);
@@ -607,22 +740,17 @@ test("内容被拒时如实报错，不再伪造第二种写法（文本记录�
   assert.equal(count(fake.calls, "close"), 1);
 });
 
-test("无错误码但内容被拒时：也如实报错，不谎称「试过多种写法」", async () => {
+test("贴卡类错误不换写法：13017 只试一次，不浪费时间让用户再碰", async () => {
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
-    writeError: { errMsg: "writeNdefMessage:fail invalid parameter" }
+    writeError: { errCode: 13017, errMsg: "writeNdefMessage:fail system internal error" }
   });
-  const error = await writeNfcTag(payload).then(
-    () => null,
-    (reason: unknown) => reason as Error
-  );
-  assert.ok(error);
-  assert.equal(fake.writes.length, 1);
-  assert.equal(
-    /种记录写法/.test(error.message),
-    false,
-    "只有一种写法，提示里不该出现「多种写法」"
-  );
+  await assert.rejects(writeNfcTag(payload), /错误码 13017/);
+  /*
+   * 换写法只对"内容被拒"有意义；13017 是系统/贴卡问题，再换一次写法只会让用户
+   * 多贴一次手机，而且会掩盖真正的原因。
+   */
+  assert.equal(fake.writes.length, 1, "贴卡类错误不应重试");
 });
 
 test("13017 系统内部错误：附错误码、原始信息与数据字节数", async () => {

@@ -159,28 +159,63 @@ function encodeUtf8(text: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
+/** 凭证 URL 的固定前缀。读卡时按同样的规则把凭证取回来。 */
+const TAG_URI_BASE = "https://gxf.invalid/t";
+
 /**
- * 生成写进标签的 NDEF 记录：一条 **Text 记录**（物品信息 + 凭证）。
+ * 把凭证包成一个 URI。
  *
- * 为什么是 Text 记录而不是 URI 记录：
- *   1. **可读**——任何手机的原生 NFC 读卡器碰一下就能直接看到「这是什么物品」，
- *      不需要装我们的 App、也不需要能打开某个网址。这是这个功能的主要价值。
- *   2. **省字节**——URI 记录要带一个 scheme 前缀；凭证只是被编在文字里，
- *      NDEF 按字节解析并不要求内容长得像 URL。NTAG213 只有 137 字节，
- *      省下的每个字节都要紧。
+ * ## 为什么不能写"裸凭证"
  *
- * Text 记录 payload 格式（NFC Forum）：
- *   [状态字节][语言码长度][语言码][UTF-8 文本]
- * 状态字节 bit7 = 0 表示 UTF-8（bit7 = 1 是 UTF-16，不用）。
+ * 真机实测：手工构造的原始 NDEF 记录（无论 Text 还是 URI）会被微信以
+ * **13012 NDEF 解析失败**拒绝，只有让微信**自己生成** URI 记录才写得进去
+ * （旧版本正是靠这条退路才在真机上写卡成功）。而微信自带的 URI 写入要求一个
+ * 合法 URL，裸的 `gxf_xxx` 不是 URL，所以必须包一层 scheme。
+ *
+ * ## 为什么用 `.invalid`
+ *
+ * 这个网址**不需要、也不应该能被打开** —— 它只是凭证的容器，凭证由小程序自己
+ * 从 URL 里取出来。
+ *
+ * `.invalid` 是 RFC 2606 保留的顶级域名，规范保证它**永远不会被解析**，
+ * 因此：不会产生任何流量与费用，不必为它开通云托管的公网访问（那是个服务级
+ * 开关，打开会让整个 API 公网可达），也不可能被别人抢注后指向别处。
+ *
+ * 代价是 7 个字节（`https://`）加域名，换来的是"真机写得进去"。
+ */
+export function tagTokenToUri(tagToken: string): string {
+  return `${TAG_URI_BASE}/${tagToken}`;
+}
+
+/**
+ * 生成写进标签的 NDEF 记录：一条 **URI 记录**（里面只有凭证）+ AAR。
+ *
+ * 这里生成的是**退路**用的原始记录，首选路径是让微信自己生成 URI 记录
+ * （见 `buildWriteAttempts`），原因见 `tagTokenToUri` 的说明。
+ *
+ * URI 记录 payload 格式（NFC Forum）：`[URI code][URI 后缀]`。
+ * code 0 表示后面是**完整** URI，不做前缀压缩 —— 我们反正要压到最短，
+ * 让微信自己去选前缀反而更难预测。
  */
 export function buildNdefRecords(
   payload: NfcWritePayload
 ): Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }> {
+  /*
+   * 必须包成完整 URL —— 与首选路径（`uris: [tagTokenToUri(...)]`）写进去的内容
+   * 保持一致。两条路写的内容不同会造成很难查的问题：首选成功时标签里是一个样子，
+   * 退回原始记录时又是另一个样子。
+   *
+   * 小程序环境没有 TextEncoder，用本文件自己的严格 UTF-8 编码器。
+   */
+  const uri = encodeUtf8(tagTokenToUri(payload.text));
+  const uriPayload = new Uint8Array(uri.byteLength + 1);
+  uriPayload[0] = 0x00;
+  uriPayload.set(uri, 1);
   return [
     {
       id: new ArrayBuffer(0),
-      type: new Uint8Array([TEXT_RECORD_TYPE]).buffer,
-      payload: encodeTextRecordPayload(payload.text)
+      type: new Uint8Array([URI_RECORD_TYPE]).buffer,
+      payload: uriPayload.buffer
     },
     {
       id: new ArrayBuffer(0),
@@ -248,13 +283,9 @@ export function parseTagText(text: string): NfcTagContent | null {
 /**
  * 估算写进标签的 NDEF 报文总字节数（含 TLV 与终止符）。
  *
- * 为什么需要它：NTAG213 这类最常见的圆形贴纸**只有 137 字节**可用。
- * 现在标签里只有一个 47 字节的凭证，加上 Text 与 AAR 两条记录的开销共约 75 字节，
- * NTAG213 绰绰有余 —— 这个函数因此从「经常报警」变成了「兜底保险」：
- * 万一以后往标签里加东西，或有人拿极小的标签来写，它能立刻指出原因。
- *
- * 超出容量时平台只回一句含糊的写入失败，因此把字节数显示出来，
- * 让「标签太小」这个原因可以被直接验证，而不是靠猜。
+ * 注意这是**整条报文**的大小，不是"凭证有多大"。微信的 URI 写入要求一个完整
+ * URL，所以报文里含 `https://gxf.invalid/t/` 这段固定前缀（约 25 字节），
+ * 加 AAR 的 35 字节，总共约 102 字节 —— 仍稳稳低于 NTAG213 的 137 字节。
  *
  * 计算按 NDEF 规范：短记录（payload ≤ 255）用 1 字节长度，否则 4 字节；
  * 记录间不共享字节。ID 为空时不写 ID 长度字段（IL 位为 0）。
@@ -494,12 +525,25 @@ export function hasTagContent(messages: unknown): boolean {
  */
 export function readNdefTagContent(messages: unknown): NfcTagContent | null {
   try {
+    /*
+     * 先看 Text 记录，再看 URI 记录。
+     *
+     * 两种都必须看：我们现在写出去的是 **URI 记录**（微信自带的写入只接受 URL），
+     * 而更早的版本写过 Text 记录。只读一种就会「不认识自己写出去的标签」——
+     * 覆盖保护会把自己的标签当成别人的内容而拒绝重写，读卡也会读不出来。
+     */
     for (const record of flattenRecords(messages)) {
       const text = decodeTextRecord(record);
       if (text === null) {
         continue;
       }
       const parsed = parseTagText(text);
+      if (parsed !== null) {
+        return parsed;
+      }
+    }
+    for (const uri of readNdefUris(messages)) {
+      const parsed = parseTagText(uri);
       if (parsed !== null) {
         return parsed;
       }
@@ -890,17 +934,42 @@ function writeMessage(ndef: NdefLike, options: WriteAttemptOptions): Promise<voi
 }
 
 /**
- * 写入方式。只有一种：把 Text + AAR 两条记录原样写入。
+ * 写入方式，按"最可能成功"的顺序排列。
  *
- * 这里**故意不再有第二种写法**。之前有一条「平台拒绝原始记录时改让微信自己
- * 生成 URI 记录」的降级重试，那是为 URI 记录准备的；现在写的是纯文本正文，
- * 没有等价的「让微信代生成」路径，硬凑一种写法只会把真实错误掩盖成另一种失败。
- * 内容被拒时应当如实报出，并按提示改用 NTAG215/216 或检查标签。
+ * ## 为什么首选是让微信自己生成 URI 记录
+ *
+ * 真机实测（错误码 13012 NDEF 解析失败）：**手工构造的原始记录会被微信拒绝**。
+ * 旧版本的代码里也留着同样的证据 —— 它把 13012 归为"内容被拒"并退回到
+ * `uris` 重试，而那正是它在真机上能写成功的原因。
+ *
+ * 所以我们把顺序倒过来：先请微信生成标准的 URI 记录（`uris`，我们无法控制它
+ * 怎么写，但它一定合法），失败了再用自己拼的原始记录试一次。两条都失败时，
+ * 说明问题不在"记录怎么写"，而在标签或贴卡时机 —— 那时候如实报错才有意义。
+ *
+ * AAR 仍然自己带上：安卓靠它把标签关联到微信。
  */
 function buildWriteAttempts(
+  payload: NfcWritePayload,
   records: Array<{ id: ArrayBuffer; type: ArrayBuffer; payload: ArrayBuffer }>
 ): WriteAttemptOptions[] {
-  return [{ records }];
+  return [
+    { records: [records[1]!], uris: [tagTokenToUri(payload.text)] },
+    { records }
+  ];
+}
+
+/**
+ * 判断"内容被拒"这类错误是否值得换下一种记录写法。
+ *
+ * 这是从旧版本继承来的判据，它有真机依据：13011/13012/13024 都是**平台拒绝
+ * 内容本身**，而不是贴卡时机不对。13017（系统内部错误）、连接类错误换写法
+ * 没有意义，只会让用户多碰一次手机。
+ */
+function shouldRetryWithOtherRecords(details: { code?: number; message: string }): boolean {
+  if (details.code === 13011 || details.code === 13012 || details.code === 13024) {
+    return true;
+  }
+  return /parameter|parse|invalid|not support|unsupported/i.test(details.message);
 }
 
 /**
@@ -962,9 +1031,9 @@ export async function writeNfcTag(
       throw userError("NFC 操作已结束。");
     }
 
-    const attempts = buildWriteAttempts(records);
+    const attempts = buildWriteAttempts(payload, records);
     let lastError: { code?: number; message: string } | undefined;
-    for (const attempt of attempts) {
+    for (const [index, attempt] of attempts.entries()) {
       if (!context.isActive()) {
         throw userError("NFC 操作已结束。");
       }
@@ -973,8 +1042,14 @@ export async function writeNfcTag(
         return;
       } catch (error) {
         lastError = errorDetails(error);
-        // 只有一种写法，没有可换的退路：如实报出原因。
-        throw writeFailure(lastError, 1, sizeBytes);
+        const isLast = index === attempts.length - 1;
+        /*
+         * 「贴卡不稳」「技术不支持」这类错误换写法没用，别浪费时间让用户再碰一次；
+         * 只有"内容被拒"才值得换下一种写法。
+         */
+        if (isLast || !shouldRetryWithOtherRecords(lastError)) {
+          throw writeFailure(lastError, index + 1, sizeBytes);
+        }
       }
     }
     throw writeFailure(lastError ?? { message: "" }, attempts.length, sizeBytes);

@@ -167,11 +167,12 @@ export interface NfcConfiguration {
 export interface NfcWritePayload {
   token: string;
   /**
-   * 要写进 NFC 标签的正文 —— **只有凭证（物品 id）**，没有任何物品信息。
+   * 要写进 NFC 标签的凭证 —— **只有这一串（`gxf_` + 43 位）**，没有任何物品信息。
    *
-   * 这是唯一被写入标签的内容。标签不存物品名/类别，所以物主改了这些字段
-   * **不需要重写标签**；读取时用凭证去服务端查最新信息。
-   * 只有 47 字节，NTAG213（137 字节）完全够用。
+   * 标签不存物品名/类别，所以物主改了这些字段**不需要重写标签**；读取时用凭证
+   * 去服务端查最新信息。凭证本身 47 字节，但写完的整条报文约 100 字节 ——
+   * 因为微信自带的 URI 写入只接受合法网址，`writeNfcTag` 会把它包成
+   * `https://gxf.invalid/t/<凭证>`（见 `utils/nfc.ts` 的 `tagTokenToUri`）。
    */
   text: string;
   /**
