@@ -50,14 +50,25 @@ const EMPTY_AI: AiMatchMetadata = {
   message: null
 };
 
+/**
+ * 「看看附近」那排快捷地标。
+ *
+ * 两点说明：
+ *
+ * 1. 这**不是**可选地点的全集，只是一组常用地点。用户仍然可以在搜索框里
+ *    直接输入任意地名 —— 服务端的地点字典（apps/api/src/landmarks.js）
+ *    负责把文字解析成坐标，比这份列表大得多。
+ * 2. 原来还有「水木书院」。它从**这排快捷入口**里去掉了，但服务端字典里
+ *    仍然保留：`app.json` 的窗口标题、导航栏分享文案都还用这个名字，
+ *    用户直接输入「水木书院」也仍然能被解析成坐标。
+ */
 const CAMPUS_LANDMARKS = [
   "二校门",
   "一教",
   "六教",
   "图书馆",
   "紫荆操场",
-  "桃李园",
-  "水木书院"
+  "桃李园"
 ];
 
 function errorMessage(error: unknown): string {
@@ -506,25 +517,6 @@ Page({
       },
       () => void this.loadItems(false)
     );
-  },
-
-  selectLandmark(event: WechatMiniprogram.TouchEvent) {
-    const landmark = String(event.currentTarget.dataset.landmark ?? "");
-    const next = this.data.filters.location === landmark ? "" : landmark;
-    /*
-     * 地名筛选与「附近」互斥：前者是「按名字精确过滤」，后者是「按距离排序」。
-     * 同时生效会让用户看到「筛了六教、结果却按图书馆的距离排序」
-     * 这种自相矛盾的状态。
-     *
-     * 用 locationKeyword 而不是手工拼字段：手写的那版在取消选中时
-     * 只清了 `nearby`/`nearHint`，把 `nearSource` 留成了上一轮的值，
-     * 于是列表已经回到普通模式、地图却还挂着旧定位的蓝点。
-     */
-    const transition = locationKeyword(next);
-    const patch = splitTransition(transition);
-    this.setData({ ...patch.state }, () => {
-      this.setData({ ...patch.filterPatch }, () => void this.loadItems(false));
-    });
   },
 
   toggleFilters() {

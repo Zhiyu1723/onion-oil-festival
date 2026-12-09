@@ -194,10 +194,7 @@ function homePage() {
           </div>
           <div class="search-box">
             <view class="search-box__lens icon-search-soft"></view>
-            <div class="search-box__field">
-              <div class="search-box__lens"></div>
-              <input class="search-box__input" placeholder="物品、描述或地点">
-            </div>
+            <input class="search-box__input" placeholder="物品、描述或地点">
             <button class="search-box__submit">检索</button>
           </div>
           <div class="search-actions">
@@ -208,6 +205,21 @@ function homePage() {
             <button class="type-tab is-active">全部</button>
             <button class="type-tab">寻物</button>
             <button class="type-tab">招领</button>
+          </div>
+
+          <div class="near-block">
+            <div class="near-head">
+              <text class="near-head__label">看看附近</text>
+              <div class="near-toggle">
+                <text class="near-toggle__dot"></text>
+                <text>用我的位置</text>
+              </div>
+            </div>
+            <div class="landmark-chips landmark-chips--near">
+              ${["二校门", "一教", "六教", "图书馆", "紫荆操场", "桃李园"]
+                .map((name) => `<button class="landmark-chip">${name}附近</button>`)
+                .join("")}
+            </div>
           </div>
         </div>
 

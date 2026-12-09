@@ -89,24 +89,9 @@
         </button>
       </view>
 
-      <view class="landmark-strip">
-        <text class="landmark-strip__label">清华地点</text>
-        <view class="landmark-chips">
-          <button
-            wx:for="{{landmarks}}"
-            wx:key="*this"
-            class="landmark-chip {{filters.location === item ? 'is-active' : ''}}"
-            data-landmark="{{item}}"
-            bindtap="selectLandmark"
-            hover-class="is-pressed">
-            {{item}}
-          </button>
-        </view>
-      </view>
-
       <view class="near-block">
         <view class="near-head">
-          <text class="landmark-strip__label">看看附近</text>
+          <text class="near-head__label">看看附近</text>
           <view
             class="near-toggle {{nearby ? 'near-toggle--on' : ''}} {{locating ? 'near-toggle--busy' : ''}}"
             hover-class="near-toggle--press"
@@ -120,9 +105,9 @@
         </view>
 
         <!--
-          地名为中心的附近筛选。
-          与上面的「清华地点」不同：这里是以该地点为圆心按距离排序，
-          而不是按地名精确过滤。
+          以地名为圆心的附近筛选：按距离排序，而不是按地名精确过滤。
+          列表来自 CAMPUS_LANDMARKS，是**常用地点的一种快捷入口**，
+          不是完整的可选地点集合 —— 用户仍然可以直接输入任意地名。
         -->
         <view class="landmark-chips landmark-chips--near">
           <button

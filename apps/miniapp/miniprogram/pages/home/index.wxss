@@ -35,9 +35,12 @@
   z-index: 1;
   top: 44rpx;
   right: 40rpx;
-  width: 250rpx;
-  height: 250rpx;
-  padding: 16rpx;
+  /* 圆片尺寸按贴图定：这张水母是「抬手」的构图，内容铺满整幅画布，
+     圆片太大时右手会正好顶到圆边上。230rpx 让角色在圆里留出余量，
+     同时和左边「宝贝回家 / 发布信息」那组元素的高度更接近。 */
+  width: 230rpx;
+  height: 230rpx;
+  padding: 14rpx;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.16);
   box-shadow: 0 14rpx 30rpx rgba(24, 5, 32, 0.22);
@@ -272,21 +275,6 @@ button.type-tab.is-active {
 }
 
 
-.landmark-strip {
-  margin-top: 20rpx;
-  padding-top: 18rpx;
-  border-top: 1rpx dashed var(--line);
-}
-
-.landmark-strip__label {
-  display: block;
-  margin-bottom: 10rpx;
-  color: var(--ink-soft);
-  font-size: 20rpx;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
 .landmark-chips {
   display: flex;
   flex-wrap: wrap;
@@ -321,9 +309,7 @@ button.landmark-chip.is-active {
 /* ------------------------------------------------------------------ */
 /* 附近筛选                                                            */
 /*                                                                     */
-/* 与上面的「清华地点」在语义上不同：那是按地名精确过滤，              */
-/* 这里是以地点为圆心按距离排序。视觉上用一条虚线分隔，免得用户        */
-/* 把两组芯片当成同一件事。                                            */
+/* 这些芯片是以地点为圆心**按距离排序**，不是按地名精确过滤。          */
 /* ------------------------------------------------------------------ */
 
 .near-block {
@@ -339,9 +325,14 @@ button.landmark-chip.is-active {
   gap: 16rpx;
 }
 
-/* 让 label 的 margin-bottom 不参与 flex 对齐。 */
-.near-head .landmark-strip__label {
-  margin-bottom: 0;
+/* 分组小标题。原来是跟「清华地点」那一排共用的，那排去掉后
+   就成了这里专有的类名，名字也随之改掉，免得以后有人以为还有别处在用。 */
+.near-head__label {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 20rpx;
+  font-weight: 700;
+  letter-spacing: 0.08em;
 }
 
 .near-toggle {
