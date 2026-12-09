@@ -1,11 +1,16 @@
-﻿<view class="page-wrap">
-  <view class="me-header">
-    <text class="eyebrow">MY RECORDS</text>
-    <text class="me-header__title">我的失物招领记录</text>
-    <text class="me-header__copy">
-      这里只展示当前设备保存的临时身份所发布和申请的信息。
-    </text>
+<view class="page-wrap">
+  <app-navbar title="我的" left="home" more />
 
+  <view class="me-header">
+    <text class="me-header__title">我的记录</text>
+    <text class="me-header__copy">当前设备临时身份</text>
+  </view>
+
+  <view class="shell me-content">
+    <!--
+      身份卡放在头部**外面**，用负 margin 压上去（见 .identity-card）。
+      留在头部里面就只能贴着紫色底，出不来「白卡浮在紫色上」的层次。
+    -->
     <view class="identity-card">
       <view>
         <text class="identity-card__label">临时身份</text>
@@ -31,9 +36,7 @@
         <button class="link-check__button" bindtap="onCopyApiUrl" hover-class="is-pressed">复制地址</button>
       </view>
     </view>
-  </view>
 
-  <view class="shell me-content">
     <view class="record-tabs">
       <button
         class="record-tab {{activeTab === 'items' ? 'is-active' : ''}}"

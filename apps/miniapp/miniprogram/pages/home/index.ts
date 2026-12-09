@@ -110,6 +110,13 @@ Page({
     loading: true,
     error: "",
     showFilters: false,
+    /**
+     * 导航栏放大镜点击后要聚焦搜索框。
+     *
+     * 必须经历一次「false → true」才能再次唤起键盘：`focus` 属性一直为真时，
+     * 第二次点击不会重新触发聚焦，表现为「点第二下没反应」。
+     */
+    focusSearch: false,
     matchLabel: "最近发布",
     aiMessage: "",
     ai: EMPTY_AI,
@@ -170,6 +177,32 @@ Page({
 
   onShow() {
     void this.loadItems(false);
+  },
+
+  /**
+   * 导航栏左侧放大镜。
+   *
+   * 设计稿把这个圆按钮画成搜索入口，所以它必须真的**把用户送到搜索框**，
+   * 而不是做一个点了没反应的装饰。只聚焦不滚动的话，搜索框还在屏幕外
+   * （首页顶部是头部），用户看不出发生了什么。
+   *
+   * `focusSearch` 置 true 让 input 拿到焦点；用 setTimeout 复位是因为
+   * `focus` 属性必须经历一次「false → true」才会触发键盘，
+   * 之后再点就一直是 true、不会再弹键盘。
+   */
+  onNavSearch() {
+    this.setData({ focusSearch: true });
+    wx.pageScrollTo({ selector: ".search-card", duration: 260 });
+    setTimeout(() => {
+      this.setData({ focusSearch: false });
+    }, 400);
+  },
+
+  /** 搜索框失焦后清掉标记，保证下次点击仍能重新聚焦。 */
+  onKeywordBlur() {
+    if (this.data.focusSearch) {
+      this.setData({ focusSearch: false });
+    }
   },
 
   onPullDownRefresh() {

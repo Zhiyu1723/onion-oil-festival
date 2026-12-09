@@ -1,11 +1,12 @@
 <view class="page-wrap">
+  <app-navbar title="发布" left="home" more />
+
   <view class="publish-hero">
-    <text class="eyebrow">发布公开线索</text>
-    <text class="publish-hero__title">{{nfcAsset ? '你拾到了一件 NFC 物品' : '把线索写清楚，让回应更快'}}</text>
+    <text class="publish-hero__title">发布公开信息</text>
     <text class="publish-hero__copy">
       {{nfcAsset
-        ? '物品资料已由标签自动带入。请补充拾获地点、时间与你的联系方式，物主可在物品管理中看到这条招领。'
-        : '联系方式不会出现在公开列表；只有发布者在自己的记录中查看申请人信息。'}}
+        ? '物品资料已由标签自动带入，补充拾获地点与联系方式即可。'
+        : '清晰描述，便于辨认与联系。联系方式不会公开显示。'}}
     </text>
   </view>
 
@@ -33,16 +34,18 @@
             data-type="lost"
             bindtap="selectType"
             hover-class="is-pressed">
-            <text class="type-choice__glyph">寻</text>
-            <text>我丢了东西</text>
+            <text class="type-choice__glyph" aria-hidden="true">寻</text>
+            <text class="type-choice__label">寻物</text>
+            <text class="type-choice__sub">我丢了东西</text>
           </button>
           <button
             class="type-choice__item {{type === 'found' ? 'is-selected' : ''}}"
             data-type="found"
             bindtap="selectType"
             hover-class="is-pressed">
-            <text class="type-choice__glyph">招</text>
-            <text>我拾到了东西</text>
+            <text class="type-choice__glyph" aria-hidden="true">招</text>
+            <text class="type-choice__label">招领</text>
+            <text class="type-choice__sub">我拾到了物品</text>
           </button>
         </view>
       </view>
@@ -210,16 +213,24 @@
               data-source="camera"
               bindtap="addImages"
               hover-class="is-pressed">
-              <text class="photo-action__glyph">拍</text>
-              <text>拍照</text>
+              <view class="photo-action__cam" aria-hidden="true"></view>
+              <text class="photo-action__text">拍照</text>
             </button>
             <button
               class="photo-action"
               data-source="album"
               bindtap="addImages"
               hover-class="is-pressed">
-              <text class="photo-action__glyph">册</text>
-              <text>相册</text>
+              <view class="photo-action__pic" aria-hidden="true"></view>
+              <text class="photo-action__text">相册</text>
+            </button>
+            <button
+              class="photo-action"
+              data-source="album"
+              bindtap="addImages"
+              hover-class="is-pressed">
+              <view class="photo-action__plus" aria-hidden="true"></view>
+              <text class="photo-action__text">补充图片</text>
             </button>
           </view>
         </view>

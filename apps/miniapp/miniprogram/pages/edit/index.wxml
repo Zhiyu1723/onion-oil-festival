@@ -1,4 +1,5 @@
 <view class="page-wrap">
+  <app-navbar title="编辑信息" left="back" />
   <view class="publish-hero">
     <text class="eyebrow">编辑公开线索</text>
     <text class="publish-hero__title">改完记得保存</text>

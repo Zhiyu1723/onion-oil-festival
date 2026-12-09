@@ -17,6 +17,10 @@
    *
    * 用 100vh 而不是固定像素：`100vh` 是小程序里内容区的高度（不含系统导航栏），
    * 与 app.wxss 里 `min-height: 100vh` 的口径一致。
+   *
+   * 本页用的是自定义导航栏（navigationStyle: custom），所以 100vh 里**包含**
+   * 状态栏与导航栏那一段。地图画布继续铺满（它不介意被压住），
+   * 顶部浮层则用 `--nav-space` 让开 —— 那个值由 index.ts 按真机几何算出来。
    */
   height: calc(100vh - 116rpx);
   overflow: hidden;
@@ -24,6 +28,11 @@
 }
 
 .map-page__canvas {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   width: 100%;
   height: 100%;
 }
@@ -32,7 +41,8 @@
 
 .map-hud {
   position: absolute;
-  top: 24rpx;
+  /* 让开自定义导航栏：写死一个 top 会在刘海屏上被导航栏压住。 */
+  top: calc(var(--nav-space, 100rpx) + 16rpx);
   left: 24rpx;
   right: 24rpx;
   padding: 20rpx 24rpx 16rpx;

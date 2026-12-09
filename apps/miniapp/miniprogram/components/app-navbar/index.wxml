@@ -1,0 +1,36 @@
+<!--
+  自定义导航栏。
+  高度与内边距都来自组件读到的真实机型数据（见 index.ts 的说明），不写死。
+  `--nav-bg` 由页面覆写（默认跟随头部紫）；`onLight` 用于浅色头部。
+-->
+<view
+  class="app-navbar {{onLight ? 'app-navbar--on-light' : ''}}"
+  style="padding-top: {{statusBarHeight}}px; padding-right: {{capsuleWidth}}px;">
+  <view class="app-navbar__bar" style="height: {{barHeight}}px;">
+    <button
+      class="app-navbar__left"
+      bindtap="onLeftTap"
+      hover-class="is-pressed"
+      aria-role="button"
+      aria-label="{{left === 'back' ? '返回上一页' : '回到检索首页'}}">
+      <view class="app-navbar__icon app-navbar__icon--{{left}}" aria-hidden="true"></view>
+    </button>
+
+    <text class="app-navbar__title">{{title}}</text>
+
+    <button
+      wx:if="{{more}}"
+      class="app-navbar__more"
+      bindtap="onMoreTap"
+      hover-class="is-pressed"
+      aria-role="button"
+      aria-label="更多">
+      <view class="app-navbar__dots" aria-hidden="true">
+        <view class="app-navbar__dot"></view>
+        <view class="app-navbar__dot"></view>
+        <view class="app-navbar__dot"></view>
+        <view class="app-navbar__dot"></view>
+      </view>
+    </button>
+  </view>
+</view>

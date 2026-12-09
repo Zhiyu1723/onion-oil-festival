@@ -1,6 +1,7 @@
 {
-  "navigationBarTitleText": "编辑信息",
+  "navigationStyle": "custom",
   "usingComponents": {
+    "app-navbar": "/components/app-navbar/index",
     "privacy-gate": "/components/privacy-gate/index"
   }
 }

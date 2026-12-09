@@ -1,0 +1,1958 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=375,initial-scale=1">
+<title>首页 · 检索</title>
+<style>
+
+  html, body { width: 375px; margin: 0; }
+  body {
+    background: var(--paper);
+    color: var(--ink);
+    font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  * { box-sizing: border-box; }
+
+
+    :root { 
+  --paper: #f7f4fb;
+  --paper-raised: #ffffff;
+  --paper-deep: #eee7f6;
+  --ink: #24172f;
+  --ink-soft: #5f4f70;
+  --line: #ddd0ea;
+  --line-strong: #9f87b4;
+  --accent: #660874;
+  --accent-deep: #480554;
+  --accent-mid: #7f2592;
+  --accent-soft: #f2e8f7;
+  --accent-faint: #cca8e3;
+  --academy-gold: #a97c3e;
+  --academy-gold-soft: #f7ebd7;
+  --amber: #b06f1d;
+  --amber-soft: #f7e6c9;
+  --amber-ink: #5a340b;
+  /* 浅底上的琥珀色文字。
+     `--amber` (#b06f1d) 压在 `--paper-deep` 上只有 3.39:1，不达标；
+     `--amber-ink` 又有 9.01:1，在小 chip 里显得比主色还重、抢视线。
+     这个值算到 4.65:1，够读清又不过分强调 —— 用于「地名估算」这类
+     「仅供参考」的标注。 */
+  --amber-deep: #96591a;
+  /* ---------- 风格稿新增：奶油黄与头部色 ----------
+     设计稿里紫色头部上的主按钮是**奶油黄**，不是紫色。
+     为什么：紫色头部 + 紫色按钮同色，按钮就「陷」进背景里，主操作找不到；
+     奶油黄在深紫上是最清楚的浅色块，又暖、又不会与琥珀色警示混为一谈。
+
+     对比度已算（见 scripts/check-tsinghua-contrast.mjs）：
+     墨色 #24172f on 奶油黄 #f5e7b4 = 13.70:1，远超 4.5:1，
+     所以奶油黄按钮的文字直接复用 --ink，而不是白色（白字只有 1.24:1，不能读）。
+     按压态 --cream-deep 上墨色仍有 12.25:1，按下时不会掉到临界值附近。
+     奶油黄压在头部紫上也有 8.62:1，做「非文字」的块状元素同样够用。 */
+  --cream: #f5e7b4;
+  --cream-deep: #ecdb9c;
+  /* 头部底色。比 --accent 略深、更「实」，用来把叠在上面的白卡衬出来。
+     同色相、只降明度，所以与主色不会打架。 */
+  --hero-from: #6b0d7b;
+  --hero-to: #4a0656;
+  /* 自定义导航栏的底色。默认与头部渐变的起色一致，这样状态栏区域
+     与页面头部是同一个颜色，不会出现一条色带。
+     写成字面值而不是 var(--hero-from)：自定义组件用的是
+     `apply-shared` 样式隔离，页面里定义的变量不一定能作用到组件内部，
+     字号/颜色这类要跨组件生效的值必须是静态的。 */
+  --nav-bg: #6b0d7b;
+  /* 叠在头部上的白卡圆角。设计稿用三档里最大的一档：
+     圆角小了，白卡读起来像「拼接」而不是「浮起」。 */
+  --radius-card: 11px;
+  --radius-card-lg: 15px;
+  --success: #245c44;
+  --success-soft: #e9f3ec;
+  --danger: #953b34;
+  --danger-soft: #f5dfdc;
+  /* 标题/字形图标/数字用的衬线族。
+     注意平台差异：iOS 上有 "Songti SC"（宋体）能出衬线效果；安卓上
+     Songti/STSong/SimSun 一个都没有，会落到 generic `serif`。
+     收拢成一个变量，是为了需要按平台调整时只改这一处，而不是散落 21 处。 */
+  --font-display: "Songti SC", STSong, SimSun, serif;
+  /* 正文无衬线族。显式写成变量，是为了让需要「与正文一致」的元素
+     （如底部导航的图标）能明确引用，而不是依赖继承——自定义组件里的
+     继承结果不方便验证，而这里必须确定。 */
+  --font-body: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  /* ---------- 动效 token ----------
+     这里刻意只有两组曲线、三档时长。动效最容易失控的地方就是每个组件各自
+     发明一个 cubic-bezier，最后整体节奏散掉；把可选项收窄，一致性就是结构
+     保证而不是纪律要求。 */
+
+  /* 曲线。不用 CSS 内置的 ease-out / ease-in-out —— 它们太弱，位移量一大
+     就「软」，看起来像掉帧而不是缓动。数值来自 WWDC「Designing Fluid
+     Interfaces」那套曲线的 web 对应值。 */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* iOS 抽屉/面板曲线（Ionic 整理）。主导「面板从某处进来」这一族，
+     不能与 --ease-out 混用在同一元素上，否则进出不对称。 */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* 时长。三档都对应「用户能感知到的不同场景」，不是随手取的数：
+     - press  按压反馈。必须 <200ms，否则手指已经抬起了还在缩。
+     - state  状态切换（选中/未选、显隐）。上千次/天的操作只能做到刚好可感知。
+     - enter  面板入场。唯一允许超过 300ms 的一档，因为它是「一次性的、
+               用户正在注视的」动作。 */
+  --dur-press: 110ms;
+  --dur-state: 200ms;
+  --dur-enter: 320ms;
+
+  /* 按压缩放。0.97 而不是更小：再小就像按钮「陷下去」，而不是「被碰到」。 */
+  --press-scale: 0.97;
+
+  min-height: 100%;
+  color: var(--ink);
+  background-color: var(--paper);
+  font-family: var(--font-body);
+  font-size: 14px;
+  line-height: 1.6;
+ }
+    
+
+view,
+text,
+input,
+textarea,
+button,
+image,
+picker,
+swiper,
+swiper-item {
+  box-sizing: border-box;
+}
+
+/* 覆盖微信 style: "v2" (WeUI) 对 button:not([size='mini']) 注入的默认 184px 宽度与 8px 24px 内边距，
+   避免窄按钮（搜索、分段标签、底部导航）被挤压或横向溢出。 */
+button,
+button:not([size="mini"]) {
+  width: auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+button::after {
+  border: 0;
+}
+
+/* ---------- 按压反馈 ----------
+   整个界面几乎全是 button 组成的，所以这一条对「跟不跟手」的影响最大。
+
+   关键在时机：反馈必须发生在**按下**的瞬间，而不是等 tap 完成。原来的实现
+   没有任何按压态，手指按下去界面纹丝不动，直到松手才跳转 —— 这段空白正是
+   WWDC 说的「延迟感一旦出现，直接感就断崖式下跌」。
+
+   为什么不用 CSS `:active`：WXSS 对它的支持没有文档保证，而这是整个反馈
+   层的地基 —— 万一不生效，表现是「什么都没有」，不会报错，只会悄悄变差。
+   官方给小程序的原生机制是 `hover-class` 属性（button 默认 `button-hover`，
+   view 默认 `none`），有明确文档，所以统一走它：元素上写
+   `hover-class="is-pressed"`，样式集中在下面这一处。
+
+   只动 transform / opacity：两者不触发重排与重绘，直接走合成层。若去动
+   width / margin / top 之类，按压会变成整个列表的重排。
+
+   0.97 而不是 0.9：后者看起来像按钮「陷进去」，而不是「被指头碰到」。 */
+.is-pressed {
+  transform: scale(var(--press-scale));
+  opacity: 0.86;
+}
+
+/* 需要做状态过渡的元素。只列真正会变的属性，不用 `transition: all` ——
+   all 会把 border-radius、box-shadow 甚至字体一起卷进过渡，既慢又在
+   意料之外的地方产生动画。 */
+.button,
+button.button,
+.touch-link,
+.item-card,
+.landmark-chip,
+.app-tabbar__item,
+.privacy-gate__panel,
+.notice,
+.empty-state,
+.loading-state {
+  transition:
+    transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out),
+    background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    color var(--dur-state) var(--ease-out),
+    box-shadow var(--dur-state) var(--ease-out);
+}
+
+input,
+textarea {
+  color: var(--ink);
+  font: inherit;
+}
+
+.page-wrap {
+  min-height: 100vh;
+  /* 老版本 Android WebView 不支持 env()，会导致整条声明被丢弃。
+     先写一条普通值兜底，再用 calc() 覆盖。 */
+  padding-bottom: 78px;
+  padding-bottom: calc(78px + env(safe-area-inset-bottom));
+}
+
+.page-wrap--plain {
+  padding-bottom: 24px;
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+}
+
+.shell {
+  padding-inline: 14px;
+}
+
+.eyebrow {
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.section-title {
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.button,
+button.button {
+  display: flex;
+  width: 100%;
+  min-height: 43px;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border: 0.75px solid rgba(36, 23, 47, 0.22);
+  border-radius: 7px;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.button--primary,
+button.button--primary {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: linear-gradient(135deg, var(--accent-mid), var(--accent) 60%, var(--accent-deep));
+  box-shadow: 0 4px 10px rgba(102, 8, 116, 0.24);
+}
+
+.button--primary[disabled],
+button.button--primary[disabled] {
+  border-color: var(--line-strong);
+  background: var(--line-strong);
+  box-shadow: none;
+  opacity: 0.7;
+}
+
+.button--secondary,
+button.button--secondary {
+  border-color: rgba(102, 8, 116, 0.22);
+  color: var(--accent-deep);
+  background: var(--paper-raised);
+}
+
+.button--compact,
+button.button--compact {
+  min-height: 37px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.button--danger,
+button.button--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--paper-raised);
+}
+
+.card {
+  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 4px 13px rgba(72, 5, 84, 0.08);
+}
+
+.field {
+  margin-bottom: 13px;
+}
+
+.field__label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.field__hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.6;
+}
+
+.control {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 11px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 7px;
+  background: #fcfaff;
+  font-size: 14px;
+}
+
+.control--textarea {
+  min-height: 110px;
+  line-height: 1.75;
+}
+
+.placeholder {
+  color: #746b7f;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图选点卡片（发布页与编辑页共用）                                  */
+/*                                                                     */
+/* 放在 app.wxss 而不是某个页面里：编辑页通过全局的 .field/.control     */
+/* 复用发布页表单样式，选点卡片属于同一层。若只写在 publish/index.wxss， */
+/* 编辑页会没有任何样式 —— 而且不会报错，只是看起来是裸的。            */
+/*                                                                     */
+/* 视觉上比输入框「重」一点点：它是这组字段里唯一的可选动作，           */
+/* 需要能被看见，但不能抢必填项的注意力。用浅紫底 + 深紫字而不是        */
+/* 实心强调色 —— 实心色会被误读成「必须点」。                          */
+/* ------------------------------------------------------------------ */
+
+.map-pick {
+  display: flex;
+  margin-top: 8px;
+  padding: 11px 12px;
+  align-items: center;
+  justify-content: space-between;
+  border: 0.75px solid var(--line);
+  border-radius: 7px;
+  background: #ffffff;
+  gap: 9px;
+  /* 只过渡会被改的属性。transition: all 会在每次状态变化时重算全部样式。 */
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out);
+}
+
+/*
+  已选点状态。
+  浅紫底配深紫字，而不是白字压浅紫 —— 白字在浅紫上最低只有 3.08:1，
+  达不到 4.5:1；这个组合是 8.49:1。这也是「浅紫」得以成立的方式：
+  把强调色拆成 surface / text / solid 三个角色，各用各的。
+*/
+.map-pick--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.map-pick__body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 4.5px;
+}
+
+.map-pick__title {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.map-pick__hint {
+  /* 两行截断：地址可能很长（「北京市海淀区清华园街道…」），
+     不能让它把卡片撑高。 */
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.map-pick__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.map-pick__btn {
+  display: flex;
+  min-width: 54px;
+  min-height: 30px;
+  padding: 0 12px;
+  align-items: center;
+  justify-content: center;
+  border: 0.75px solid var(--accent);
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: transform var(--dur-press) var(--ease-out),
+    opacity var(--dur-press) var(--ease-out);
+}
+
+/*
+  按压反馈。
+  小程序没有可靠的 :active 支持（WXSS 不保证该伪类），所以走 hover-class ——
+  这是官方提供的按压机制。配合 hover-start-time="0" 让反馈没有延迟：
+  默认 50ms 延迟在快点时根本看不到反馈。
+*/
+.map-pick__btn--press {
+  opacity: 0.72;
+  transform: scale(var(--press-scale));
+}
+
+/* 定位中：降低存在感并挡住重复点击（逻辑里另有 locating 守卫）。 */
+.map-pick__btn--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/* 次要动作（清除）用幽灵按钮，避免与主操作争夺注意力。 */
+.map-pick__btn--ghost {
+  border-color: var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.empty-state {
+  padding: 35px 17px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 11px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.78);
+  text-align: center;
+}
+
+.notice {
+  padding: 10px 11px;
+  border: 0.75px dashed var(--line-strong);
+  border-radius: 7px;
+  color: var(--ink-soft);
+  background: rgba(255, 255, 255, 0.8);
+  font-size: 11.5px;
+  line-height: 1.7;
+}
+
+.notice--error {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.touch-link,
+button.touch-link {
+  min-height: 36px;
+  padding: 0 5px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+  
+/*
+ * 自定义导航栏。
+ *
+ * 布局用「左绝对定位 + 标题居中」而不是 flex 三等分：
+ * 三等分时标题的位置会随左右图标宽度变化而漂移，而设计稿的标题是**正居中**的。
+ * 绝对定位让标题的中线恒等于屏幕中线，与胶囊的中线恰好重合。
+ */
+.app-navbar {
+  position: relative;
+  z-index: 80;
+  /* 头部色由页面通过 --nav-bg 传入（默认取头部渐变的起色），
+     这样状态栏区域与页面头部是同一个颜色，不会出现一条色带。 */
+  background: var(--nav-bg, var(--hero-from));
+}
+
+.app-navbar__bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  /* 左边距与左侧圆形按钮的直径配套：按钮贴边会显得被裁掉。 */
+  padding-left: 12px;
+}
+
+/* ---------- 左侧圆形动作 ---------- */
+.app-navbar__left {
+  display: flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  /* 设计稿里是一块比头部略浅的圆片，让图标从背景里浮出来。
+     颜色走 currentColor（标题色），浅色头部模式下自动转深。 */
+  border-radius: 50%;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+/* 图标统一用 currentColor，浅色头部模式只要改标题色就能整体转深，
+   不必为每个图形再写一套颜色。 */
+.app-navbar__icon {
+  position: relative;
+  width: 16px;
+  height: 16px;
+}
+
+/* 放大镜：一个圆环 + 一段斜柄。 */
+.app-navbar__icon--search {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.app-navbar__icon--search::after {
+  content: "";
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  width: 7px;
+  height: 1.5px;
+  border-radius: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+  transform-origin: left center;
+}
+
+/* 房子：屋顶用一条旋转的矩形，屋身用下方方框。 */
+.app-navbar__icon--home {
+  width: 11px;
+  height: 9px;
+  margin-top: 5px;
+  border: 1.5px solid currentColor;
+  border-top: 0;
+  border-radius: 0 0 2px 2px;
+}
+
+.app-navbar__icon--home::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 50%;
+  width: 11px;
+  height: 11px;
+  border-top: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  border-radius: 1.5px 0 0 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+/* 返回箭头：一个旋转 45° 的两边框，只留左下两边。 */
+.app-navbar__icon--back {
+  width: 10px;
+  height: 10px;
+  margin-left: 3px;
+  border-bottom: 1.5px solid currentColor;
+  border-left: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+/* ---------- 居中标题 ----------
+   绝对定位到整条栏的中线。左右两侧的绝对定位元素都在它之上，
+   但标题本身宽度受限（max-width），不会压到按钮。 */
+.app-navbar__title {
+  position: absolute;
+  left: 50%;
+  max-width: 46%;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+/* ---------- 右上角方点阵 ----------
+   注意：**微信胶囊在最右侧**，这里用 padding-right 让开了它（见 wxml 的内联样式）。
+   方点阵是页面自己的入口，与胶囊并排但不重叠。 */
+.app-navbar__more {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.app-navbar__dots {
+  display: grid;
+  width: 11px;
+  height: 11px;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  /* 点与点之间留空隙，紧挨在一起会糊成一个方块。 */
+  gap: 2.5px;
+}
+
+.app-navbar__dot {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+/* ============================================================
+   浅色头部模式
+   ------------------------------------------------------------
+   详情页的头部是米色/浅紫（用来区分寻物与招领），白图标压在上面看不清。
+   这里把图标与标题转成深色，圆片改成半透明白 —— 保持「圆片托住图标」
+   的同一形状语言，只换明暗，不换结构。
+   用 `--nav-bg` 一律给浅色头部页设成与头部同色，避免出现色带。
+   ============================================================ */
+.app-navbar--on-light .app-navbar__left {
+  background: rgba(102, 8, 116, 0.08);
+}
+
+.app-navbar--on-light .app-navbar__title {
+  color: var(--ink);
+}
+
+.app-navbar--on-light .app-navbar__icon--search,
+.app-navbar--on-light .app-navbar__icon--home {
+  border-color: var(--ink);
+}
+
+.app-navbar--on-light .app-navbar__icon--search::after,
+.app-navbar--on-light .app-navbar__icon--back {
+  background: var(--ink);
+}
+
+.app-navbar--on-light .app-navbar__icon--home::before {
+  border-top-color: var(--ink);
+  border-left-color: var(--ink);
+}
+
+/* 返回箭头用的是边框而不是底色，要单独改边框色。 */
+.app-navbar--on-light .app-navbar__icon--back {
+  border-bottom-color: var(--ink);
+  border-left-color: var(--ink);
+  background: transparent;
+}
+
+.app-navbar--on-light .app-navbar__more {
+  background: rgba(102, 8, 116, 0.08);
+}
+
+.app-navbar--on-light .app-navbar__dot {
+  background: rgba(36, 23, 47, 0.72);
+}
+
+/* ============================================================
+   头部（风格稿：紫色底 + 吉祥物圆片 + 大字标题 + 奶油黄按钮）
+   ============================================================ */
+.hero {
+  position: relative;
+  overflow: hidden;
+  /* 底部留出足够内边距：白色卡片要「压」在头部上（负 margin），
+     留白不够的话卡片会盖住按钮，看起来像叠错了层。 */
+  padding: 20px 16px 66px;
+  background: linear-gradient(170deg, var(--hero-from) 0%, var(--hero-to) 100%);
+  color: #ffffff;
+}
+
+/* 左下角的浅色圆环。设计稿里是「紫色大圆 + 一部分被卡片盖住」，
+   这里用一组同心的 border/shadow 画出来，不引图片。 */
+.hero__ripple {
+  position: absolute;
+  right: -84px;
+  bottom: -108px;
+  width: 260px;
+  height: 260px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 20px rgba(255, 255, 255, 0.05),
+    0 0 0 42px rgba(255, 255, 255, 0.03);
+  pointer-events: none;
+}
+
+/* 吉祥物圆片。
+   设计稿把吉祥物放在一块比头部略浅的圆底上，让它在紫底上「浮」起来；
+   直接放透明 PNG 会显得边缘发脏（PNG 的边缘不是纯透明渐变）。 */
+.hero__mascot {
+  position: absolute;
+  z-index: 1;
+  top: 22px;
+  right: 20px;
+  width: 125px;
+  height: 125px;
+  padding: 8px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 7px 15px rgba(24, 5, 32, 0.22);
+}
+
+/* 品牌区的一次性入场。这是整个小程序里**唯一**一处纯粹的「到达感」动效，
+   放在这里而不是列表项，理由是：列表项每次刷新都会重新入场，而失物招领是
+   「读」的界面，内容不断挪动会直接伤害可读性 —— 那属于宁可不动的一类。
+   而这个小程序的身份在这里，启动时到达一次是恰当的欢迎，不是干扰。
+
+   420ms 超过常规 UI 的 300ms 上限，是有意的：这条曲线前段走得快、后段极慢，
+   实际观感比 200ms 的线性位移更短促；它也是一次性的，不会反复打断用户。
+
+   0.94 起步而不是 scale(0)：现实里没有东西是从「无」出现的，从 0 放大
+   会读成「凭空冒出来」。 */
+.hero__brand {
+  position: relative;
+  z-index: 2;
+  /* 给右侧吉祥物让位：不让开的话标题会压到圆片上，两者都看不清。 */
+  max-width: 210px;
+  animation: hero-arrive var(--dur-enter) var(--ease-out) both;
+}
+
+@keyframes hero-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 眉题。设计稿是英文大写小字，用于标记栏目身份。 */
+.hero__tag {
+  display: block;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.hero__name,
+.hero__subname {
+  display: block;
+}
+
+/* 主标题。设计稿的字号明显大于正文（这是整个页面最大的一行字），
+   所以用 30px 并交给衬线族 —— 大字号下衬线才立得住。 */
+.hero__name {
+  margin-top: 7px;
+  color: #ffffff;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.16;
+}
+
+.hero__subname {
+  margin-top: 6px;
+  color: rgba(242, 232, 247, 0.86);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+}
+
+/* 主按钮：奶油黄 + 墨字（对比度 13.70:1，见 app.wxss 的 token 说明）。
+   这是设计稿里最醒目的一块颜色，用来把「发布」从紫色背景里拎出来。 */
+.hero__cta,
+button.hero__cta {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  width: auto;
+  min-height: 41px;
+  align-items: center;
+  margin-top: 17px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 499.5px;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 0 5px 12px rgba(24, 5, 32, 0.24);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* 按钮里的「＋」单独给一点右边距与字号：它比正文略大，
+   紧贴文字会显得挤。 */
+.hero__cta-plus {
+  margin-right: 5px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.home-content {
+  margin-top: -48px;
+}
+
+.search-card {
+  position: relative;
+  z-index: 2;
+  padding: 14px;
+}
+
+.search-card__label {
+  display: flex;
+  margin-bottom: 9px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.search-card__label > text:last-child {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 检索框。
+   风格稿把它分成三段：琥珀色的「寻」字块、带放大镜的输入区、紫色检索按钮。
+   三段之间**不留边框线**，只靠底色区分 —— 用分隔线会变回「表格」的样子。 */
+.search-box {
+  display: grid;
+  overflow: hidden;
+  min-height: 46px;
+  border: 0.75px solid var(--line-strong);
+  border-radius: 9px;
+  background: #fcfaff;
+  grid-template-columns: 42px minmax(0, 1fr) 74px;
+}
+
+/* 「寻」字块。用琥珀色而不是主紫色：满屏紫色里需要一个暖色锚点，
+   而且它与「AI 语义搜索」的黄色按钮同族，颜色语言统一。 */
+.search-box__glyph {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  color: var(--amber-deep);
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+/* 输入区。放大镜必须放在**包裹层**上：`input` 在小程序里不支持
+   `::before` / `::after`，直接挂在 input 上不会有任何效果（也不会报错）。 */
+.search-box__field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.search-box__lens {
+  position: absolute;
+  left: 8px;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.search-box__lens::after {
+  content: "";
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 6px;
+  height: 1px;
+  border-radius: 1px;
+  background: var(--line-strong);
+  transform: rotate(45deg);
+  transform-origin: left center;
+}
+
+.search-box__input {
+  height: 44px;
+  padding: 0 8px 0 24px;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 检索按钮：紫色圆角胶囊，与输入框有间距而不是贴满一整列。
+   贴满时会读成「输入框的一部分」，割裂了两者的主次。 */
+.search-box__submit,
+button.search-box__submit {
+  display: flex;
+  width: auto;
+  min-width: 0;
+  align-self: center;
+  justify-self: end;
+  min-height: 32px;
+  margin-right: 7px;
+  padding: 0 13px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #ffffff;
+  background: var(--accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 3px 7px rgba(102, 8, 116, 0.2);
+}
+
+.search-actions {
+  display: flex;
+  margin-top: 8px;
+  justify-content: space-between;
+}
+
+.search-actions .button {
+  flex: 1;
+}
+
+.search-actions .button + .button {
+  margin-left: 7px;
+}
+
+/* AI 语义搜索：风格稿是奶油黄底 + 虚线感边框。
+   用 --cream 而不是 amber-soft，是为了与头部主按钮用同一个黄色语言。 */
+.button--ai,
+button.button--ai {
+  border-color: rgba(169, 124, 62, 0.42);
+  border-radius: 499.5px;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+/* 更多筛选：白底描边胶囊。 */
+.search-actions .button--secondary {
+  border-radius: 499.5px;
+}
+
+.type-tabs {
+  display: grid;
+  margin-top: 10px;
+  padding: 3px;
+  border: 0.5px solid var(--line);
+  border-radius: 499.5px;
+  background: var(--paper-deep);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.type-tab,
+button.type-tab {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 35px;
+  padding: 0 4px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 499.5px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.type-tab.is-active,
+button.type-tab.is-active {
+  color: #ffffff;
+  background: var(--accent);
+  box-shadow: 0 2px 6px rgba(102, 8, 116, 0.22);
+}
+
+
+.landmark-strip {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 0.5px dashed var(--line);
+}
+
+.landmark-strip__label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.landmark-chips {
+  display: flex;
+  flex-wrap: wrap;
+  margin: -3px 0 0 -5px;
+}
+
+.landmark-chip,
+button.landmark-chip {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  min-height: 26px;
+  margin: 3px 0 0 5px;
+  padding: 0 10px;
+  align-items: center;
+  justify-content: center;
+  border: 0.5px solid rgba(102, 8, 116, 0.2);
+  border-radius: 499.5px;
+  color: var(--ink-soft);
+  background: #f8f4fc;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.landmark-chip.is-active,
+button.landmark-chip.is-active {
+  border-color: var(--accent);
+  color: #ffffff;
+  background: var(--accent);
+}
+
+/* ------------------------------------------------------------------ */
+/* 附近筛选                                                            */
+/*                                                                     */
+/* 与上面的「清华地点」在语义上不同：那是按地名精确过滤，              */
+/* 这里是以地点为圆心按距离排序。视觉上用一条虚线分隔，免得用户        */
+/* 把两组芯片当成同一件事。                                            */
+/* ------------------------------------------------------------------ */
+
+.near-block {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 0.5px dashed var(--line);
+}
+
+.near-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* 让 label 的 margin-bottom 不参与 flex 对齐。 */
+.near-head .landmark-strip__label {
+  margin-bottom: 0;
+}
+
+.near-toggle {
+  display: inline-flex;
+  min-height: 28px;
+  padding: 0 11px;
+  align-items: center;
+  border: 0.75px solid var(--accent);
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: #ffffff;
+  font-size: 10.5px;
+  font-weight: 600;
+  gap: 5px;
+  transition: background-color var(--dur-state) var(--ease-out),
+    border-color var(--dur-state) var(--ease-out),
+    transform var(--dur-press) var(--ease-out);
+}
+
+/* 开启态用浅紫底 + 深紫字（8.49:1），而不是白字压浅紫（最低 3.08:1）。 */
+.near-toggle--on {
+  border-color: var(--accent-faint);
+  background: var(--accent-soft);
+}
+
+.near-toggle--press {
+  transform: scale(var(--press-scale));
+}
+
+.near-toggle--busy {
+  border-color: var(--accent-faint);
+  color: var(--accent-mid);
+  opacity: 0.6;
+}
+
+/*
+  状态点。
+  用一个小圆点表达「已定位」，比纯文字更快读懂 ——
+  开启态下它是实心的强调色，关闭态是空心的。
+*/
+.near-toggle__dot {
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: transparent;
+  transition: background-color var(--dur-state) var(--ease-out);
+}
+
+.near-toggle--on .near-toggle__dot {
+  background: var(--accent);
+}
+
+.landmark-chips--near {
+  margin-top: 2px;
+}
+
+.near-hint {
+  display: flex;
+  margin-top: 7px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  gap: 8px;
+}
+
+.near-hint__toggle {
+  flex-shrink: 0;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* ------------------------------------------------------------------ */
+/* 地图面板                                                            */
+/* ------------------------------------------------------------------ */
+
+.map-panel {
+  margin-top: 11px;
+  padding: 10px;
+  border: 0.75px solid var(--line);
+  border-radius: 9px;
+  background: var(--paper-raised);
+}
+
+.map-panel__head {
+  display: flex;
+  margin-bottom: 7px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.map-panel__scope {
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.map-panel__count {
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/*
+  <map> 是原生组件，高度必须有明确的值 —— 用 auto 会塌成 0。
+  280px 约合 280px，在一屏内既看得清也不会把列表挤下去。
+*/
+.home-map {
+  width: 100%;
+  height: 280px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+/*
+ * 定位容器。只为让「回到全部」能浮在地图上，
+ * 尺寸与地图一致，本身不产生任何视觉。
+ */
+.map-panel__canvas {
+  position: relative;
+}
+
+/*
+ * 浮在右下角，压在圆角里面一点。
+ * 放右下而不是居中：地图中间是用户正在看的内容，
+ * 一个常驻按钮挡在那里最容易遮住图钉。
+ */
+.map-panel__reset {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 10;
+}
+
+.map-panel__hint {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  text-align: center;
+}
+
+.filter-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 0.5px dashed var(--line-strong);
+}
+
+.filter-row,
+.date-grid {
+  display: grid;
+  margin-bottom: 9px;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.filter-row {
+  grid-template-columns: 1fr;
+}
+
+.filter-control {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: #fbf8ff;
+  font-size: 11.5px;
+}
+
+/* 间距用 margin 兜底：flex gap 在旧 Android WebView 上会被忽略 */
+.filter-control > text:last-child {
+  margin-left: 6px;
+}
+
+.filter-control__label {
+  color: var(--ink-soft);
+}
+
+.filter-input {
+  margin-bottom: 9px;
+}
+
+.filter-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.result-heading {
+  display: flex;
+  margin: 29px 0 12px;
+  align-items: end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.result-heading .section-title {
+  display: block;
+  margin-top: 3px;
+}
+
+.result-meta {
+  display: flex;
+  align-items: flex-end;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 9.5px;
+  white-space: nowrap;
+}
+
+.ai-notice {
+  margin-bottom: 10px;
+}
+
+.loading-state {
+  display: flex;
+  min-height: 140px;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 11.5px;
+  gap: 10px;
+}
+
+.loading-state__mark {
+  width: 23px;
+  height: 23px;
+  border: 2.5px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: turn 0.9s linear infinite;
+}
+
+/* 提示条与空态是 `wx:if` 挂上去的，原来会「啪」地占位并把下面的列表整体推走。
+   加一次极短的入场把这次跳变接住 —— 目的只是「防止一次突兀的变化」，不是
+   要让提示条本身成为表演。所以位移只有 4px、时长 200ms 档：能感知到「它来了」，
+   但不会让人等它。
+   
+   这里用 @keyframes 而不是 transition，因为元素是被插入的，没有「前一个值」
+   可供过渡。 */
+.notice,
+.empty-state {
+  animation: soft-rise var(--dur-state) var(--ease-out) both;
+}
+
+@keyframes soft-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.empty-state__title {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.item-list {
+  padding-bottom: 8px;
+}
+
+/* ---------------- 地图入口 ---------------- */
+
+/*
+ * 常驻的地图入口。
+ *
+ * 做成整条可点的卡片而不是一个文字链接：地图是这次的核心可视化，
+ * 入口要有分量。之前它藏在「附近」模式的展开按钮里，等于没有。
+ */
+.map-entry,
+button.map-entry {
+  display: flex;
+  width: 100%;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  align-items: center;
+  gap: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper-raised);
+  text-align: left;
+  transition: transform var(--dur-press) var(--ease-out),
+    background var(--dur-state) var(--ease-out);
+}
+
+/* 按压缩放走统一的 --press-scale，与其它可点元素一致。 */
+.map-entry.is-pressed {
+  transform: scale(var(--press-scale));
+  background: var(--accent-soft);
+}
+
+.map-entry__pin {
+  flex-shrink: 0;
+  display: flex;
+  width: 28px;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+}
+
+.map-entry__pin-img {
+  width: 21.5px;
+  height: 27.5px;
+}
+
+.map-entry__text {
+  flex: 1;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.map-entry__title {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.map-entry__sub {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.map-entry__arrow {
+  flex-shrink: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--line-strong);
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.item-card {
+  display: grid;
+  overflow: hidden;
+  width: 100%;
+  margin-bottom: 12px;
+  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border-radius: 11px;
+  background: var(--paper-raised);
+  box-shadow: 0 3px 11px rgba(72, 5, 84, 0.07);
+  grid-template-columns: 48px minmax(0, 1fr);
+}
+
+.item-card--lost {
+  border-left: 4px solid var(--amber);
+}
+
+.item-card--found {
+  border-left: 4px solid var(--accent);
+}
+
+.item-card__stub {
+  display: flex;
+  padding: 12px 5px;
+  border-right: 0.75px dashed rgba(102, 8, 116, 0.2);
+  align-items: center;
+  background: linear-gradient(180deg, #fbf0db 0%, var(--amber-soft) 100%);
+  color: var(--amber-ink);
+  flex-direction: column;
+}
+
+.item-card--found .item-card__stub {
+  background: linear-gradient(180deg, #f8f1fc 0%, var(--accent-soft) 100%);
+  color: var(--accent-deep);
+}
+
+.item-card__glyph {
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.item-card__type {
+  margin-top: 7px;
+  color: var(--ink-soft);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  writing-mode: vertical-rl;
+}
+
+.item-card__body {
+  min-width: 0;
+  padding: 12px;
+}
+
+.item-card__meta,
+.item-card__footer,
+.item-card__reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.item-card__meta {
+  margin-bottom: 6px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+.status-chip {
+  padding: 2px 6px;
+  border: 0.5px solid currentColor;
+  border-radius: 499.5px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.status--open {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.status--contacted {
+  color: var(--amber-ink);
+  background: #fff1d9;
+}
+
+.status--closed {
+  color: var(--ink-soft);
+  background: #ece7ef;
+}
+
+.item-card__image {
+  width: 100%;
+  height: 110px;
+  margin-bottom: 9px;
+  border: 0.5px solid var(--line);
+  border-radius: 3px;
+}
+
+.item-card__title {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.item-card__description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 6px;
+  color: #4c3e5b;
+  font-size: 11.5px;
+  line-height: 1.65;
+  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.item-card__reason {
+  margin-top: 8px;
+  padding: 6px 7px;
+  border-left: 2.5px solid var(--amber);
+  color: var(--amber-ink);
+  background: #fff1d9;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.item-card__footer {
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--line);
+  color: var(--ink-soft);
+  font-size: 10px;
+}
+
+/*
+  地点与定位标记。
+  `min-width: 0` 是必要的：flex 子项默认 `min-width: auto`，
+  里面的长地名会把整个 footer 撑开、挤掉右侧的时间与距离。
+*/
+.item-card__place {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex: 1;
+  gap: 4px;
+}
+
+.item-card__location {
+  overflow: hidden;
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/*
+  定位标记用菱形小点，比 emoji 更可控，也不受字体差异影响。
+  `line-height: 1` 会让字形的实际高度略超出盒子（截图测量里是 1px），
+  所以给一个明确的高度并居中，避免在紧排的 footer 里被裁掉。
+*/
+.item-card__pin {
+  display: flex;
+  width: 8px;
+  height: 10px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent);
+  font-size: 8px;
+  line-height: 1;
+}
+
+.item-card__aside {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+/*
+  距离标签。
+  用浅紫底 + 深紫字，而不是实心强调色 —— 同一屏里十几张卡片若都用
+  实心色，会把真正需要跳出来的状态色（如「已关闭」）淹没。
+*/
+.item-card__distance {
+  padding: 1px 6px;
+  border-radius: 499.5px;
+  color: var(--accent-deep);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+
+.app-tabbar {
+  position: fixed;
+  z-index: 90;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  /* 不支持 env() 的旧 WebView 会丢弃整条简写声明，导致底部安全区留白消失。 */
+  padding: 6px 12px 6px;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
+  border-top: 0.5px solid rgba(102, 8, 116, 0.14);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 -3px 12px rgba(72, 5, 84, 0.06);
+}
+
+.app-tabbar__inner {
+  display: grid;
+  max-width: 380px;
+  margin: 0 auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.app-tabbar__item,
+button.app-tabbar__item {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 4px 0;
+  align-items: center;
+  justify-content: center;
+  /* 设计稿的选中态是一块圆角的淡紫「胶囊」，不是整块方形高亮。 */
+  border-radius: 11px;
+  color: var(--ink-soft);
+  flex-direction: column;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* 图标与标签的间距用 margin 而不是 flex 的 `gap`：
+   旧版 Android WebView（Chrome < 84）会忽略 `gap`，这里会变成零间距，
+   正好表现为「图标和文字挤在一起、看着没对齐」。margin 到处都支持。 */
+.app-tabbar__item .app-tabbar__icon,
+.app-tabbar__item .app-tabbar__plus {
+  margin-bottom: 3px;
+}
+
+.app-tabbar__label {
+  width: 100%;
+  font-family: var(--font-body);
+  font-size: 10px;
+  line-height: 1;
+  text-align: center;
+}
+
+/* ============================================================
+   图标：全部用纯 CSS 画，不引图标库
+   ------------------------------------------------------------
+   理由有三，都不是偏好问题：
+   1. `<image>` 引 SVG 在部分安卓 WebView 上不渲染（表现为空白）；
+   2. 字体图标要额外带字体文件，且受系统字体回退影响；
+   3. 这几个图形用边框就能画准，还能跟随 currentColor 自动适配选中态。
+   ============================================================ */
+.app-tabbar__icon {
+  position: relative;
+  width: 18px;
+  height: 18px;
+  color: inherit;
+}
+
+/* ---------- 检索：放大镜 ---------- */
+.app-tabbar__icon--search {
+  width: 13px;
+  height: 13px;
+  margin-top: 1px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.app-tabbar__icon--search::after {
+  content: "";
+  position: absolute;
+  right: -5.5px;
+  bottom: -4.5px;
+  width: 7.5px;
+  height: 1.5px;
+  border-radius: 1.5px;
+  background: currentColor;
+  transform: rotate(45deg);
+  transform-origin: left center;
+}
+
+/* ---------- 地图：折叠地图 ----------
+   折叠感来自两条竖线（折痕）。 */
+.app-tabbar__icon--map {
+  width: 17px;
+  height: 13px;
+  margin-top: 2.5px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.app-tabbar__icon--map::before,
+.app-tabbar__icon--map::after {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  bottom: -1.5px;
+  width: 1.5px;
+  background: currentColor;
+}
+
+.app-tabbar__icon--map::before {
+  left: 4.5px;
+}
+
+.app-tabbar__icon--map::after {
+  right: 4.5px;
+}
+
+/* ---------- 发布：实心圆 + 加号（设计稿里最醒目的一项）---------- */
+.app-tabbar__plus {
+  position: relative;
+  display: flex;
+  width: 26px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 3px 8px rgba(102, 8, 116, 0.28);
+}
+
+.app-tabbar__plus-bar {
+  position: absolute;
+  width: 11px;
+  height: 1.5px;
+  border-radius: 1.5px;
+  background: #ffffff;
+}
+
+.app-tabbar__plus-bar--v {
+  transform: rotate(90deg);
+}
+
+/* ---------- NFC：从中心向右扩散的弧线 ----------
+   中心一个圆点，右侧三道同心弧。
+   弧线用「透明边框只留右边」的圆环裁出来，一层比一层大。 */
+.app-tabbar__icon--nfc::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 1.5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  transform: translateY(-50%);
+}
+
+.app-tabbar__icon--nfc::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 17px;
+  height: 17px;
+  border: 1.5px solid transparent;
+  border-right-color: currentColor;
+  border-radius: 50%;
+  transform: translateY(-50%) rotate(-45deg);
+  box-shadow:
+    -2px 0 0 -0.5px currentColor,
+    -4px 0 0 -1px currentColor;
+}
+
+/* ---------- 我的：人形（头 + 肩）---------- */
+.app-tabbar__icon--me::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 7.5px;
+  height: 7.5px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  transform: translateX(-50%);
+}
+
+.app-tabbar__icon--me::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 15px;
+  height: 8px;
+  border: 1.5px solid currentColor;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  transform: translateX(-50%);
+}
+
+/* ---------- 选中态 ----------
+   淡紫胶囊 + 主色。这里**不**改图标尺寸与标签字号，
+   否则选中时整项会「跳」一下。 */
+.app-tabbar__item.is-active,
+button.app-tabbar__item.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* 发布项的胶囊底色会与实心圆抢眼，所以它不取淡紫底，
+   只把中间的圆加深一档来表示选中。 */
+.app-tabbar__item--primary.is-active,
+button.app-tabbar__item--primary.is-active {
+  background: transparent;
+}
+
+.app-tabbar__item--primary.is-active .app-tabbar__plus {
+  background: var(--accent-deep);
+}
+
+
+
+  view { display: block; }
+  text { display: inline; }
+  button { font-family: inherit; border: none; background: none; padding: 0;
+           margin: 0; line-height: normal; }
+  button::after { border: none; }
+
+</style>
+</head>
+<body>
+
+    <div class="page-wrap">
+      
+    <div class="app-navbar" style="padding-top: 44px; padding-right: 87px;">
+      <div class="app-navbar__bar" style="height: 40px;">
+        <button class="app-navbar__left"><view class="app-navbar__icon app-navbar__icon--search"></view></button>
+        <text class="app-navbar__title">沐沐寻物</text>
+        <button class="app-navbar__more">
+                 <view class="app-navbar__dots">
+                   <view class="app-navbar__dot"></view><view class="app-navbar__dot"></view>
+                   <view class="app-navbar__dot"></view><view class="app-navbar__dot"></view>
+                 </view>
+               </button>
+      </div>
+    </div>
+  
+
+      <div class="hero">
+        <div class="hero__ripple"></div>
+        <image class="hero__mascot" src="../../apps/miniapp/miniprogram/assets/mascot-mumu.png"></image>
+        <div class="hero__brand">
+          <text class="hero__tag">TSINGHUA · LOST &amp; FOUND</text>
+          <text class="hero__name">宝贝回家</text>
+          <text class="hero__subname">清华校园失物招领</text>
+        </div>
+        <button class="button hero__cta">
+          <text class="hero__cta-plus">＋</text><text>发布信息</text>
+        </button>
+      </div>
+
+      <div class="shell home-content">
+        <div class="search-card card">
+          <div class="search-card__label">
+            <text class="eyebrow">TSINGHUA · PUBLIC BOARD</text>
+            <text>检索公开信息</text>
+          </div>
+          <div class="search-box">
+            <text class="search-box__glyph">寻</text>
+            <div class="search-box__field">
+              <div class="search-box__lens"></div>
+              <input class="search-box__input" placeholder="物品、描述或地点">
+            </div>
+            <button class="search-box__submit">检索</button>
+          </div>
+          <div class="search-actions">
+            <button class="button button--compact button--ai">AI 语义搜索</button>
+            <button class="button button--compact button--secondary">更多筛选</button>
+          </div>
+          <div class="type-tabs">
+            <button class="type-tab is-active">全部</button>
+            <button class="type-tab">寻物</button>
+            <button class="type-tab">招领</button>
+          </div>
+        </div>
+
+        <div class="list-head">
+          <text>公开信息</text>
+          <text>共 2 条</text>
+        </div>
+
+        
+    <div class="item-card item-card--lost">
+      <div class="item-card__stub">
+        <text class="item-card__glyph">寻</text>
+        <text class="item-card__type">寻物</text>
+      </div>
+      <div class="item-card__body">
+        <div class="item-card__meta">
+          <text>证件卡片</text>
+          <text class="status-chip status-chip--open">进行中</text>
+        </div>
+        <text class="item-card__title">学生证丢失（紫色卡套）</text>
+        <text class="item-card__description">在第六教学楼附近发现遗失，卡套内有校园卡与公交卡，归还必谢。</text>
+        <div class="item-card__footer">
+          <div class="item-card__place">
+            <text class="item-card__pin">◆</text>
+            <text class="item-card__location">第六教学楼</text>
+          </div>
+          <div class="item-card__aside"><text>2 小时前</text></div>
+        </div>
+      </div>
+    </div>
+  
+
+        
+    <div class="item-card item-card--found">
+      <div class="item-card__stub">
+        <text class="item-card__glyph">招</text>
+        <text class="item-card__type">招领</text>
+      </div>
+      <div class="item-card__body">
+        <div class="item-card__meta">
+          <text>数码配件</text>
+          <text class="status-chip status-chip--contacted">已有联系</text>
+        </div>
+        <text class="item-card__title">拾到一副白色无线耳机</text>
+        <text class="item-card__description">在图书馆北馆三层自习区捡到，充电盒背面有一道浅痕。</text>
+        <div class="item-card__footer">
+          <div class="item-card__place">
+            <text class="item-card__pin">◆</text>
+            <text class="item-card__location">图书馆北馆</text>
+          </div>
+          <div class="item-card__aside"><text>今天 09:20</text></div>
+        </div>
+      </div>
+    </div>
+  
+      </div>
+
+      
+    <div class="app-tabbar">
+      <div class="app-tabbar__inner">
+        <button class="app-tabbar__item is-active"><view class="app-tabbar__icon app-tabbar__icon--search"></view><text class="app-tabbar__label">检索</text></button><button class="app-tabbar__item"><view class="app-tabbar__icon app-tabbar__icon--map"></view><text class="app-tabbar__label">地图</text></button><button class="app-tabbar__item app-tabbar__item--primary"><view class="app-tabbar__plus">
+                   <view class="app-tabbar__plus-bar"></view>
+                   <view class="app-tabbar__plus-bar app-tabbar__plus-bar--v"></view>
+                 </view><text class="app-tabbar__label">发布</text></button><button class="app-tabbar__item"><view class="app-tabbar__icon app-tabbar__icon--nfc"></view><text class="app-tabbar__label">NFC</text></button><button class="app-tabbar__item"><view class="app-tabbar__icon app-tabbar__icon--me"></view><text class="app-tabbar__label">我的</text></button>
+      </div>
+    </div>
+  
+    </div>
+  
+</body>
+</html>

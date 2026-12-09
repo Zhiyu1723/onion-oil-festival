@@ -1,6 +1,7 @@
 {
-  "navigationBarTitleText": "校园地图",
+  "navigationStyle": "custom",
   "usingComponents": {
+    "app-navbar": "/components/app-navbar/index",
     "app-tabbar": "/components/app-tabbar/index"
   }
 }

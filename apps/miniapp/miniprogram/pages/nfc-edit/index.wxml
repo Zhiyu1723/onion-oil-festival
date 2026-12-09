@@ -1,4 +1,5 @@
 <view class="page-wrap page-wrap--plain">
+  <app-navbar title="{{assetId ? '编辑 NFC 物品' : '录入 NFC 物品'}}" left="back" />
   <view class="editor-hero">
     <text class="eyebrow">NFC TAG EDITOR</text>
     <text class="editor-hero__title">{{assetId ? '管理我的物品' : '录入一件新物品'}}</text>

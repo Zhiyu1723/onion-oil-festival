@@ -1,14 +1,16 @@
 <view class="page-wrap">
+  <app-navbar title="NFC" left="home" more />
+
   <view class="nfc-hero">
-    <text class="eyebrow">NFC BELONGINGS</text>
-    <text class="nfc-hero__title">让每件物品，都有回家的路</text>
-    <text class="nfc-hero__copy">
-      把标签贴在个人物品上。丢失后，拾获者碰一碰即可进入预填物品的招领页。
-    </text>
+    <text class="nfc-hero__title">NFC 物品管理</text>
+    <text class="nfc-hero__copy">碰一碰，进入预填招领页</text>
     <view class="nfc-hero__actions">
-      <button class="button nfc-hero__primary" bindtap="goCreate" hover-class="is-pressed">录入 NFC 物品</button>
+      <button class="button nfc-hero__primary" bindtap="goCreate" hover-class="is-pressed">
+        <text class="nfc-hero__plus" aria-hidden="true">＋</text>
+        <text>录入 NFC 物品</text>
+      </button>
       <button class="button nfc-hero__secondary" bindtap="scanTag" loading="{{scanning}}" hover-class="is-pressed">
-        {{scanning ? '等待靠近标签…' : '读取一张标签'}}
+        <text>{{scanning ? '等待靠近标签…' : '读取一张标签'}}</text>
       </button>
     </view>
   </view>
@@ -27,7 +29,9 @@
       <view wx:for="{{assets}}" wx:key="id" class="asset-card card">
         <view class="asset-card__head">
           <image wx:if="{{item.imageUrl}}" class="asset-card__image" src="{{item.imageUrl}}" mode="aspectFill" />
-          <view wx:else class="asset-card__placeholder">NFC</view>
+          <view wx:else class="asset-card__placeholder" aria-hidden="true">
+            <view class="asset-card__tag"></view>
+          </view>
           <view class="asset-card__heading">
             <text class="asset-card__name">{{item.name}}</text>
             <text class="asset-card__category">{{item.category}}</text>
@@ -41,14 +45,25 @@
           <text wx:if="{{item.lastWrittenLabel}}">最近写入 {{item.lastWrittenLabel}}</text>
         </view>
 
+        <!--
+          操作区。设计稿是「图标在上、文字在下」的一排，点击热区比纯文字链更大。
+          用 wx:for 渲染而不是把 5 个按钮写五遍：这排按钮的样式完全一致，
+          逐个写会漂移（曾经就出现过某一项字号不同）。
+        -->
         <view class="asset-actions">
-          <button class="touch-link" data-id="{{item.id}}" bindtap="editAsset" hover-class="is-pressed">编辑资料</button>
-          <button class="touch-link" data-id="{{item.id}}" bindtap="writeAsset" hover-class="is-pressed">
-            {{item.writeState === 'written' ? '重写标签' : '写入标签'}}
+          <button
+            wx:for="{{item.actions}}"
+            wx:for-item="action"
+            wx:key="key"
+            class="asset-action {{action.key === 'unbind' ? 'asset-action--danger' : ''}}"
+            data-id="{{item.id}}"
+            data-action="{{action.key}}"
+            data-status="{{item.status}}"
+            bindtap="handleAssetAction"
+            hover-class="is-pressed">
+            <view class="asset-action__icon asset-action__icon--{{action.key}}" aria-hidden="true"></view>
+            <text class="asset-action__label">{{action.label}}</text>
           </button>
-          <button class="touch-link" data-id="{{item.id}}" data-status="{{item.status}}" bindtap="changeStatus" hover-class="is-pressed">状态</button>
-          <button class="touch-link" data-id="{{item.id}}" bindtap="previewTag" hover-class="is-pressed">预览拾获页</button>
-          <button class="touch-link touch-link--danger" data-id="{{item.id}}" bindtap="removeAsset" hover-class="is-pressed">解绑</button>
         </view>
 
         <view class="found-block">
@@ -78,7 +93,7 @@
     </view>
 
     <view class="notice nfc-note">
-      标签里只保存微信 NFC Scheme，不保存物主姓名或联系方式。请勿在公开特征中写入证件号码、住址等敏感信息。
+      标签里只保存一串随机凭证（物品 id），不保存物主姓名或联系方式；物品信息存在服务器上，你改名或改描述都不用重写标签。请勿在公开特征中写入证件号码、住址等敏感信息。
     </view>
   </view>
 

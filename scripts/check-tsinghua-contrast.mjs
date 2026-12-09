@@ -244,6 +244,33 @@ console.log("  关键：这种组合下「浅紫」可以浅到 #ead9f3 / #e6d2f
 console.log("  因为对比度由上面的深紫字承担，底色只负责「轻」而不负责「清楚」。");
 console.log("  而白字方案里，底色必须自己足够深（#b57ecb 已是下限），浅不下去。");
 
+console.log("\n═══ 九、风格稿的奶油黄按钮（必须 4.5:1）═══\n");
+/*
+ * 为什么单独校验这一组：设计稿把紫色头部上的主按钮画成了**奶油黄**。
+ * 黄底上最容易顺手写白字 —— 那是 1.24:1，几乎等于看不见。
+ * 这里把「奶油黄只能配深字」这件事钉在校验脚本里，改色时会立刻暴露。
+ *
+ * 按钮字号是 28rpx（14px），**不满足**大字的放宽条件（>=18.66px 粗体或 >=24px），
+ * 所以必须按最严格的 4.5:1 要求，不能按 3.0 放行。
+ */
+const CREAM = "#f5e7b4";
+const CREAM_DEEP = "#ecdb9c";
+const CREAM_PAIRS = [
+  ["按钮文字（--ink）", "#24172f", CREAM],
+  ["按压态按钮文字（--ink）", "#24172f", CREAM_DEEP],
+  ["误用白字（反面教材）", "#ffffff", CREAM],
+  ["按钮色压在头部紫上（非文字）", CREAM, "#6b0d7b"]
+];
+for (const [label, fg, bg] of CREAM_PAIRS) {
+  const r = ratio(fg, bg);
+  console.log(
+    `  ${label.padEnd(26)} ${fg} on ${bg}  ${r.toFixed(2).padStart(6)}  ${verdict(r)}`
+  );
+}
+console.log();
+console.log("  结论：奶油黄按钮的文字必须用墨色。白字在奶油黄上只有 1.24:1，不可读；");
+console.log("  墨色在正常态 13.70:1、按压态 12.25:1，两态都在安全区。");
+
 console.log("\n" + "─".repeat(64));
 console.log("说明：身体文字（15px）必须 4.5:1；只有 >=18.66px 粗体或 >=24px 才可放宽到 3.0。");
 console.log("失物招领的标签是 13px，属于最严格的一档，不能按大字标准放行。");

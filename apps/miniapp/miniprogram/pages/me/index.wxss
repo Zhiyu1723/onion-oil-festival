@@ -1,12 +1,8 @@
 .me-header {
-  padding: 38rpx 32rpx 56rpx;
-  border-bottom: 3rpx solid var(--academy-gold);
-  background: linear-gradient(155deg, #660874 0%, #480554 100%);
+  /* 底部留白要够：下面的身份卡用负 margin 压上来（见 .identity-card）。 */
+  padding: 56rpx 32rpx 56rpx;
+  background: linear-gradient(170deg, var(--hero-from) 0%, var(--hero-to) 100%);
   color: #ffffff;
-}
-
-.me-header .eyebrow {
-  color: #f8dfa9;
 }
 
 .me-header__title {
@@ -14,7 +10,7 @@
   margin-top: 10rpx;
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 48rpx;
+  font-size: 52rpx;
   font-weight: 700;
   line-height: 1.2;
 }
@@ -22,17 +18,20 @@
 .me-header__copy {
   display: block;
   margin-top: 14rpx;
-  color: rgba(242, 232, 247, 0.88);
-  font-size: 23rpx;
+  color: rgba(242, 232, 247, 0.86);
+  font-size: 24rpx;
   line-height: 1.7;
 }
 
+/* 身份卡压在紫色头部之上（与首页/发布页同一版式语言）。 */
 .identity-card {
+  position: relative;
+  z-index: 2;
   display: flex;
-  margin-top: 28rpx;
-  padding: 24rpx;
+  margin-top: -34rpx;
+  padding: 26rpx;
   border: 1.5rpx solid rgba(255, 255, 255, 0.22);
-  border-radius: 20rpx;
+  border-radius: 22rpx;
   color: var(--ink);
   background: var(--paper-raised);
   box-shadow: 0 10rpx 28rpx rgba(28, 6, 37, 0.22);
@@ -77,14 +76,23 @@
 }
 
 .me-content {
+  position: relative;
+  z-index: 2;
+  padding-bottom: 40rpx;
   margin-top: 30rpx;
 }
 
+/* 记录切换。风格稿是一枚浅紫胶囊里的分段控件（与首页的「全部/寻物/招领」同一控件），
+   而不是「下划线式 tab」—— 下划线在紫色头部正下方会显得像一条裂缝。 */
 .record-tabs {
   display: grid;
   margin-bottom: 30rpx;
-  border-bottom: 2rpx solid var(--line-strong);
+  padding: 6rpx;
+  border: 1rpx solid var(--line);
+  border-radius: 999rpx;
+  background: var(--paper-deep);
   grid-template-columns: 1fr 1fr;
+  gap: 6rpx;
 }
 
 .record-tab,
@@ -92,11 +100,11 @@ button.record-tab {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 86rpx;
+  min-height: 74rpx;
   padding: 0 12rpx;
   align-items: center;
   justify-content: center;
-  border-bottom: 8rpx solid transparent;
+  border-radius: 999rpx;
   color: var(--ink-soft);
   font-size: 25rpx;
   font-weight: 700;
@@ -116,8 +124,15 @@ button.record-tab {
 }
 
 .record-tab.is-active {
-  border-bottom-color: var(--accent);
-  color: var(--ink);
+  color: #ffffff;
+  background: var(--accent);
+  box-shadow: 0 4rpx 12rpx rgba(102, 8, 116, 0.22);
+}
+
+/* 选中态下小圆标要与主色区分开，否则在紫底上看不见。 */
+.record-tab.is-active text {
+  color: var(--accent-deep);
+  background: #ffffff;
 }
 
 .me-loading {

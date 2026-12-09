@@ -19,6 +19,13 @@ interface AssetView extends NfcAssetWithFound {
   writeText: string;
   lastWrittenLabel: string;
   foundViews: FoundView[];
+  /**
+   * 卡片底部那一排图标动作。
+   *
+   * 放在视图模型里而不是写死在 wxml：文案（「写入标签」/「重写标签」）依赖
+   * `writeState`，写死在模板里就得在 wxml 里塞三元表达式，一多就看不清。
+   */
+  actions: Array<{ key: string; label: string }>;
 }
 
 const STATUS_TEXT: Record<NfcAssetStatus, string> = {
@@ -27,6 +34,17 @@ const STATUS_TEXT: Record<NfcAssetStatus, string> = {
   found: "有招领",
   returned: "已找回"
 };
+
+/**
+ * 把数据集伪造成一个 TouchEvent。
+ *
+ * 图标动作统一走一个分发器（便于 wxml 里用 wx:for 渲染），但底下的
+ * `writeAsset` / `changeStatus` 等各自从 `event.currentTarget.dataset` 取参，
+ * 不该为了这次改版把它们全部改签名 —— 那样会动到已有逻辑。
+ */
+function syntheticEvent(dataset: Record<string, string>): WechatMiniprogram.TouchEvent {
+  return { currentTarget: { dataset } } as unknown as WechatMiniprogram.TouchEvent;
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : "操作没有完成，请稍后重试";
@@ -43,6 +61,13 @@ function assetView(asset: NfcAssetWithFound): AssetView {
           ? "待写入标签"
           : "待配置并写入",
     lastWrittenLabel: asset.lastWrittenAt ? formatDateTime(asset.lastWrittenAt) : "",
+    actions: [
+      { key: "edit", label: "编辑" },
+      { key: "write", label: asset.writeState === "written" ? "重写" : "写入" },
+      { key: "status", label: "状态" },
+      { key: "preview", label: "预览" },
+      { key: "unbind", label: "解绑" }
+    ],
     foundViews: asset.foundItems.map((item) => ({
       ...item,
       statusLabel: statusLabel(item.status),
@@ -94,6 +119,42 @@ Page({
   editAsset(event: WechatMiniprogram.TouchEvent) {
     const id = String(event.currentTarget.dataset.id);
     wx.navigateTo({ url: `/pages/nfc-edit/index?id=${encodeURIComponent(id)}` });
+  },
+
+  /**
+   * 卡片底部那一排图标动作的统一入口。
+   *
+   * 只做转发，不复制各自逻辑：写入要走写卡流程、状态要弹选择器、
+   * 解绑要二次确认，这些都是已有方法已经处理好的事情。
+   */
+  handleAssetAction(event: WechatMiniprogram.TouchEvent) {
+    const { id, action, status } = event.currentTarget.dataset as {
+      id: string;
+      action: string;
+      status: string;
+    };
+    const forwarded = syntheticEvent({ id, status });
+
+    switch (action) {
+      case "edit":
+        this.editAsset(forwarded);
+        return;
+      case "write":
+        this.writeAsset(forwarded);
+        return;
+      case "status":
+        this.changeStatus(forwarded);
+        return;
+      case "preview":
+        void this.previewTag(forwarded);
+        return;
+      case "unbind":
+        this.removeAsset(forwarded);
+        return;
+      default:
+        // 未知动作不静默吞掉：新增动作时忘了接分发器会在这里暴露。
+        wx.showToast({ title: "这个操作暂不可用", icon: "none" });
+    }
   },
 
   writeAsset(event: WechatMiniprogram.TouchEvent) {

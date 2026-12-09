@@ -1,30 +1,52 @@
+/* ============================================================
+   头部（风格稿：紫色底 + 吉祥物圆片 + 大字标题 + 奶油黄按钮）
+   ============================================================ */
 .hero {
   position: relative;
   overflow: hidden;
-  padding: 28rpx 32rpx 150rpx;
-  border-bottom: 4rpx solid var(--academy-gold);
-  background: linear-gradient(155deg, #660874 0%, #4e065a 58%, #340740 100%);
+  /* 底部留出足够内边距：白色卡片要「压」在头部上（负 margin），
+     留白不够的话卡片会盖住按钮，看起来像叠错了层。 */
+  padding: 40rpx 32rpx 132rpx;
+  background: linear-gradient(170deg, var(--hero-from) 0%, var(--hero-to) 100%);
   color: #ffffff;
 }
 
+/* 左下角的浅色圆环。设计稿里是「紫色大圆 + 一部分被卡片盖住」，
+   这里用一组同心的 border/shadow 画出来，不引图片。 */
 .hero__ripple {
   position: absolute;
-  right: -160rpx;
-  bottom: -200rpx;
-  width: 480rpx;
-  height: 480rpx;
+  right: -168rpx;
+  bottom: -216rpx;
+  width: 520rpx;
+  height: 520rpx;
   border: 2rpx solid rgba(255, 255, 255, 0.12);
   border-radius: 50%;
   box-shadow:
-    0 0 0 36rpx rgba(255, 255, 255, 0.05),
-    0 0 0 76rpx rgba(169, 124, 62, 0.08);
+    0 0 0 40rpx rgba(255, 255, 255, 0.05),
+    0 0 0 84rpx rgba(255, 255, 255, 0.03);
   pointer-events: none;
+}
+
+/* 吉祥物圆片。
+   设计稿把吉祥物放在一块比头部略浅的圆底上，让它在紫底上「浮」起来；
+   直接放透明 PNG 会显得边缘发脏（PNG 的边缘不是纯透明渐变）。 */
+.hero__mascot {
+  position: absolute;
+  z-index: 1;
+  top: 44rpx;
+  right: 40rpx;
+  width: 250rpx;
+  height: 250rpx;
+  padding: 16rpx;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  box-shadow: 0 14rpx 30rpx rgba(24, 5, 32, 0.22);
 }
 
 /* 品牌区的一次性入场。这是整个小程序里**唯一**一处纯粹的「到达感」动效，
    放在这里而不是列表项，理由是：列表项每次刷新都会重新入场，而失物招领是
    「读」的界面，内容不断挪动会直接伤害可读性 —— 那属于宁可不动的一类。
-   而校徽代表这个小程序的身份，启动时到达一次是恰当的欢迎，不是干扰。
+   而这个小程序的身份在这里，启动时到达一次是恰当的欢迎，不是干扰。
 
    420ms 超过常规 UI 的 300ms 上限，是有意的：这条曲线前段走得快、后段极慢，
    实际观感比 200ms 的线性位移更短促；它也是一次性的，不会反复打断用户。
@@ -33,10 +55,9 @@
    会读成「凭空冒出来」。 */
 .hero__brand {
   position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 18rpx;
+  z-index: 2;
+  /* 给右侧吉祥物让位：不让开的话标题会压到圆片上，两者都看不清。 */
+  max-width: 420rpx;
   animation: hero-arrive var(--dur-enter) var(--ease-out) both;
 }
 
@@ -51,27 +72,14 @@
   }
 }
 
-.hero__seal {
-  display: flex;
-  width: 84rpx;
-  height: 84rpx;
-  padding: 6rpx;
-  align-items: center;
-  justify-content: center;
-  border: 2rpx solid rgba(255, 255, 255, 0.55);
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 6rpx 18rpx rgba(28, 6, 37, 0.25);
-  flex: none;
-}
-
-.hero__seal-img {
-  width: 100%;
-  height: 100%;
-}
-
-.hero__brand-text {
-  min-width: 0;
+/* 眉题。设计稿是英文大写小字，用于标记栏目身份。 */
+.hero__tag {
+  display: block;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 19rpx;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 .hero__name,
@@ -79,89 +87,52 @@
   display: block;
 }
 
+/* 主标题。设计稿的字号明显大于正文（这是整个页面最大的一行字），
+   所以用 60rpx 并交给衬线族 —— 大字号下衬线才立得住。 */
 .hero__name {
+  margin-top: 14rpx;
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 40rpx;
+  font-size: 60rpx;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  line-height: 1.1;
+  letter-spacing: 0.04em;
+  line-height: 1.16;
 }
 
 .hero__subname {
-  margin-top: 6rpx;
-  color: rgba(242, 232, 247, 0.88);
-  font-size: 20rpx;
-  letter-spacing: 0.06em;
+  margin-top: 12rpx;
+  color: rgba(242, 232, 247, 0.86);
+  font-size: 24rpx;
+  letter-spacing: 0.04em;
 }
 
-.hero__tag {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  min-height: 46rpx;
-  align-items: center;
-  margin-top: 38rpx;
-  padding: 4rpx 18rpx;
-  border: 1.5rpx solid rgba(247, 235, 215, 0.45);
-  border-radius: 999rpx;
-  color: #f9e6c4;
-  background: rgba(255, 255, 255, 0.12);
-  font-size: 20rpx;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-}
-
-.hero__title {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  max-width: 560rpx;
-  margin-top: 22rpx;
-  color: #ffffff;
-  font-family: var(--font-display);
-  font-size: 54rpx;
-  font-weight: 700;
-  line-height: 1.18;
-  flex-direction: column;
-}
-
-.hero__title-accent {
-  color: #f8dfa9;
-}
-
-.hero__copy {
-  position: relative;
-  z-index: 1;
-  display: block;
-  max-width: 470rpx;
-  margin-top: 18rpx;
-  color: rgba(242, 232, 247, 0.88);
-  font-size: 23rpx;
-  line-height: 1.75;
-}
-
+/* 主按钮：奶油黄 + 墨字（对比度 13.70:1，见 app.wxss 的 token 说明）。
+   这是设计稿里最醒目的一块颜色，用来把「发布」从紫色背景里拎出来。 */
 .hero__cta,
 button.hero__cta {
   position: relative;
   z-index: 2;
-  width: 300rpx;
-  margin-top: 28rpx;
-  border: 2rpx solid rgba(248, 223, 169, 0.85);
-  border-radius: 14rpx;
-  color: #480554;
-  background: linear-gradient(135deg, #fffdf8, #f7ebd7);
-  box-shadow: 0 8rpx 22rpx rgba(24, 5, 32, 0.28);
+  display: inline-flex;
+  width: auto;
+  min-height: 82rpx;
+  align-items: center;
+  margin-top: 34rpx;
+  padding: 0 34rpx;
+  border: 0;
+  border-radius: 999rpx;
+  color: var(--ink);
+  background: var(--cream);
+  box-shadow: 0 10rpx 24rpx rgba(24, 5, 32, 0.24);
+  font-size: 28rpx;
+  font-weight: 700;
 }
 
-.hero__mascot {
-  position: absolute;
-  z-index: 1;
-  right: -12rpx;
-  bottom: 72rpx;
-  width: 228rpx;
-  height: 236rpx;
-  filter: drop-shadow(0 14rpx 18rpx rgba(28, 6, 37, 0.28));
+/* 按钮里的「＋」单独给一点右边距与字号：它比正文略大，
+   紧贴文字会显得挤。 */
+.hero__cta-plus {
+  margin-right: 10rpx;
+  font-size: 32rpx;
+  line-height: 1;
 }
 
 .home-content {
@@ -187,46 +158,91 @@ button.hero__cta {
   font-weight: 700;
 }
 
+/* 检索框。
+   风格稿把它分成三段：琥珀色的「寻」字块、带放大镜的输入区、紫色检索按钮。
+   三段之间**不留边框线**，只靠底色区分 —— 用分隔线会变回「表格」的样子。 */
 .search-box {
   display: grid;
   overflow: hidden;
-  min-height: 88rpx;
+  min-height: 92rpx;
   border: 1.5rpx solid var(--line-strong);
-  border-radius: 14rpx;
+  border-radius: 18rpx;
   background: #fcfaff;
-  grid-template-columns: 76rpx minmax(0, 1fr) 112rpx;
+  grid-template-columns: 84rpx minmax(0, 1fr) 148rpx;
 }
 
+/* 「寻」字块。用琥珀色而不是主紫色：满屏紫色里需要一个暖色锚点，
+   而且它与「AI 语义搜索」的黄色按钮同族，颜色语言统一。 */
 .search-box__glyph {
   display: flex;
   height: 100%;
   align-items: center;
   justify-content: center;
-  border-right: 1rpx solid var(--line);
-  color: var(--accent);
+  color: var(--amber-deep);
   font-family: var(--font-display);
-  font-size: 34rpx;
+  font-size: 38rpx;
+  font-weight: 700;
+}
+
+/* 输入区。放大镜必须放在**包裹层**上：`input` 在小程序里不支持
+   `::before` / `::after`，直接挂在 input 上不会有任何效果（也不会报错）。 */
+.search-box__field {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.search-box__lens {
+  position: absolute;
+  left: 16rpx;
+  width: 20rpx;
+  height: 20rpx;
+  border: 2rpx solid var(--line-strong);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.search-box__lens::after {
+  content: "";
+  position: absolute;
+  right: -8rpx;
+  bottom: -6rpx;
+  width: 12rpx;
+  height: 2rpx;
+  border-radius: 2rpx;
+  background: var(--line-strong);
+  transform: rotate(45deg);
+  transform-origin: left center;
 }
 
 .search-box__input {
-  height: 84rpx;
-  padding: 0 18rpx;
+  height: 88rpx;
+  padding: 0 16rpx 0 48rpx;
+  flex: 1;
+  min-width: 0;
 }
 
+/* 检索按钮：紫色圆角胶囊，与输入框有间距而不是贴满一整列。
+   贴满时会读成「输入框的一部分」，割裂了两者的主次。 */
 .search-box__submit,
 button.search-box__submit {
   display: flex;
-  width: 100%;
-  height: 100%;
+  width: auto;
   min-width: 0;
-  padding: 0 10rpx;
+  align-self: center;
+  justify-self: end;
+  min-height: 64rpx;
+  margin-right: 14rpx;
+  padding: 0 26rpx;
   align-items: center;
   justify-content: center;
-  border-radius: 0;
+  border-radius: 16rpx;
   color: #ffffff;
   background: var(--accent);
   font-size: 25rpx;
   font-weight: 700;
+  box-shadow: 0 6rpx 14rpx rgba(102, 8, 116, 0.2);
 }
 
 .search-actions {
@@ -243,11 +259,19 @@ button.search-box__submit {
   margin-left: 14rpx;
 }
 
+/* AI 语义搜索：风格稿是奶油黄底 + 虚线感边框。
+   用 --cream 而不是 amber-soft，是为了与头部主按钮用同一个黄色语言。 */
 .button--ai,
 button.button--ai {
-  border-color: rgba(176, 111, 29, 0.35);
-  color: var(--amber-ink);
-  background: linear-gradient(135deg, #fdf3e2, var(--amber-soft));
+  border-color: rgba(169, 124, 62, 0.42);
+  border-radius: 999rpx;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+/* 更多筛选：白底描边胶囊。 */
+.search-actions .button--secondary {
+  border-radius: 999rpx;
 }
 
 .type-tabs {
@@ -255,7 +279,7 @@ button.button--ai {
   margin-top: 20rpx;
   padding: 6rpx;
   border: 1rpx solid var(--line);
-  border-radius: 14rpx;
+  border-radius: 999rpx;
   background: var(--paper-deep);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6rpx;
@@ -270,7 +294,7 @@ button.type-tab {
   padding: 0 8rpx;
   align-items: center;
   justify-content: center;
-  border-radius: 10rpx;
+  border-radius: 999rpx;
   color: var(--ink-soft);
   font-size: 24rpx;
   font-weight: 700;
@@ -282,6 +306,7 @@ button.type-tab.is-active {
   background: var(--accent);
   box-shadow: 0 4rpx 12rpx rgba(102, 8, 116, 0.22);
 }
+
 
 .landmark-strip {
   margin-top: 20rpx;

@@ -1,12 +1,14 @@
 .publish-hero {
-  padding: 38rpx 32rpx 50rpx;
-  border-bottom: 3rpx solid var(--academy-gold);
-  background: linear-gradient(155deg, #660874 0%, #480554 100%);
+  /* 底部留白要够：下面的白卡用负 margin 压上来（见 .publish-content）。
+     实测「文案底边 − 白卡顶边」只差 11px，也就是文案再长一个字就会被盖住 ——
+     太贴了。这里给足余量，让「压上来」看起来是有意的层次，而不是快撞上了。 */
+  padding: 60rpx 32rpx 76rpx;
+  background: linear-gradient(170deg, var(--hero-from) 0%, var(--hero-to) 100%);
   color: #ffffff;
 }
 
 .publish-hero .eyebrow {
-  color: #f8dfa9;
+  color: rgba(255, 255, 255, 0.82);
 }
 
 .publish-hero__title {
@@ -15,21 +17,26 @@
   margin-top: 12rpx;
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: 50rpx;
+  font-size: 52rpx;
   font-weight: 700;
-  line-height: 1.22;
+  line-height: 1.2;
 }
 
 .publish-hero__copy {
   display: block;
-  margin-top: 16rpx;
-  color: rgba(242, 232, 247, 0.88);
+  margin-top: 14rpx;
+  color: rgba(242, 232, 247, 0.86);
   font-size: 23rpx;
-  line-height: 1.75;
+  line-height: 1.7;
 }
 
+/* 白卡压在紫色头部之上 —— 风格稿的核心版式。
+   负 margin 的幅度要明显小于头部的底部内边距，否则文案迟早会被盖住。 */
 .publish-content {
-  margin-top: 34rpx;
+  position: relative;
+  z-index: 2;
+  margin-top: -28rpx;
+  padding-bottom: 40rpx;
 }
 
 .nfc-resolve-card {
@@ -101,35 +108,65 @@
   gap: 16rpx;
 }
 
+/* 两张并排的类型卡。风格稿把它们画成「图标圆片 + 主标题 + 副标题」，
+   选中态是紫色描边 + 淡紫底；未选中的图标圆片是奶油黄。 */
 .type-choice__item,
 button.type-choice__item {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 126rpx;
-  align-items: center;
-  justify-content: center;
-  padding: 18rpx;
-  border: 1.5rpx solid var(--line-strong);
-  border-radius: 14rpx;
-  background: #fcfaff;
+  min-height: 168rpx;
+  align-items: flex-start;
+  padding: 22rpx;
+  border: 2rpx solid var(--line);
+  border-radius: 20rpx;
+  background: #ffffff;
   flex-direction: column;
-  font-size: 23rpx;
-  font-weight: 700;
-  gap: 4rpx;
+  text-align: left;
 }
 
 .type-choice__item.is-selected,
 button.type-choice__item.is-selected {
-  border: 2rpx solid var(--accent);
-  color: var(--accent-deep);
+  border-color: var(--accent);
   background: var(--accent-soft);
 }
 
+/* 图标圆片。用网格把字形居中：`text` 的行高在不同机型上不一致，
+   只靠 flex 居中会有一两像素的偏移。 */
 .type-choice__glyph {
+  display: flex;
+  width: 68rpx;
+  height: 68rpx;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--accent-deep);
+  background: var(--cream);
   font-family: var(--font-display);
-  font-size: 42rpx;
-  line-height: 1.1;
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.type-choice__item.is-selected .type-choice__glyph {
+  background: #ffffff;
+}
+
+/* 「我丢了东西」/「我拾到了东西」。副标题要弱于主标题。 */
+.type-choice__label {
+  display: block;
+  margin-top: 16rpx;
+  color: var(--ink);
+  font-size: 26rpx;
+  font-weight: 700;
+}
+
+.type-choice__sub {
+  display: block;
+  margin-top: 4rpx;
+  color: var(--ink-soft);
+  font-size: 21rpx;
+  line-height: 1.5;
 }
 
 .picker-control {
@@ -188,11 +225,15 @@ button.photo-item__remove {
   line-height: 1;
 }
 
+/* 添加图片的三个格子。风格稿把它们画成与图片**同样大小**的圆角卡
+   （图标在上、文字在下），而不是一排细长按钮 —— 这样在有图/没图两种
+   状态下，网格的行高都一致，不会跳。
+
+   注意**不能**写 `grid-column: span 3`：那会把这三个格子整体挤到下一行，
+   于是只放了一张图时，右侧两个空格白着、添加格却掉到第二行。
+   让它们跟图片一样只占一格，自然填进剩余位置即可。 */
 .photo-actions {
-  display: grid;
-  height: 176rpx;
-  grid-template-rows: 1fr 1fr;
-  gap: 10rpx;
+  display: contents;
 }
 
 .photo-action,
@@ -200,24 +241,115 @@ button.photo-action {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: 76rpx;
+  height: 176rpx;
   padding: 0 10rpx;
   align-items: center;
   justify-content: center;
-  border: 2rpx dashed var(--line-strong);
-  border-radius: 12rpx;
+  border: 1.5rpx solid var(--line-strong);
+  border-radius: 14rpx;
   color: var(--ink-soft);
-  background: var(--paper-deep);
-  flex-direction: row;
-  font-size: 20rpx;
-  gap: 8rpx;
+  background: #fcfaff;
+  flex-direction: column;
+  font-size: 21rpx;
 }
 
-.photo-action__glyph {
-  color: var(--accent);
-  font-family: var(--font-display);
-  font-size: 28rpx;
-  font-weight: 700;
+.photo-action__text {
+  margin-top: 12rpx;
+  font-size: 21rpx;
+  line-height: 1;
+}
+
+/* ---------- 三个图标，纯 CSS 画（同导航栏与底部导航的理由）---------- */
+
+/* 相机：机身 + 顶部取景凸起 + 镜头。 */
+.photo-action__cam {
+  position: relative;
+  width: 40rpx;
+  height: 30rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 6rpx;
+}
+
+.photo-action__cam::before {
+  content: "";
+  position: absolute;
+  top: -9rpx;
+  left: 50%;
+  width: 16rpx;
+  height: 9rpx;
+  border: 3rpx solid currentColor;
+  border-bottom: 0;
+  border-radius: 4rpx 4rpx 0 0;
+  transform: translateX(-50%);
+}
+
+.photo-action__cam::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 12rpx;
+  height: 12rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* 相册：一个方框 + 里面的山峰与太阳。 */
+.photo-action__pic {
+  position: relative;
+  width: 40rpx;
+  height: 34rpx;
+  border: 3rpx solid currentColor;
+  border-radius: 6rpx;
+}
+
+.photo-action__pic::before {
+  content: "";
+  position: absolute;
+  bottom: 4rpx;
+  left: 5rpx;
+  width: 22rpx;
+  height: 14rpx;
+  border-top: 3rpx solid currentColor;
+  border-left: 3rpx solid currentColor;
+  transform: skewX(-30deg) rotate(45deg) scale(0.7);
+  transform-origin: left bottom;
+}
+
+.photo-action__pic::after {
+  content: "";
+  position: absolute;
+  top: 5rpx;
+  right: 6rpx;
+  width: 6rpx;
+  height: 6rpx;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 加号。 */
+.photo-action__plus {
+  position: relative;
+  width: 34rpx;
+  height: 34rpx;
+}
+
+.photo-action__plus::before,
+.photo-action__plus::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 30rpx;
+  height: 3rpx;
+  border-radius: 3rpx;
+  background: currentColor;
+  transform: translate(-50%, -50%);
+}
+
+.photo-action__plus::after {
+  transform: translate(-50%, -50%) rotate(90deg);
 }
 
 .publish-progress {
@@ -229,8 +361,14 @@ button.photo-action {
   font-size: 22rpx;
 }
 
-.submit-button {
+/* 提交按钮。风格稿是圆角胶囊（与头部的主按钮同一形状语言），
+   但底色仍是主紫色 —— 这一页的背景是白的，紫色在这里承担
+   「主操作」的对比，与头部那张奶油黄按钮的角色不同。 */
+.submit-button,
+button.submit-button {
   margin-top: 24rpx;
+  border-radius: 999rpx;
+  min-height: 92rpx;
 }
 
 .publish-boundary {

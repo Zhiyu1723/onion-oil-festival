@@ -139,6 +139,12 @@ Page({
   data: {
     loading: true,
     error: "",
+    /**
+     * 「状态栏 + 自定义导航栏」的高度（rpx），由 measureNavSpace 按真机算。
+     * 顶部浮层用它让位；兜底 100 是「状态栏 20px + 导航栏 44px」在
+     * 常规屏（750/375）上的换算结果。
+     */
+    navSpace: 100,
     items: [] as ItemSummary[],
     filter: "all" as MapFilter,
 
@@ -212,7 +218,60 @@ Page({
   viewSeeded: false,
 
   onLoad() {
+    this.measureNavSpace();
     void this.loadItems();
+  },
+
+  /**
+   * 量出「状态栏 + 自定义导航栏」占的高度，交给 WXSS 给顶部浮层让位。
+   *
+   * 为什么必须在 JS 里量：这一页是自定义导航栏（`navigationStyle: custom`），
+   * 于是 `100vh` 里**包含**了状态栏那一段；而状态栏高度各家机型不同
+   * （刘海屏 44px+，老机型 20px）。浮层的 `top` 写死一个数值，在刘海屏上
+   * 就会被导航栏压住。
+   *
+   * 算法与 app-navbar 组件里的一致（胶囊上边距 = 胶囊顶 - 状态栏高，
+   * 栏高 = 胶囊高 + 上边距 × 2），只是这里只需要一个总和。
+   */
+  measureNavSpace() {
+    let statusBarHeight = 20;
+    let barHeight = 44;
+    try {
+      const info = typeof wx.getWindowInfo === "function"
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      if (info && typeof info.statusBarHeight === "number") {
+        statusBarHeight = info.statusBarHeight;
+      }
+    } catch {
+      // 用兜底值。
+    }
+    try {
+      const capsule = wx.getMenuButtonBoundingClientRect();
+      if (capsule && capsule.height > 0 && capsule.top > 0) {
+        const gap = capsule.top - statusBarHeight;
+        barHeight = capsule.height + (gap > 0 ? gap : 4) * 2;
+      }
+    } catch {
+      // 用兜底值。
+    }
+    /*
+     * WXSS 用的是 rpx，而这两个接口返回的是 px。`setData` 没法直接产出 rpx，
+     * 所以按 750 / 屏宽 换算 —— 屏幕宽 375 时正好 1px = 2rpx。
+     * 换算比例取不到就用 2（绝大多数机型的实际比例）。
+     */
+    let ratio = 2;
+    try {
+      const info = typeof wx.getWindowInfo === "function"
+        ? wx.getWindowInfo()
+        : wx.getSystemInfoSync();
+      if (info && info.windowWidth > 0) {
+        ratio = 750 / info.windowWidth;
+      }
+    } catch {
+      // 用兜底比例。
+    }
+    this.setData({ navSpace: Math.round((statusBarHeight + barHeight) * ratio) });
   },
 
   onShow() {

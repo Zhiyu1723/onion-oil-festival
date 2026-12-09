@@ -1,4 +1,4 @@
-<view class="map-page">
+<view class="map-page" style="--nav-space: {{navSpace}}rpx;">
   <!--
     地图铺满整屏，控件浮在上面。
     这样地图本身就有「一整张图」的分量，而不是列表里的一张插图。
@@ -16,6 +16,13 @@
     `MapContext.includePoints()`，它调用一次生效一次，不受组件更新影响。
     详见 utils/map-view.ts。
   -->
+  <!--
+    自定义导航栏。它盖在地图画布之上（画布绝对定位铺满），
+    所以不会把地图压小；顶部浮层则用 --nav-space 让开它。
+    navSpace 由 index.ts 按真机几何算出。
+  -->
+  <app-navbar title="校园地图" left="home" more />
+
   <map
     id="campus-map"
     class="map-page__canvas"

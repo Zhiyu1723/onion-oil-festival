@@ -1,4 +1,5 @@
 <view class="page-wrap page-wrap--plain">
+  <app-navbar title="信息详情" left="back" />
   <view wx:if="{{loading}}" class="detail-loading">
     <view class="detail-loading__mark"></view>
     <text>正在读取公开线索…</text>
