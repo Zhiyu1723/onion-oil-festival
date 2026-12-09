@@ -98,7 +98,7 @@
    ============================================================ */
 .app-navbar--on-light .app-navbar__left,
 .app-navbar--on-light .app-navbar__more {
-  background: rgba(102, 8, 116, 0.08);
+  background: rgba(107, 74, 135, 0.08);
 }
 
 .app-navbar--on-light .app-navbar__title {

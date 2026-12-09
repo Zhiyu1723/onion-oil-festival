@@ -19,9 +19,9 @@
   /* 不支持 env() 的旧 WebView 会丢弃整条简写声明，导致底部安全区留白消失。 */
   padding: 12rpx 24rpx 12rpx;
   padding: 12rpx 24rpx calc(12rpx + env(safe-area-inset-bottom));
-  border-top: 1rpx solid rgba(102, 8, 116, 0.14);
+  border-top: 1rpx solid rgba(107, 74, 135, 0.14);
   background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 -6rpx 24rpx rgba(72, 5, 84, 0.06);
+  box-shadow: 0 -6rpx 24rpx rgba(74, 48, 96, 0.06);
 }
 
 .app-tabbar__inner {
@@ -94,7 +94,7 @@ button.app-tabbar__item {
   justify-content: center;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 6rpx 16rpx rgba(102, 8, 116, 0.28);
+  box-shadow: 0 6rpx 16rpx rgba(107, 74, 135, 0.28);
   font-size: 28rpx;
 }
 

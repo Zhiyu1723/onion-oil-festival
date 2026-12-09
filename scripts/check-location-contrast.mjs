@@ -11,6 +11,8 @@
  * 所以这里把新配对逐个算出来，不靠目测。
  */
 
+import { requireTokens } from "./design-tokens.mjs";
+
 /** WCAG 相对亮度。 */
 function relativeLuminance([r, g, b]) {
   const channel = (value) => {
@@ -44,29 +46,55 @@ function contrast(foreground, background) {
 }
 
 /**
- * 设计令牌（取自 apps/miniapp/miniprogram/app.wxss）。
+ * 设计令牌：**从 app.wxss 解析**，不在这里写副本。
  *
- * 直接写死在这里而不是去解析 WXSS：解析器一旦有偏差，算出来的就是
- * 假数据。这些值变动很少，而且下面会断言它们与文件一致。
+ * 这里原先是写死的一份副本，注释还写着「下面会断言它们与文件一致」——
+ * 而那个断言从未实现。于是改 app.wxss 里的紫色时，本脚本仍拿旧值算出一堆
+ * 「达标」，屏幕上却已经是另一组颜色：比没有检查更糟，因为它给的是虚假的放心。
+ * 现在统一走 scripts/design-tokens.mjs，两者不可能不一致。
+ *
+ * 驼峰名是为了少改下面的 PAIRS；解析出来的是 `--kebab-case`。
  */
+const RAW = requireTokens([
+  "--paper",
+  "--paper-raised",
+  "--paper-deep",
+  "--ink",
+  "--ink-soft",
+  "--line",
+  "--line-strong",
+  "--accent",
+  "--accent-deep",
+  "--accent-mid",
+  "--accent-soft",
+  "--accent-faint",
+  "--amber",
+  "--amber-soft",
+  "--amber-ink",
+  "--amber-deep",
+  "--success"
+]);
+
 const TOKENS = {
-  paper: "#f7f4fb",
-  paperRaised: "#ffffff",
-  paperDeep: "#eee7f6",
-  ink: "#24172f",
-  inkSoft: "#5f4f70",
-  line: "#ddd0ea",
-  lineStrong: "#9f87b4",
-  accent: "#660874",
-  accentDeep: "#480554",
-  accentMid: "#7f2592",
-  accentSoft: "#f2e8f7",
-  accentFaint: "#cca8e3",
-  amber: "#b06f1d",
-  amberSoft: "#f7e6c9",
-  amberInk: "#5a340b",
-  amberDeep: "#96591a",
-  success: "#245c44",
+  paper: RAW["--paper"],
+  paperRaised: RAW["--paper-raised"],
+  paperDeep: RAW["--paper-deep"],
+  ink: RAW["--ink"],
+  inkSoft: RAW["--ink-soft"],
+  line: RAW["--line"],
+  lineStrong: RAW["--line-strong"],
+  accent: RAW["--accent"],
+  accentDeep: RAW["--accent-deep"],
+  accentMid: RAW["--accent-mid"],
+  accentSoft: RAW["--accent-soft"],
+  accentFaint: RAW["--accent-faint"],
+  amber: RAW["--amber"],
+  amberSoft: RAW["--amber-soft"],
+  amberInk: RAW["--amber-ink"],
+  amberDeep: RAW["--amber-deep"],
+  success: RAW["--success"],
+  /* 输入框 placeholder 的颜色。它没有对应的令牌（是组件里直接写的字面值），
+     所以仍然在这里给出；改那个字面值时也要改这里。 */
   placeholder: "#746b7f"
 };
 
@@ -201,18 +229,31 @@ console.log(
  * 白字压浅紫是个很自然的想法（浅紫看起来够深），但实测不达标：
  * 浅紫越浅越糟，最浅的 #b57ecb 只有 3.08:1。
  * 这正是「浅紫」只能做底色、不能做实心按钮底的原因。
+ *
+ * 阶梯里的前十档是**旧配色**（原来的清华紫族，最深的 #660874）留下的对照，
+ * 故意不跟着设计令牌走：它记录的是当初选色时的推理过程，不是当前取值。
+ * 当前取值由上面的 TOKENS 从 app.wxss 解析，所以末尾补上新配色的两档，
+ * 让这份对照与今天实际在用的颜色能对上。
  */
 console.log("\n  ── 参考：白字压各级浅紫（说明为什么浅紫只能当底色）──");
 const ladder = [
   "#f3e8f8", "#efe0f6", "#ead9f3", "#e6d2f0", "#ddc4ea",
-  "#cca8e3", "#b57ecb", "#9a5cb8", "#7f2592", "#660874"
+  "#cca8e3", "#b57ecb", "#9a5cb8", "#7f2592", "#660874",
+  TOKENS.accentSoft, TOKENS.accent
 ];
 for (const color of ladder) {
   const ratio = contrast("#ffffff", color);
   const ok = ratio >= 4.5;
+  const tag =
+    color === TOKENS.accentSoft
+      ? "   ← 当前配色：只当底色"
+      : color === TOKENS.accent
+        ? "   ← 当前配色：实底紫"
+        : "";
   console.log(
     `  ${ok ? "✓" : "·"} 白字 on ${color}  ${ratio.toFixed(2).padStart(6)}:1` +
-      (ok ? "" : "   ← 不达标")
+      (ok ? "" : "   ← 不达标") +
+      tag
   );
 }
 

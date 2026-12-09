@@ -3,10 +3,10 @@
   overflow: hidden;
   width: 100%;
   margin-bottom: 24rpx;
-  border: 1.5rpx solid rgba(102, 8, 116, 0.14);
+  border: 1.5rpx solid rgba(107, 74, 135, 0.14);
   border-radius: 22rpx;
   background: var(--paper-raised);
-  box-shadow: 0 6rpx 22rpx rgba(72, 5, 84, 0.07);
+  box-shadow: 0 6rpx 22rpx rgba(74, 48, 96, 0.07);
   grid-template-columns: 96rpx minmax(0, 1fr);
 }
 
@@ -21,7 +21,7 @@
 .item-card__stub {
   display: flex;
   padding: 24rpx 10rpx;
-  border-right: 1.5rpx dashed rgba(102, 8, 116, 0.2);
+  border-right: 1.5rpx dashed rgba(107, 74, 135, 0.2);
   align-items: center;
   background: linear-gradient(180deg, #fbf0db 0%, var(--amber-soft) 100%);
   color: var(--amber-ink);

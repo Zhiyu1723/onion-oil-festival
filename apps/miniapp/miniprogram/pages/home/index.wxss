@@ -42,7 +42,10 @@
   height: 230rpx;
   padding: 14rpx;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.16);
+  /* 概念图里吉祥物后面那片浅紫，实测就是**白色叠加**出来的：
+     解开叠加比例约 24%。原来 0.16 在深紫上够用，但头部改成概念图的
+     浅紫之后，同样的白色叠上去几乎看不出来了（浅底上加白，差值本来就小）。 */
+  background: rgba(255, 255, 255, 0.24);
   box-shadow: 0 14rpx 30rpx rgba(24, 5, 32, 0.22);
 }
 
@@ -209,7 +212,7 @@ button.search-box__submit {
   background: var(--accent);
   font-size: 25rpx;
   font-weight: 700;
-  box-shadow: 0 6rpx 14rpx rgba(102, 8, 116, 0.2);
+  box-shadow: 0 6rpx 14rpx rgba(107, 74, 135, 0.2);
 }
 
 .search-actions {
@@ -271,7 +274,7 @@ button.type-tab {
 button.type-tab.is-active {
   color: #ffffff;
   background: var(--accent);
-  box-shadow: 0 4rpx 12rpx rgba(102, 8, 116, 0.22);
+  box-shadow: 0 4rpx 12rpx rgba(107, 74, 135, 0.22);
 }
 
 
@@ -291,7 +294,7 @@ button.landmark-chip {
   padding: 0 20rpx;
   align-items: center;
   justify-content: center;
-  border: 1rpx solid rgba(102, 8, 116, 0.2);
+  border: 1rpx solid rgba(107, 74, 135, 0.2);
   border-radius: 999rpx;
   color: var(--ink-soft);
   background: #f8f4fc;
@@ -685,4 +688,4 @@ button.map-entry {
   }
 }
 
-
+

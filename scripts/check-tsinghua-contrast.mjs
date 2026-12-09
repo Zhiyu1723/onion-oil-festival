@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { requireTokens } from "./design-tokens.mjs";
+
 /**
  * 校验「清华紫做强调色」在 WCAG 对比度下是否可用。
  *
@@ -255,11 +257,19 @@ console.log("\n═══ 九、风格稿的奶油黄按钮（必须 4.5:1）═�
  */
 const CREAM = "#f5e7b4";
 const CREAM_DEEP = "#ecdb9c";
+/*
+ * 头部底色从令牌读，不写死。
+ *
+ * 这一行原本写的是 `#6b0d7b`（旧的深紫）。配色换成概念图的浅紫之后，
+ * 它算的就是一个**屏幕上已经不存在的颜色**了 —— 参考性的历史结论可以带旧值，
+ * 但「奶油黄按钮压在头部上够不够显眼」是当前事实，必须用当前的值。
+ */
+const HERO_FROM = requireTokens(["--hero-from"])["--hero-from"];
 const CREAM_PAIRS = [
   ["按钮文字（--ink）", "#24172f", CREAM],
   ["按压态按钮文字（--ink）", "#24172f", CREAM_DEEP],
   ["误用白字（反面教材）", "#ffffff", CREAM],
-  ["按钮色压在头部紫上（非文字）", CREAM, "#6b0d7b"]
+  ["按钮色压在头部紫上（非文字）", CREAM, HERO_FROM]
 ];
 for (const [label, fg, bg] of CREAM_PAIRS) {
   const r = ratio(fg, bg);

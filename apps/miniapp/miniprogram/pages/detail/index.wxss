@@ -114,10 +114,10 @@
 .image-swiper {
   height: 440rpx;
   margin-bottom: 30rpx;
-  border: 1.5rpx solid rgba(102, 8, 116, 0.16);
+  border: 1.5rpx solid rgba(107, 74, 135, 0.16);
   border-radius: 22rpx;
   background: var(--paper-deep);
-  box-shadow: 0 8rpx 26rpx rgba(72, 5, 84, 0.08);
+  box-shadow: 0 8rpx 26rpx rgba(74, 48, 96, 0.08);
 }
 
 .detail-image {
@@ -170,10 +170,10 @@
 .claim-panel {
   margin-top: 30rpx;
   padding: 28rpx;
-  border: 1.5rpx solid rgba(102, 8, 116, 0.16);
+  border: 1.5rpx solid rgba(107, 74, 135, 0.16);
   border-radius: 22rpx;
   background: var(--paper-raised);
-  box-shadow: 0 8rpx 24rpx rgba(72, 5, 84, 0.07);
+  box-shadow: 0 8rpx 24rpx rgba(74, 48, 96, 0.07);
 }
 
 .owner-panel {

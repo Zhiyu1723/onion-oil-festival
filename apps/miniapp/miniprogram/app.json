@@ -10,7 +10,7 @@
     "pages/nfc-edit/index"
   ],
   "window": {
-    "navigationBarBackgroundColor": "#660874",
+    "navigationBarBackgroundColor": "#705288",
     "navigationBarTextStyle": "white",
     "navigationBarTitleText": "宝贝回家 · 水木书院",
     "backgroundColor": "#f7f4fb",

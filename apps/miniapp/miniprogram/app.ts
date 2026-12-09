@@ -39,9 +39,18 @@ async function bootstrapSession(): Promise<void> {
 
 App({
   onLaunch() {
+    /*
+     * 原生导航栏底色与头部渐变的起色一致（app.wxss 的 --hero-from / --nav-bg）。
+     *
+     * 这里必须是字面值：`wx.setNavigationBarColor` 走的是原生层，
+     * 读不到 WXSS 的自定义属性。改配色时这三处要一起改
+     * （app.json 的 navigationBarBackgroundColor、app.wxss 的 --nav-bg），
+     * 漏掉任何一处都会在页面顶部露出一条颜色不同的带子。
+     * 白字压在这上面是 6.46:1，达标。
+     */
     wx.setNavigationBarColor({
       frontColor: "#ffffff",
-      backgroundColor: "#660874"
+      backgroundColor: "#705288"
     });
 
     // 云托管模式下必须先 init，否则 wx.cloud.callContainer 和

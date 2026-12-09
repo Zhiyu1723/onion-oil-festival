@@ -1,4 +1,13 @@
-.editor-hero { padding: 38rpx 32rpx 42rpx; color: #fff; background: linear-gradient(150deg,#660874,#480554); }
+/*
+ * 这一页的头部是**字面色**，不是 var(--hero-from)/var(--hero-to)。
+ * 原因：这一页是整屏的编辑器，头部只露出一条窄带，看不出渐变的层次，
+ * 所以当初直接写死了一深一浅两个值 —— 也正因如此，改配色时它最容易被漏掉
+ * （其它页面引用令牌，会自动跟着变）。现在改成引用令牌，
+ * `.editor-hero` 与其它页面共用同一组头部色。
+ *
+ * 注意这两行是**压缩成一行**的，改动时别把注释插进声明中间。
+ */
+.editor-hero { padding: 38rpx 32rpx 42rpx; color: #fff; background: linear-gradient(150deg, var(--hero-from), var(--hero-to)); }
 .editor-hero .eyebrow { color: #f8dfa9; }
 .editor-hero__title { display: block; margin: 10rpx 0 12rpx; font-family: var(--font-display); font-size: 42rpx; font-weight: 700; }
 .editor-hero > text:last-child { color: rgba(255,255,255,.82); font-size: 23rpx; line-height: 1.7; }

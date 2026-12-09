@@ -126,7 +126,7 @@ button.record-tab {
 .record-tab.is-active {
   color: #ffffff;
   background: var(--accent);
-  box-shadow: 0 4rpx 12rpx rgba(102, 8, 116, 0.22);
+  box-shadow: 0 4rpx 12rpx rgba(107, 74, 135, 0.22);
 }
 
 /* 选中态下小圆标要与主色区分开，否则在紫底上看不见。 */
@@ -289,10 +289,10 @@ button.my-claim-card {
   display: block;
   width: 100%;
   padding: 26rpx;
-  border: 1.5rpx solid rgba(102, 8, 116, 0.16);
+  border: 1.5rpx solid rgba(107, 74, 135, 0.16);
   border-radius: 20rpx;
   background: var(--paper-raised);
-  box-shadow: 0 6rpx 22rpx rgba(72, 5, 84, 0.07);
+  box-shadow: 0 6rpx 22rpx rgba(74, 48, 96, 0.07);
   text-align: left;
 }
 
@@ -405,7 +405,7 @@ button.link-check__button {
   min-width: 0;
   margin: 0 16rpx 0 0;
   padding: 0 22rpx;
-  border: 1.5rpx solid rgba(102, 8, 116, 0.28);
+  border: 1.5rpx solid rgba(107, 74, 135, 0.28);
   border-radius: 10rpx;
   color: var(--accent-deep);
   background: var(--paper-raised);

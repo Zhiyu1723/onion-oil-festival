@@ -24,11 +24,11 @@
   --ink-soft: #5f4f70;
   --line: #ddd0ea;
   --line-strong: #9f87b4;
-  --accent: #660874;
-  --accent-deep: #480554;
-  --accent-mid: #7f2592;
-  --accent-soft: #f2e8f7;
-  --accent-faint: #cca8e3;
+  --accent: #6b4a87;
+  --accent-deep: #4a3060;
+  --accent-mid: #7d5a99;
+  --accent-soft: #efe6f5;
+  --accent-faint: #c3a6d8;
   --academy-gold: #a97c3e;
   --academy-gold-soft: #f7ebd7;
   --amber: #b06f1d;
@@ -52,16 +52,25 @@
      奶油黄压在头部紫上也有 8.62:1，做「非文字」的块状元素同样够用。 */
   --cream: #f5e7b4;
   --cream-deep: #ecdb9c;
-  /* 头部底色。比 --accent 略深、更「实」，用来把叠在上面的白卡衬出来。
-     同色相、只降明度，所以与主色不会打架。 */
-  --hero-from: #6b0d7b;
-  --hero-to: #4a0656;
+  /* ---------- 头部渐变 ----------
+     取自 UI 概念图的实测色（frontend-qa/concept-home.jpg）：
+     概念图的头部是**偏冷的灰紫** #705288（H=273°、S=39%），
+     而原来的 #6b0d7b 是 H=289°、S=89% —— 又深又红，和插画、和概念图都不是一家人。
+     这两端都从概念图里取：起色就是概念图的头部色本身，
+     终色取概念图里那圈深紫装饰的色调，同色相只压明度。
+
+     注意**比 --accent 亮**：它的职责是把上方的白字衬清楚、
+     把下方的白卡托起来，而不是当强调色。
+     白字压在这两端分别是 6.46:1 与 8.09:1（见 scripts/check-tsinghua-contrast.mjs），
+     都够读；副标题与眉题这类小字也都在 4.5:1 以上。 */
+  --hero-from: #705288;
+  --hero-to: #604478;
   /* 自定义导航栏的底色。默认与头部渐变的起色一致，这样状态栏区域
      与页面头部是同一个颜色，不会出现一条色带。
      写成字面值而不是 var(--hero-from)：自定义组件用的是
      `apply-shared` 样式隔离，页面里定义的变量不一定能作用到组件内部，
      字号/颜色这类要跨组件生效的值必须是静态的。 */
-  --nav-bg: #6b0d7b;
+  --nav-bg: #705288;
   /* 叠在头部上的白卡圆角。设计稿用三档里最大的一档：
      圆角小了，白卡读起来像「拼接」而不是「浮起」。 */
   --radius-card: 11px;
@@ -267,7 +276,7 @@ button.button--primary {
   border-color: var(--accent);
   color: #ffffff;
   background: linear-gradient(135deg, var(--accent-mid), var(--accent) 60%, var(--accent-deep));
-  box-shadow: 0 4px 10px rgba(102, 8, 116, 0.24);
+  box-shadow: 0 4px 10px rgba(107, 74, 135, 0.24);
 }
 
 .button--primary[disabled],
@@ -280,7 +289,7 @@ button.button--primary[disabled] {
 
 .button--secondary,
 button.button--secondary {
-  border-color: rgba(102, 8, 116, 0.22);
+  border-color: rgba(107, 74, 135, 0.22);
   color: var(--accent-deep);
   background: var(--paper-raised);
 }
@@ -301,10 +310,10 @@ button.button--danger {
 }
 
 .card {
-  border: 0.75px solid rgba(102, 8, 116, 0.14);
+  border: 0.75px solid rgba(107, 74, 135, 0.14);
   border-radius: 11px;
   background: var(--paper-raised);
-  box-shadow: 0 4px 13px rgba(72, 5, 84, 0.08);
+  box-shadow: 0 4px 13px rgba(74, 48, 96, 0.08);
 }
 
 .field {
@@ -1630,7 +1639,7 @@ button.touch-link {
    ============================================================ */
 .app-navbar--on-light .app-navbar__left,
 .app-navbar--on-light .app-navbar__more {
-  background: rgba(102, 8, 116, 0.08);
+  background: rgba(107, 74, 135, 0.08);
 }
 
 .app-navbar--on-light .app-navbar__title {
@@ -1773,9 +1782,9 @@ button.found-item { display: flex; width: 100%; padding: 8px 0; align-items: cen
   /* 不支持 env() 的旧 WebView 会丢弃整条简写声明，导致底部安全区留白消失。 */
   padding: 6px 12px 6px;
   padding: 6px 12px calc(6px + env(safe-area-inset-bottom));
-  border-top: 0.5px solid rgba(102, 8, 116, 0.14);
+  border-top: 0.5px solid rgba(107, 74, 135, 0.14);
   background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 -3px 12px rgba(72, 5, 84, 0.06);
+  box-shadow: 0 -3px 12px rgba(74, 48, 96, 0.06);
 }
 
 .app-tabbar__inner {
@@ -1848,7 +1857,7 @@ button.app-tabbar__item {
   justify-content: center;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 3px 8px rgba(102, 8, 116, 0.28);
+  box-shadow: 0 3px 8px rgba(107, 74, 135, 0.28);
   font-size: 14px;
 }
 
