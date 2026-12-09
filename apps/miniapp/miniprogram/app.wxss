@@ -48,6 +48,12 @@ page {
      圆角小了，白卡读起来像「拼接」而不是「浮起」。 */
   --radius-card: 22rpx;
   --radius-card-lg: 30rpx;
+
+  /* 自定义导航栏占的高度（状态栏 + 栏高），供需要让开导航栏的页面使用。
+     地图页用 `style="--nav-space: {{navSpace}}rpx"` 按真机几何覆写它；
+     这里的值只是兜底：结构检查要求每个 `var()` 都能在全局找到定义，
+     而且万一取几何数据失败，兜底值也比没有强。 */
+  --nav-space: 100rpx;
   --success: #245c44;
   --success-soft: #e9f3ec;
   --danger: #953b34;
