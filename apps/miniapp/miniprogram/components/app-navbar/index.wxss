@@ -101,18 +101,28 @@
 /* ---------- 居中标题 ----------
    绝对定位到整条栏的中线。左右两侧的绝对定位元素都在它之上，
    但标题本身宽度受限（max-width），不会压到按钮。 */
+/* 标题：**横向**用绝对定位真正居中（不用 flex 三等分 —— 左右按钮宽度一变，
+   标题就会被挤偏）；**纵向**必须显式定位。
+
+   为什么纵向不能省：`text` 有行高，行高比字号大（默认约 1.2 倍）。只做横向
+   绝对定位的话，标题会从栏顶按行高往下排，行高多出来的那部分被 `.app-navbar__bar`
+   裁掉 —— 症状就是**文字底部被切掉一截**。这个错在静态检查里看不出来，
+   是真实渲染器截图（`wechat-runtime-check.mjs --shot`）抓到的。
+   用 `top: 50%` + `translateY(-50%)` 让它相对栏高真正居中。 */
 .app-navbar__title {
   position: absolute;
+  top: 50%;
   left: 50%;
-  max-width: 46%;
+  max-width: 40%;
   overflow: hidden;
   color: #ffffff;
   font-size: 32rpx;
   font-weight: 700;
   letter-spacing: 0.02em;
+  line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transform: translateX(-50%);
+  transform: translate(-50%, -50%);
 }
 
 /* ---------- 右上角方点阵 ----------
