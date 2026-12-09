@@ -34,7 +34,7 @@
             data-type="lost"
             bindtap="selectType"
             hover-class="is-pressed">
-            <text class="type-choice__glyph" aria-hidden="true">寻</text>
+            <view class="type-choice__glyph icon-search-ink" aria-hidden="true"></view>
             <text class="type-choice__label">寻物</text>
             <text class="type-choice__sub">我丢了东西</text>
           </button>
@@ -43,11 +43,10 @@
             data-type="found"
             bindtap="selectType"
             hover-class="is-pressed">
-            <text class="type-choice__glyph" aria-hidden="true">招</text>
+            <view class="type-choice__glyph icon-tag-ink" aria-hidden="true"></view>
             <text class="type-choice__label">招领</text>
             <text class="type-choice__sub">我拾到了物品</text>
-          </button>
-        </view>
+          </button>        </view>
       </view>
 
       <view class="field">
@@ -213,7 +212,7 @@
               data-source="camera"
               bindtap="addImages"
               hover-class="is-pressed">
-              <view class="photo-action__cam" aria-hidden="true"></view>
+              <view class="photo-action__glyph icon-camera-ink" aria-hidden="true"></view>
               <text class="photo-action__text">拍照</text>
             </button>
             <button
@@ -221,7 +220,7 @@
               data-source="album"
               bindtap="addImages"
               hover-class="is-pressed">
-              <view class="photo-action__pic" aria-hidden="true"></view>
+              <view class="photo-action__glyph icon-album-ink" aria-hidden="true"></view>
               <text class="photo-action__text">相册</text>
             </button>
             <button
@@ -229,7 +228,7 @@
               data-source="album"
               bindtap="addImages"
               hover-class="is-pressed">
-              <view class="photo-action__plus" aria-hidden="true"></view>
+              <view class="photo-action__glyph icon-publish-ink" aria-hidden="true"></view>
               <text class="photo-action__text">补充图片</text>
             </button>
           </view>

@@ -1,4 +1,7 @@
-/* 编辑页复用发布页的表单样式，这里只补充本页特有的部分。 */
+/* 编辑页复用发布页的表单样式，这里只补充本页特有的部分。
+   没有这行 @import 的话，wxml 里那些 `type-choice` / `photo-action` 类名
+   在全局都找不到定义，渲染出来是**裸的字**（图标槽位变成一片空白）。 */
+@import "../publish/index.wxss";
 
 .me-loading {
   display: flex;

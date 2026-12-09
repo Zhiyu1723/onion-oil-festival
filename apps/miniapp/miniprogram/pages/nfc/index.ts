@@ -24,8 +24,13 @@ interface AssetView extends NfcAssetWithFound {
    *
    * 放在视图模型里而不是写死在 wxml：文案（「写入标签」/「重写标签」）依赖
    * `writeState`，写死在模板里就得在 wxml 里塞三元表达式，一多就看不清。
+   *
+   * `icon` 直接给出**图标类名**（`icon-edit-ink` 这样的完整名字），
+   * 不让 wxml 去拼 `asset-action__icon--{{key}}`：
+   * key 是业务语义（`write`），图标名是另一套命名（`rewrite` / `pencil`），
+   * 拼字符串会悄悄拼出一个不存在的类 —— 而且**不会报错**，只是图标空白。
    */
-  actions: Array<{ key: string; label: string }>;
+  actions: Array<{ key: string; label: string; icon: string }>;
 }
 
 const STATUS_TEXT: Record<NfcAssetStatus, string> = {
@@ -62,11 +67,19 @@ function assetView(asset: NfcAssetWithFound): AssetView {
           : "待配置并写入",
     lastWrittenLabel: asset.lastWrittenAt ? formatDateTime(asset.lastWrittenAt) : "",
     actions: [
-      { key: "edit", label: "编辑" },
-      { key: "write", label: asset.writeState === "written" ? "重写" : "写入" },
-      { key: "status", label: "状态" },
-      { key: "preview", label: "预览" },
-      { key: "unbind", label: "解绑" }
+      { key: "edit", label: "编辑", icon: "icon-edit-ink" },
+      {
+        key: "write",
+        label: asset.writeState === "written" ? "重写" : "写入",
+        icon: "icon-rewrite-ink"
+      },
+      { key: "status", label: "状态", icon: "icon-status-ink" },
+      { key: "preview", label: "预览", icon: "icon-preview-ink" },
+      /*
+       * 解绑用危险色：它是这一排里唯一不可逆的动作。
+       * 颜色不能靠 `currentColor`（图标是背景图），所以直接换成 danger 色版。
+       */
+      { key: "unbind", label: "解绑", icon: "icon-unbind-danger" }
     ],
     foundViews: asset.foundItems.map((item) => ({
       ...item,

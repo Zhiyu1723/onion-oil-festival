@@ -6,7 +6,7 @@
     <text class="nfc-hero__copy">碰一碰，进入预填招领页</text>
     <view class="nfc-hero__actions">
       <button class="button nfc-hero__primary" bindtap="goCreate" hover-class="is-pressed">
-        <text class="nfc-hero__plus" aria-hidden="true">＋</text>
+        <view class="nfc-hero__plus icon-publish-ink" aria-hidden="true"></view>
         <text>录入 NFC 物品</text>
       </button>
       <button class="button nfc-hero__secondary" bindtap="scanTag" loading="{{scanning}}" hover-class="is-pressed">
@@ -30,7 +30,7 @@
         <view class="asset-card__head">
           <image wx:if="{{item.imageUrl}}" class="asset-card__image" src="{{item.imageUrl}}" mode="aspectFill" />
           <view wx:else class="asset-card__placeholder" aria-hidden="true">
-            <view class="asset-card__tag"></view>
+            <view class="asset-card__tag icon-tag-accent"></view>
           </view>
           <view class="asset-card__heading">
             <text class="asset-card__name">{{item.name}}</text>
@@ -61,7 +61,7 @@
             data-status="{{item.status}}"
             bindtap="handleAssetAction"
             hover-class="is-pressed">
-            <view class="asset-action__icon asset-action__icon--{{action.key}}" aria-hidden="true"></view>
+            <view class="asset-action__icon {{action.icon}}" aria-hidden="true"></view>
             <text class="asset-action__label">{{action.label}}</text>
           </button>
         </view>

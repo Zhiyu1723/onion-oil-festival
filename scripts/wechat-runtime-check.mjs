@@ -555,12 +555,23 @@ async function main() {
           null
         );
         record(
-          "非发布者读不到联系方式（申请者与匿名均为 null）",
+          "非发布者读不到联系方式（申请者与匿名均为空）",
           strangerView?.statusCode === 200 &&
             strangerView?.data?.isOwner === false &&
-            strangerView?.data?.ownerContact === null &&
+            /*
+             * 用宽松判空（`== null`）而不是 `=== null`。
+             *
+             * 服务端对「没有联系方式可看」有两种合法表达：
+             *   · 字段存在但为 `null`；
+             *   · 字段**整个不出现在 JSON 里**（序列化时被丢掉）。
+             * 申请者视角拿到的是前者、匿名视角拿到的是后者。安全语义上两者
+             * 都是「读不到」，用 `=== null` 会把后者误判成泄露 —— 这是断言写窄了，
+             * 不是缺陷。宽松判空同时覆盖 `null` 与 `undefined`，
+             * 而**只要真的泄露了联系方式**（对象或字符串），两种写法都会失败。
+             */
+            strangerView?.data?.ownerContact == null &&
             anonView?.statusCode === 200 &&
-            anonView?.data?.ownerContact === null,
+            anonView?.data?.ownerContact == null,
           `申请者 isOwner=${strangerView?.data?.isOwner} ownerContact=${JSON.stringify(strangerView?.data?.ownerContact)}，匿名 ownerContact=${JSON.stringify(anonView?.data?.ownerContact)}`
         );
 

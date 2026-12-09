@@ -2,6 +2,11 @@
   自定义导航栏。
   高度与内边距都来自组件读到的真实机型数据（见 index.ts 的说明），不写死。
   `--nav-bg` 由页面覆写（默认跟随头部紫）；`onLight` 用于浅色头部。
+
+  图标类名由 `left` 与 `onLight` 组合而成，例如：
+    left=search, onLight=false → icon-search-white
+    left=back,   onLight=true  → icon-back-ink
+  所以图标不需要组件自己写任何样式，图形与颜色都在 styles/icons.wxss 里。
 -->
 <view
   class="app-navbar {{onLight ? 'app-navbar--on-light' : ''}}"
@@ -13,7 +18,9 @@
       hover-class="is-pressed"
       aria-role="button"
       aria-label="{{left === 'back' ? '返回上一页' : '回到检索首页'}}">
-      <view class="app-navbar__icon app-navbar__icon--{{left}}" aria-hidden="true"></view>
+      <view
+        class="icon-{{left}}-{{onLight ? 'ink' : 'white'}}"
+        aria-hidden="true"></view>
     </button>
 
     <text class="app-navbar__title">{{title}}</text>
@@ -25,12 +32,9 @@
       hover-class="is-pressed"
       aria-role="button"
       aria-label="更多">
-      <view class="app-navbar__dots" aria-hidden="true">
-        <view class="app-navbar__dot"></view>
-        <view class="app-navbar__dot"></view>
-        <view class="app-navbar__dot"></view>
-        <view class="app-navbar__dot"></view>
-      </view>
+      <view
+        class="icon-more-{{onLight ? 'ink' : 'white'}}"
+        aria-hidden="true"></view>
     </button>
   </view>
 </view>

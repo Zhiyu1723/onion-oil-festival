@@ -1,10 +1,15 @@
 /*
  * 自定义导航栏。
  *
- * 布局用「左绝对定位 + 标题居中」而不是 flex 三等分：
- * 三等分时标题的位置会随左右图标宽度变化而漂移，而设计稿的标题是**正居中**的。
- * 绝对定位让标题的中线恒等于屏幕中线，与胶囊的中线恰好重合。
+ * 布局：左侧动作按钮绝对定位在左边，标题绝对定位在**整条栏的中线**，
+ * 右侧点阵绝对定位在右边。
+ * 不用 flex 三等分 —— 三等分时标题的位置会随左右图标宽度变化而漂移，
+ * 而设计稿的标题是正居中的。
+ *
+ * 图标全部来自 Lucide（`styles/icons.wxss`，在 app.wxss 里全局 @import）。
+ * 图标尺寸由容器的 `font-size` 决定：图标类本身是 `1em` 见方。
  */
+
 .app-navbar {
   position: relative;
   z-index: 80;
@@ -22,93 +27,34 @@
 }
 
 /* ---------- 左侧圆形动作 ---------- */
+
 .app-navbar__left {
   display: flex;
-  width: 64rpx;
-  height: 64rpx;
+  width: 72rpx;
+  height: 72rpx;
   flex: none;
   align-items: center;
   justify-content: center;
-  /* 设计稿里是一块比头部略浅的圆片，让图标从背景里浮出来。
-     颜色走 currentColor（标题色），浅色头部模式下自动转深。 */
+  /* 设计稿里是一块比头部略浅的圆片，让图标从背景里浮出来。 */
   border-radius: 50%;
-  color: #ffffff;
   background: rgba(255, 255, 255, 0.22);
 }
 
-/* 图标统一用 currentColor，浅色头部模式只要改标题色就能整体转深，
-   不必为每个图形再写一套颜色。 */
-.app-navbar__icon {
-  position: relative;
-  width: 32rpx;
-  height: 32rpx;
-}
-
-/* 放大镜：一个圆环 + 一段斜柄。 */
-.app-navbar__icon--search {
-  width: 24rpx;
-  height: 24rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 50%;
-}
-
-.app-navbar__icon--search::after {
-  content: "";
-  position: absolute;
-  right: -10rpx;
-  bottom: -8rpx;
-  width: 14rpx;
-  height: 3rpx;
-  border-radius: 3rpx;
-  background: currentColor;
-  transform: rotate(45deg);
-  transform-origin: left center;
-}
-
-/* 房子：屋顶用一条旋转的矩形，屋身用下方方框。 */
-.app-navbar__icon--home {
-  width: 22rpx;
-  height: 18rpx;
-  margin-top: 10rpx;
-  border: 3rpx solid currentColor;
-  border-top: 0;
-  border-radius: 0 0 4rpx 4rpx;
-}
-
-.app-navbar__icon--home::before {
-  content: "";
-  position: absolute;
-  top: -12rpx;
-  left: 50%;
-  width: 22rpx;
-  height: 22rpx;
-  border-top: 3rpx solid currentColor;
-  border-left: 3rpx solid currentColor;
-  border-radius: 3rpx 0 0 0;
-  transform: translateX(-50%) rotate(45deg);
-}
-
-/* 返回箭头：一个旋转 45° 的两边框，只留左下两边。 */
-.app-navbar__icon--back {
-  width: 20rpx;
-  height: 20rpx;
-  margin-left: 6rpx;
-  border-bottom: 3rpx solid currentColor;
-  border-left: 3rpx solid currentColor;
-  transform: rotate(45deg);
+/*
+ * 图标尺寸的**唯一出口**：容器字号。
+ * 图标自己负责图形与颜色（`icon-*` 类来自 styles/icons.wxss）。
+ */
+.app-navbar__left,
+.app-navbar__more {
+  font-size: 36rpx;
 }
 
 /* ---------- 居中标题 ----------
-   绝对定位到整条栏的中线。左右两侧的绝对定位元素都在它之上，
-   但标题本身宽度受限（max-width），不会压到按钮。 */
-/* 标题：**横向**用绝对定位真正居中（不用 flex 三等分 —— 左右按钮宽度一变，
-   标题就会被挤偏）；**纵向**必须显式定位。
-
-   为什么纵向不能省：`text` 有行高，行高比字号大（默认约 1.2 倍）。只做横向
-   绝对定位的话，标题会从栏顶按行高往下排，行高多出来的那部分被 `.app-navbar__bar`
-   裁掉 —— 症状就是**文字底部被切掉一截**。这个错在静态检查里看不出来，
-   是真实渲染器截图（`wechat-runtime-check.mjs --shot`）抓到的。
-   用 `top: 50%` + `translateY(-50%)` 让它相对栏高真正居中。 */
+   横向：绝对定位到整条栏的中线。
+   纵向：必须显式定位。`text` 有行高（默认约 1.2 倍字号），只做横向绝对定位
+   的话标题会从栏顶按行高往下排，多出来的部分被 `.app-navbar__bar` 裁掉 ——
+   症状是**文字底部缺一截**。这个错静态检查与浏览器预览都看不出来，
+   是真实渲染器截图抓到的，所以 `top: 50%` + `translateY(-50%)` 不能省。 */
 .app-navbar__title {
   position: absolute;
   top: 50%;
@@ -125,78 +71,36 @@
   transform: translate(-50%, -50%);
 }
 
-/* ---------- 右上角方点阵 ----------
-   注意：**微信胶囊在最右侧**，这里用 padding-right 让开了它（见 wxml 的内联样式）。
-   方点阵是页面自己的入口，与胶囊并排但不重叠。 */
+/* ---------- 右上角「更多」 ----------
+   注意：**微信胶囊在最右侧**，这里用 `padding-right` 让开了它（见 wxml 的内联
+   样式）。这个按钮是页面自己的入口，与胶囊并排但不重叠。 */
 .app-navbar__more {
+  position: absolute;
+  top: 50%;
+  right: 24rpx;
   display: flex;
-  width: 56rpx;
-  height: 56rpx;
-  margin-left: auto;
-  flex: none;
+  width: 64rpx;
+  height: 64rpx;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.18);
-}
-
-.app-navbar__dots {
-  display: grid;
-  width: 22rpx;
-  height: 22rpx;
-  grid-template-columns: repeat(2, 1fr);
-  grid-template-rows: repeat(2, 1fr);
-  /* 点与点之间留空隙，紧挨在一起会糊成一个方块。 */
-  gap: 5rpx;
-}
-
-.app-navbar__dot {
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.86);
+  transform: translateY(-50%);
 }
 
 /* ============================================================
    浅色头部模式
    ------------------------------------------------------------
-   详情页的头部是米色/浅紫（用来区分寻物与招领），白图标压在上面看不清。
-   这里把图标与标题转成深色，圆片改成半透明白 —— 保持「圆片托住图标」
-   的同一形状语言，只换明暗，不换结构。
-   用 `--nav-bg` 一律给浅色头部页设成与头部同色，避免出现色带。
+   详情页的头部是米色/浅紫（用来区分寻物与招领），白色图标压在上面看不清。
+   这里换成深色图标，圆片改成半透明紫 —— 保持「圆片托住图标」的同一形状
+   语言，只换明暗，不换结构。
+   同时 `--nav-bg` 要设成与头部同色，否则会出现一条色带。
    ============================================================ */
-.app-navbar--on-light .app-navbar__left {
+.app-navbar--on-light .app-navbar__left,
+.app-navbar--on-light .app-navbar__more {
   background: rgba(102, 8, 116, 0.08);
 }
 
 .app-navbar--on-light .app-navbar__title {
   color: var(--ink);
-}
-
-.app-navbar--on-light .app-navbar__icon--search,
-.app-navbar--on-light .app-navbar__icon--home {
-  border-color: var(--ink);
-}
-
-.app-navbar--on-light .app-navbar__icon--search::after,
-.app-navbar--on-light .app-navbar__icon--back {
-  background: var(--ink);
-}
-
-.app-navbar--on-light .app-navbar__icon--home::before {
-  border-top-color: var(--ink);
-  border-left-color: var(--ink);
-}
-
-/* 返回箭头用的是边框而不是底色，要单独改边框色。 */
-.app-navbar--on-light .app-navbar__icon--back {
-  border-bottom-color: var(--ink);
-  border-left-color: var(--ink);
-  background: transparent;
-}
-
-.app-navbar--on-light .app-navbar__more {
-  background: rgba(102, 8, 116, 0.08);
-}
-
-.app-navbar--on-light .app-navbar__dot {
-  background: rgba(36, 23, 47, 0.72);
 }

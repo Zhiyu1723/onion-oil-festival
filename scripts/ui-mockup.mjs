@@ -40,6 +40,14 @@ const meWxss = readWxss("pages/me/index.wxss");
 const navbarWxss = readWxss("components/app-navbar/index.wxss");
 const tabbarWxss = readWxss("components/app-tabbar/index.wxss");
 const cardWxss = readWxss("components/item-card/index.wxss");
+/*
+ * 图标样式。
+ *
+ * app.wxss 里有一句 `@import "styles/icons.wxss"`，但 `readWxss` 只读文件本身、
+ * **不展开 @import**，所以这里必须单独读一次，否则预览里的图标全是空方块。
+ * （这正好也说明：预览能不能看到图标，取决于有没有把这份样式喂进去。）
+ */
+const iconsWxss = readWxss("styles/icons.wxss");
 
 const ASSETS = "../../apps/miniapp/miniprogram/assets";
 
@@ -56,29 +64,25 @@ const NAV_STYLE =
 const NAV_BAR_STYLE = "height: 40px;";
 
 /**
- * 导航栏里三个纯 CSS 图标所在的元素。
+ * 导航栏。
  *
- * 它们**没有任何样式**（真机上图形全由 app-navbar 的 WXSS 画），
- * 所以这里只补 HTML 侧缺的那一层容器 —— 不写任何外观，
- * 否则就成了「自己画一个好看的图标来自我验证」。
+ * 图标不再是「结构 + WXSS 画的形状」，而是**真实的图标类**
+ * （`icon-search-white` 等，来自 styles/icons.wxss）：图形与颜色都在
+ * data URI 里，HTML 侧只需要那个类名 —— 与真机上完全一致，
+ * 不需要（也不应该）在预览里另画一份。
  */
-function icon(kind) {
-  return `<view class="app-navbar__icon app-navbar__icon--${kind}"></view>`;
-}
-
 function navbar({ title, left, more = false }) {
   return `
     <div class="app-navbar" style="${NAV_STYLE}">
       <div class="app-navbar__bar" style="${NAV_BAR_STYLE}">
-        <button class="app-navbar__left">${icon(left)}</button>
+        <button class="app-navbar__left">
+          <view class="icon-${left}-white"></view>
+        </button>
         <text class="app-navbar__title">${title}</text>
         ${
           more
             ? `<button class="app-navbar__more">
-                 <view class="app-navbar__dots">
-                   <view class="app-navbar__dot"></view><view class="app-navbar__dot"></view>
-                   <view class="app-navbar__dot"></view><view class="app-navbar__dot"></view>
-                 </view>
+                 <view class="icon-more-white"></view>
                </button>`
             : ""
         }
@@ -90,11 +94,14 @@ function navbar({ title, left, more = false }) {
 /**
  * 底部导航。
  *
- * 图标与加号的图形同样由 app-tabbar 的 WXSS 画，这里只搭结构。
  * `.app-tabbar__inner` 这一层**不能漏**：五项之所以横排，靠的就是它上面的
  * `grid-template-columns: repeat(5, ...)`。漏掉它，五个按钮会竖向堆成一列、
  * 整条导航变成页面中段一块透明区域 —— 这正是第一次截图里出现过的假象，
  * 差点被当成「代码写错了」去改样式。
+ *
+ * 图标与真机同一套：未选中 `soft` 色版、选中 `accent` 色版。
+ * 颜色只能靠换类名（背景图里 `currentColor` 不生效），预览也照这个来，
+ * 否则预览看起来对了、真机却是另一个颜色。
  */
 function tabbar(active) {
   const items = [
@@ -110,19 +117,21 @@ function tabbar(active) {
         ${items
           .map(([kind, label, key]) => {
             const isPrimary = kind === "publish";
+            const isActive = key === active;
             const cls = [
               "app-tabbar__item",
               isPrimary ? "app-tabbar__item--primary" : "",
-              key === active ? "is-active" : ""
+              isActive ? "is-active" : ""
             ]
               .filter(Boolean)
               .join(" ");
             const glyph = isPrimary
               ? `<view class="app-tabbar__plus">
-                   <view class="app-tabbar__plus-bar"></view>
-                   <view class="app-tabbar__plus-bar app-tabbar__plus-bar--v"></view>
+                   <view class="icon-publish-white"></view>
                  </view>`
-              : `<view class="app-tabbar__icon app-tabbar__icon--${kind}"></view>`;
+              : `<view class="app-tabbar__icon app-tabbar__icon icon-${kind}-${
+                  isActive ? "accent" : "soft"
+                }"></view>`;
             return `<button class="${cls}">${glyph}<text class="app-tabbar__label">${label}</text></button>`;
           })
           .join("")}
@@ -168,12 +177,12 @@ function homePage() {
         <div class="hero__ripple"></div>
         <image class="hero__mascot" src="${ASSETS}/mascot-mumu.png"></image>
         <div class="hero__brand">
-          <text class="hero__tag">TSINGHUA · LOST &amp; FOUND</text>
+          <text class="hero__tag">TSINGHUA · LOST & FOUND</text>
           <text class="hero__name">宝贝回家</text>
           <text class="hero__subname">清华校园失物招领</text>
         </div>
         <button class="button hero__cta">
-          <text class="hero__cta-plus">＋</text><text>发布信息</text>
+          <view class="icon-publish-ink hero__cta-icon"></view><text>发布信息</text>
         </button>
       </div>
 
@@ -184,7 +193,7 @@ function homePage() {
             <text>检索公开信息</text>
           </div>
           <div class="search-box">
-            <text class="search-box__glyph">寻</text>
+            <view class="search-box__lens icon-search-soft"></view>
             <div class="search-box__field">
               <div class="search-box__lens"></div>
               <input class="search-box__input" placeholder="物品、描述或地点">
@@ -263,12 +272,12 @@ function publishPage() {
             <text class="field__label">信息类型</text>
             <div class="type-choice">
               <button class="type-choice__item is-selected">
-                <text class="type-choice__glyph">寻</text>
+                <view class="type-choice__glyph icon-search-ink"></view>
                 <text class="type-choice__label">寻物</text>
                 <text class="type-choice__sub">我丢了东西</text>
               </button>
               <button class="type-choice__item">
-                <text class="type-choice__glyph">招</text>
+                <view class="type-choice__glyph icon-tag-ink"></view>
                 <text class="type-choice__label">招领</text>
                 <text class="type-choice__sub">我拾到了物品</text>
               </button>
@@ -284,13 +293,13 @@ function publishPage() {
             <div class="photo-grid">
               <div class="photo-actions">
                 <button class="photo-action">
-                  <view class="photo-action__cam"></view><text class="photo-action__text">拍照</text>
+                  <view class="photo-action__glyph icon-camera-ink"></view><text class="photo-action__text">拍照</text>
                 </button>
                 <button class="photo-action">
-                  <view class="photo-action__pic"></view><text class="photo-action__text">相册</text>
+                  <view class="photo-action__glyph icon-album-ink"></view><text class="photo-action__text">相册</text>
                 </button>
                 <button class="photo-action">
-                  <view class="photo-action__plus"></view><text class="photo-action__text">补充图片</text>
+                  <view class="photo-action__glyph icon-publish-ink"></view><text class="photo-action__text">补充图片</text>
                 </button>
               </div>
             </div>
@@ -313,16 +322,16 @@ function publishPage() {
 
 /** NFC 页：导航栏 + 紫色头部 + 两张物品卡（含图标动作）。 */
 function nfcPage() {
-  const action = (kind, label, danger = false) => `
-    <button class="asset-action ${danger ? "asset-action--danger" : ""}">
-      <view class="asset-action__icon asset-action__icon--${kind}"></view>
+  const action = (iconName, label, dangerIcon = "") => `
+    <button class="asset-action">
+      <view class="asset-action__icon ${dangerIcon || iconName}"></view>
       <text class="asset-action__label">${label}</text>
     </button>
   `;
   const card = (name, category, statusText, statusKey, description, write, actions) => `
     <div class="asset-card card">
       <div class="asset-card__head">
-        <div class="asset-card__placeholder"><view class="asset-card__tag"></view></div>
+        <div class="asset-card__placeholder"><view class="asset-card__tag icon-tag-accent"></view></div>
         <div class="asset-card__heading">
           <text class="asset-card__name">${name}</text>
           <text class="asset-card__category">${category}</text>
@@ -354,7 +363,7 @@ function nfcPage() {
         <text class="nfc-hero__copy">碰一碰，进入预填招领页</text>
         <div class="nfc-hero__actions">
           <button class="button nfc-hero__primary">
-            <text class="nfc-hero__plus">＋</text><text>录入 NFC 物品</text>
+            <view class="icon-publish-ink nfc-hero__plus"></view><text>录入 NFC 物品</text>
           </button>
           <button class="button nfc-hero__secondary"><text>读取一张标签</text></button>
         </div>
@@ -368,11 +377,11 @@ function nfcPage() {
           "active",
           "卡套为深紫色，正面有清华校徽图案，内有校园卡与一张公交卡。",
           "<text>标签已写入</text><text>最近写入 2026-12-08 15:02</text>",
-          action("edit", "编辑") +
-            action("write", "重写") +
-            action("status", "状态") +
-            action("preview", "预览") +
-            action("unbind", "解绑", true)
+            action("icon-edit-ink", "编辑") +
+            action("icon-rewrite-ink", "重写") +
+            action("icon-status-ink", "状态") +
+            action("icon-preview-ink", "预览") +
+            action("", "解绑", "icon-unbind-danger")
         )}
 
         <div class="notice nfc-note">
@@ -440,16 +449,43 @@ function mePage() {
 
 const outDir = path.join(repoRoot, "frontend-qa", "mockup");
 
+/*
+ * 每页的样式组合。
+ * `iconsWxss` 必须在里面：它承载全部图标（data URI 背景图），
+ * 而且 `app.wxss` 里的 `@import` 不会被 `readWxss` 展开。
+ *
+ * 另外这条规则和真机一致：`app-navbar` 是 `app.wxss` 里 `@import` 组件样式的，
+ * 所以这里显式把 navbarWxss / tabbarWxss 各自加上。
+ */
 const homeCss = [
   globalTokens(appWxss),
+  iconsWxss,
   navbarWxss,
   homeWxss,
   cardWxss,
   tabbarWxss
 ];
-const publishCss = [globalTokens(appWxss), navbarWxss, publishWxss, tabbarWxss];
-const nfcCss = [globalTokens(appWxss), navbarWxss, nfcWxss, tabbarWxss];
-const meCss = [globalTokens(appWxss), navbarWxss, meWxss, tabbarWxss];
+const publishCss = [
+  globalTokens(appWxss),
+  iconsWxss,
+  navbarWxss,
+  publishWxss,
+  tabbarWxss
+];
+const nfcCss = [
+  globalTokens(appWxss),
+  iconsWxss,
+  navbarWxss,
+  nfcWxss,
+  tabbarWxss
+];
+const meCss = [
+  globalTokens(appWxss),
+  iconsWxss,
+  navbarWxss,
+  meWxss,
+  tabbarWxss
+];
 
 writePages(outDir, {
   "01-home": { title: "首页 · 检索", css: homeCss, snippet: homePage() },

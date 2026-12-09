@@ -131,8 +131,18 @@ button.type-choice__item.is-selected {
   background: var(--accent-soft);
 }
 
-/* 图标圆片。用网格把字形居中：`text` 的行高在不同机型上不一致，
-   只靠 flex 居中会有一两像素的偏移。 */
+/*
+ * 类型卡左侧的圆片 + 图标（寻物用放大镜、招领用标签）。
+ *
+ * ⚠️ 这里必须用 `background-color`，**不能用 `background` 简写**。
+ * 圆片与图标在**同一个元素**上（`class="type-choice__glyph icon-search-ink"`），
+ * 而图标本身就是一张 `background-image`。`background: var(--cream)` 是简写，
+ * 会把它一起重置成 `none` —— 症状是圆片还在、里面的图标整块消失，且不报任何错。
+ * 选中态改底色同理，只能改 `background-color`。
+ *
+ * 图标用 `icon-*-ink`：圆片是奶油黄，墨色描边在奶油黄上对比度最好
+ * （白在奶油黄上只有 1.24:1，见 app.wxss 的说明）。
+ */
 .type-choice__glyph {
   display: flex;
   width: 68rpx;
@@ -140,16 +150,12 @@ button.type-choice__item.is-selected {
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  color: var(--accent-deep);
-  background: var(--cream);
-  font-family: var(--font-display);
-  font-size: 36rpx;
-  font-weight: 700;
-  line-height: 1;
+  background-color: var(--cream);
+  font-size: 34rpx;
 }
 
 .type-choice__item.is-selected .type-choice__glyph {
-  background: #ffffff;
+  background-color: #ffffff;
 }
 
 /* 「我丢了东西」/「我拾到了东西」。副标题要弱于主标题。 */
@@ -259,97 +265,12 @@ button.photo-action {
   line-height: 1;
 }
 
-/* ---------- 三个图标，纯 CSS 画（同导航栏与底部导航的理由）---------- */
-
-/* 相机：机身 + 顶部取景凸起 + 镜头。 */
-.photo-action__cam {
-  position: relative;
-  width: 40rpx;
-  height: 30rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 6rpx;
-}
-
-.photo-action__cam::before {
-  content: "";
-  position: absolute;
-  top: -9rpx;
-  left: 50%;
-  width: 16rpx;
-  height: 9rpx;
-  border: 3rpx solid currentColor;
-  border-bottom: 0;
-  border-radius: 4rpx 4rpx 0 0;
-  transform: translateX(-50%);
-}
-
-.photo-action__cam::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 12rpx;
-  height: 12rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-/* 相册：一个方框 + 里面的山峰与太阳。 */
-.photo-action__pic {
-  position: relative;
-  width: 40rpx;
-  height: 34rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 6rpx;
-}
-
-.photo-action__pic::before {
-  content: "";
-  position: absolute;
-  bottom: 4rpx;
-  left: 5rpx;
-  width: 22rpx;
-  height: 14rpx;
-  border-top: 3rpx solid currentColor;
-  border-left: 3rpx solid currentColor;
-  transform: skewX(-30deg) rotate(45deg) scale(0.7);
-  transform-origin: left bottom;
-}
-
-.photo-action__pic::after {
-  content: "";
-  position: absolute;
-  top: 5rpx;
-  right: 6rpx;
-  width: 6rpx;
-  height: 6rpx;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-/* 加号。 */
-.photo-action__plus {
-  position: relative;
-  width: 34rpx;
-  height: 34rpx;
-}
-
-.photo-action__plus::before,
-.photo-action__plus::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 30rpx;
-  height: 3rpx;
-  border-radius: 3rpx;
-  background: currentColor;
-  transform: translate(-50%, -50%);
-}
-
-.photo-action__plus::after {
-  transform: translate(-50%, -50%) rotate(90deg);
+/* ---------- 三个图标（Lucide，见 styles/icons.wxss）----------
+   原来是用 border + transform 手画的相机/相册/加号。这类几何形状只要一个
+   比例没算对就完全不成立，真实渲染器截图确认过那一版基本都不对。
+   现在图标是 data URI 背景图，尺寸由这里的 font-size 决定。 */
+.photo-action__glyph {
+  font-size: 40rpx;
 }
 
 .publish-progress {

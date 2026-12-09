@@ -11,13 +11,19 @@
     />
 
     <view class="hero__brand">
-      <text class="hero__tag">TSINGHUA · LOST &amp; FOUND</text>
+      <!--
+        这里写**裸的 `&`**，不写 `&amp;`。
+        样式上有 `text-transform: uppercase`，它会把 `&amp;` 里的字母一起
+        大写，渲染成 `LOST &AMP; FOUND` —— 一个很像乱码的产物。
+        `&` 在小程序模板里可以直接使用（`&&` 才是需要转义的语法字符）。
+      -->
+      <text class="hero__tag">TSINGHUA · LOST & FOUND</text>
       <text class="hero__name">宝贝回家</text>
       <text class="hero__subname">清华校园失物招领</text>
     </view>
 
     <button class="button hero__cta" bindtap="goPublish" hover-class="is-pressed">
-      <text class="hero__cta-plus" aria-hidden="true">＋</text>
+      <view class="hero__cta-icon icon-publish-ink" aria-hidden="true"></view>
       <text>发布信息</text>
     </button>
   </view>
@@ -29,22 +35,24 @@
         <text>检索公开信息</text>
       </view>
 
+      <!--
+        检索框。放大镜图标由 Lucide 提供（`icon-search-soft`）——
+        原来是拿「寻」字当图标，字形语义与「检索」并不对应，
+        用户第一眼会以为是分类标签。
+      -->
       <view class="search-box">
-        <text class="search-box__glyph" aria-hidden="true">寻</text>
-        <view class="search-box__field">
-          <view class="search-box__lens" aria-hidden="true"></view>
-          <input
-            class="search-box__input"
-            value="{{filters.q}}"
-            placeholder="物品、描述或地点"
-            placeholder-class="placeholder"
-            confirm-type="search"
-            focus="{{focusSearch}}"
-            bindinput="onKeywordInput"
-            bindconfirm="onKeywordConfirm"
-            bindblur="onKeywordBlur"
-          />
-        </view>
+        <view class="search-box__lens icon-search-soft" aria-hidden="true"></view>
+        <input
+          class="search-box__input"
+          value="{{filters.q}}"
+          placeholder="物品、描述或地点"
+          placeholder-class="placeholder"
+          confirm-type="search"
+          focus="{{focusSearch}}"
+          bindinput="onKeywordInput"
+          bindconfirm="onKeywordConfirm"
+          bindblur="onKeywordBlur"
+        />
         <button class="search-box__submit" bindtap="search" hover-class="is-pressed">检索</button>
       </view>
 

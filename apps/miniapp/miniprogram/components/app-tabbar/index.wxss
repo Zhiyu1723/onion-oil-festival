@@ -1,3 +1,15 @@
+/*
+ * 底部导航。
+ *
+ * 图标来自 Lucide（`styles/icons.wxss`，在 app.wxss 里全局 @import）。
+ * 图标类本身是 `1em` 见方，所以**尺寸只由这里的 font-size 决定**；
+ * 颜色靠切换图标类名（`icon-<name>-soft` / `icon-<name>-accent`），
+ * 背景图里没法用 currentColor。
+ *
+ * 发布项是个实心圆 + 加号，是设计稿里最醒目的一格：它默认就是强调色，
+ * 选中时只把圆加深，不再叠一层胶囊底色（否则会有两层强调，反而糊）。
+ */
+
 .app-tabbar {
   position: fixed;
   z-index: 90;
@@ -38,8 +50,7 @@ button.app-tabbar__item {
 }
 
 /* 图标与标签的间距用 margin 而不是 flex 的 `gap`：
-   旧版 Android WebView（Chrome < 84）会忽略 `gap`，这里会变成零间距，
-   正好表现为「图标和文字挤在一起、看着没对齐」。margin 到处都支持。 */
+   部分安卓 WebView 对 flex `gap` 支持不完整，用 margin 更稳。 */
 .app-tabbar__item .app-tabbar__icon,
 .app-tabbar__item .app-tabbar__plus {
   margin-bottom: 6rpx;
@@ -53,74 +64,29 @@ button.app-tabbar__item {
   text-align: center;
 }
 
-/* ============================================================
-   图标：全部用纯 CSS 画，不引图标库
-   ------------------------------------------------------------
-   理由有三，都不是偏好问题：
-   1. `<image>` 引 SVG 在部分安卓 WebView 上不渲染（表现为空白）；
-   2. 字体图标要额外带字体文件，且受系统字体回退影响；
-   3. 这几个图形用边框就能画准，还能跟随 currentColor 自动适配选中态。
-   ============================================================ */
-.app-tabbar__icon {
-  position: relative;
-  width: 36rpx;
-  height: 36rpx;
-  color: inherit;
+/* ---------- 图标尺寸：唯一的出口 ----------
+   图标类本身是 `1em` 见方，所以这里设的 font-size 就是图标边长。 */
+
+.app-tabbar__item {
+  font-size: 44rpx;
 }
 
-/* ---------- 检索：放大镜 ---------- */
-.app-tabbar__icon--search {
-  width: 26rpx;
-  height: 26rpx;
-  margin-top: 2rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 50%;
+/* 标签的字号要比图标小得多，所以在 label 上把字号还原回去；
+   图标已经按容器的字号算好宽高了，不会跟着变小。 */
+.app-tabbar__label {
+  font-size: 20rpx;
 }
 
-.app-tabbar__icon--search::after {
-  content: "";
-  position: absolute;
-  right: -11rpx;
-  bottom: -9rpx;
-  width: 15rpx;
-  height: 3rpx;
-  border-radius: 3rpx;
-  background: currentColor;
-  transform: rotate(45deg);
-  transform-origin: left center;
+/* ---------- 选中态 ---------- */
+
+.app-tabbar__item.is-active {
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 
-/* ---------- 地图：折叠地图 ----------
-   折叠感来自两条竖线（折痕）。 */
-.app-tabbar__icon--map {
-  width: 34rpx;
-  height: 26rpx;
-  margin-top: 5rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 4rpx;
-}
+/* ---------- 发布：实心圆 + 加号 ---------- */
 
-.app-tabbar__icon--map::before,
-.app-tabbar__icon--map::after {
-  content: "";
-  position: absolute;
-  top: -3rpx;
-  bottom: -3rpx;
-  width: 3rpx;
-  background: currentColor;
-}
-
-.app-tabbar__icon--map::before {
-  left: 9rpx;
-}
-
-.app-tabbar__icon--map::after {
-  right: 9rpx;
-}
-
-/* ---------- 发布：实心圆 + 加号（设计稿里最醒目的一项）---------- */
 .app-tabbar__plus {
-  position: relative;
   display: flex;
   width: 52rpx;
   height: 52rpx;
@@ -129,90 +95,16 @@ button.app-tabbar__item {
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 6rpx 16rpx rgba(102, 8, 116, 0.28);
+  font-size: 28rpx;
 }
 
-.app-tabbar__plus-bar {
-  position: absolute;
-  width: 22rpx;
-  height: 3rpx;
-  border-radius: 3rpx;
-  background: #ffffff;
+/* 发布项的图标是白色加号（`icon-publish-white`，见 styles/icons.wxss）。 */
+.app-tabbar__plus-icon {
+  font-size: 28rpx;
 }
 
-.app-tabbar__plus-bar--v {
-  transform: rotate(90deg);
-}
-
-/* ---------- NFC：从中心向右扩散的弧线 ----------
-   中心一个圆点，右侧三道同心弧。
-   弧线用「透明边框只留右边」的圆环裁出来，一层比一层大。 */
-.app-tabbar__icon--nfc::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 3rpx;
-  width: 8rpx;
-  height: 8rpx;
-  border-radius: 50%;
-  background: currentColor;
-  transform: translateY(-50%);
-}
-
-.app-tabbar__icon--nfc::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: 34rpx;
-  height: 34rpx;
-  border: 3rpx solid transparent;
-  border-right-color: currentColor;
-  border-radius: 50%;
-  transform: translateY(-50%) rotate(-45deg);
-  box-shadow:
-    -4rpx 0 0 -1rpx currentColor,
-    -8rpx 0 0 -2rpx currentColor;
-}
-
-/* ---------- 我的：人形（头 + 肩）---------- */
-.app-tabbar__icon--me::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 15rpx;
-  height: 15rpx;
-  border: 3rpx solid currentColor;
-  border-radius: 50%;
-  transform: translateX(-50%);
-}
-
-.app-tabbar__icon--me::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 50%;
-  width: 30rpx;
-  height: 16rpx;
-  border: 3rpx solid currentColor;
-  border-bottom: 0;
-  border-radius: 16rpx 16rpx 0 0;
-  transform: translateX(-50%);
-}
-
-/* ---------- 选中态 ----------
-   淡紫胶囊 + 主色。这里**不**改图标尺寸与标签字号，
-   否则选中时整项会「跳」一下。 */
-.app-tabbar__item.is-active,
-button.app-tabbar__item.is-active {
-  color: var(--accent);
-  background: var(--accent-soft);
-}
-
-/* 发布项的胶囊底色会与实心圆抢眼，所以它不取淡紫底，
-   只把中间的圆加深一档来表示选中。 */
-.app-tabbar__item--primary.is-active,
-button.app-tabbar__item--primary.is-active {
+/* 发布项选中时不叠胶囊底色：实心圆本身已经是强调，再加一层会互相削弱。 */
+.app-tabbar__item--primary.is-active {
   background: transparent;
 }
 

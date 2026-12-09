@@ -25,7 +25,7 @@
     "check:motion": "node scripts/check-motion.mjs",
     "check:landmarks": "node --import tsx scripts/check-landmarks.mts",
     "test:miniapp": "node scripts/test-miniapp.mjs",
-    "test": "npm run check:await && npm run check:motion && npm run check:landmarks && npm run test -w @guixun/api && npm run test:miniapp && npm run validate:miniapp",
+    "test": "npm run check:await && npm run check:motion && npm run check:landmarks && npm run check:icons && npm run test -w @guixun/api && npm run test:miniapp && npm run validate:miniapp",
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
     "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
     "miniapp:upload:dev": "node scripts/upload-miniapp.mjs",
@@ -33,7 +33,9 @@
     "wechat:auto": "node scripts/wechat-devtools-verify.mjs --auto",
     "wechat:runtime": "node scripts/wechat-runtime-check.mjs",
     "wechat:preview": "node scripts/wechat-preview.mjs",
-    "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp"
+    "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp",
+    "check:icons": "node scripts/check-icon-background.mjs",
+    "icons:build": "node scripts/icons-build.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

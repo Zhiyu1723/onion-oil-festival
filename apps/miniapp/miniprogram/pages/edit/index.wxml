@@ -26,7 +26,7 @@
               data-type="lost"
               bindtap="selectType"
               hover-class="is-pressed">
-              <text class="type-choice__glyph">寻</text>
+              <view class="type-choice__glyph icon-search-ink" aria-hidden="true"></view>
               <text>我丢了东西</text>
             </button>
             <button
@@ -34,7 +34,7 @@
               data-type="found"
               bindtap="selectType"
               hover-class="is-pressed">
-              <text class="type-choice__glyph">招</text>
+              <view class="type-choice__glyph icon-tag-ink" aria-hidden="true"></view>
               <text>我拾到了东西</text>
             </button>
           </view>
@@ -190,7 +190,7 @@
                 data-source="camera"
                 bindtap="addImages"
                 hover-class="is-pressed">
-                <text class="photo-action__glyph">拍</text>
+                <view class="photo-action__glyph icon-camera-ink" aria-hidden="true"></view>
                 <text>拍照</text>
               </button>
               <button
@@ -198,7 +198,7 @@
                 data-source="album"
                 bindtap="addImages"
                 hover-class="is-pressed">
-                <text class="photo-action__glyph">册</text>
+                <view class="photo-action__glyph icon-album-ink" aria-hidden="true"></view>
                 <text>相册</text>
               </button>
             </view>

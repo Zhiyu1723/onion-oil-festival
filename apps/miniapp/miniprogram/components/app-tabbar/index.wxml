@@ -1,3 +1,9 @@
+<!--
+  底部导航。
+  图标是 Lucide 的 `icon-<名>-<色>` 类（见 styles/icons.wxss）：
+  背景图里没法用 currentColor，所以选中/未选中靠换类名切色，
+  `active` 由页面传入并与每项的 key 比对。
+-->
 <view class="app-tabbar">
   <view class="app-tabbar__inner">
     <button
@@ -6,46 +12,49 @@
       bindtap="switchPage"
       aria-label="信息检索"
       hover-class="is-pressed">
-      <view class="app-tabbar__icon app-tabbar__icon--search" aria-hidden="true"></view>
+      <view class="app-tabbar__icon icon-search-{{active === 'home' ? 'accent' : 'soft'}}" aria-hidden="true"></view>
       <text class="app-tabbar__label">检索</text>
     </button>
+
     <button
       class="app-tabbar__item {{active === 'map' ? 'is-active' : ''}}"
       data-page="map"
       bindtap="switchPage"
       aria-label="校园地图"
       hover-class="is-pressed">
-      <view class="app-tabbar__icon app-tabbar__icon--map" aria-hidden="true"></view>
+      <view class="app-tabbar__icon icon-map-{{active === 'map' ? 'accent' : 'soft'}}" aria-hidden="true"></view>
       <text class="app-tabbar__label">地图</text>
     </button>
+
     <button
       class="app-tabbar__item app-tabbar__item--primary {{active === 'publish' ? 'is-active' : ''}}"
       data-page="publish"
       bindtap="switchPage"
       aria-label="发布信息"
       hover-class="is-pressed">
-      <view class="app-tabbar__plus" aria-hidden="true">
-        <view class="app-tabbar__plus-bar"></view>
-        <view class="app-tabbar__plus-bar app-tabbar__plus-bar--v"></view>
+      <view class="app-tabbar__plus">
+        <view class="app-tabbar__plus-icon icon-publish-white" aria-hidden="true"></view>
       </view>
       <text class="app-tabbar__label">发布</text>
     </button>
+
     <button
       class="app-tabbar__item {{active === 'nfc' ? 'is-active' : ''}}"
       data-page="nfc"
       bindtap="switchPage"
       aria-label="NFC 物品管理"
       hover-class="is-pressed">
-      <view class="app-tabbar__icon app-tabbar__icon--nfc" aria-hidden="true"></view>
+      <view class="app-tabbar__icon icon-nfc-{{active === 'nfc' ? 'accent' : 'soft'}}" aria-hidden="true"></view>
       <text class="app-tabbar__label">NFC</text>
     </button>
+
     <button
       class="app-tabbar__item {{active === 'me' ? 'is-active' : ''}}"
       data-page="me"
       bindtap="switchPage"
       aria-label="我的记录"
       hover-class="is-pressed">
-      <view class="app-tabbar__icon app-tabbar__icon--me" aria-hidden="true"></view>
+      <view class="app-tabbar__icon icon-me-{{active === 'me' ? 'accent' : 'soft'}}" aria-hidden="true"></view>
       <text class="app-tabbar__label">我的</text>
     </button>
   </view>

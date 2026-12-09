@@ -127,12 +127,11 @@ button.hero__cta {
   font-weight: 700;
 }
 
-/* 按钮里的「＋」单独给一点右边距与字号：它比正文略大，
-   紧贴文字会显得挤。 */
-.hero__cta-plus {
+/* 按钮里的加号图标（Lucide）。图标类本身是 1em 见方，
+   所以这里给字号即可；右边距避免贴着文字。 */
+.hero__cta-icon {
   margin-right: 10rpx;
-  font-size: 32rpx;
-  line-height: 1;
+  font-size: 30rpx;
 }
 
 .home-content {
@@ -159,7 +158,7 @@ button.hero__cta {
 }
 
 /* 检索框。
-   风格稿把它分成三段：琥珀色的「寻」字块、带放大镜的输入区、紫色检索按钮。
+   风格稿把它分成三段：左边的放大镜、中间的输入区、右边的紫色检索按钮。
    三段之间**不留边框线**，只靠底色区分 —— 用分隔线会变回「表格」的样子。 */
 .search-box {
   display: grid;
@@ -168,57 +167,22 @@ button.hero__cta {
   border: 1.5rpx solid var(--line-strong);
   border-radius: 18rpx;
   background: #fcfaff;
-  grid-template-columns: 84rpx minmax(0, 1fr) 148rpx;
-}
-
-/* 「寻」字块。用琥珀色而不是主紫色：满屏紫色里需要一个暖色锚点，
-   而且它与「AI 语义搜索」的黄色按钮同族，颜色语言统一。 */
-.search-box__glyph {
-  display: flex;
-  height: 100%;
-  align-items: center;
-  justify-content: center;
-  color: var(--amber-deep);
-  font-family: var(--font-display);
-  font-size: 38rpx;
-  font-weight: 700;
-}
-
-/* 输入区。放大镜必须放在**包裹层**上：`input` 在小程序里不支持
-   `::before` / `::after`，直接挂在 input 上不会有任何效果（也不会报错）。 */
-.search-box__field {
-  position: relative;
-  display: flex;
-  min-width: 0;
+  grid-template-columns: 76rpx minmax(0, 1fr) 148rpx;
   align-items: center;
 }
 
+/* 放大镜。原来是拿「寻」字当图标 —— 字形语义与「检索」并不对应，
+   用户第一眼会当成分类标签。换成 Lucide 的放大镜。
+   图标本身是背景图，尺寸由字号决定：34rpx 时它几乎顶满整个输入栏的行高，
+   视觉上会压过 placeholder 文字，所以收到 28rpx。 */
 .search-box__lens {
-  position: absolute;
-  left: 16rpx;
-  width: 20rpx;
-  height: 20rpx;
-  border: 2rpx solid var(--line-strong);
-  border-radius: 50%;
-  pointer-events: none;
-}
-
-.search-box__lens::after {
-  content: "";
-  position: absolute;
-  right: -8rpx;
-  bottom: -6rpx;
-  width: 12rpx;
-  height: 2rpx;
-  border-radius: 2rpx;
-  background: var(--line-strong);
-  transform: rotate(45deg);
-  transform-origin: left center;
+  justify-self: center;
+  font-size: 28rpx;
 }
 
 .search-box__input {
   height: 88rpx;
-  padding: 0 16rpx 0 48rpx;
+  padding: 0 16rpx 0 0;
   flex: 1;
   min-width: 0;
 }
@@ -729,3 +693,5 @@ button.map-entry {
     transform: rotate(360deg);
   }
 }
+
+
