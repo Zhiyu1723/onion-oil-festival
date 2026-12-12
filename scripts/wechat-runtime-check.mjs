@@ -113,8 +113,23 @@ function createClient(socket) {
 }
 
 const results = [];
+
+/**
+ * 所有被 `record` 用过的断言名。
+ *
+ * 为什么需要它：`WRITE_CHECKS` 那份「跳过名单」是**按名字**去匹配断言结果的，
+ * 而名字是手写的字符串。曾经出现过这样的情况：断言被改名（`…均为 null` →
+ * `…均为空`），但跳过名单里还是旧名 —— 于是那条被跳过的检查既没进结果、
+ * 也没报错，最终的「N 项未通过」里凭空少了一项，而打印出来的失败原因
+ * 还指向另一条断言。查起来会以为是业务缺陷。
+ *
+ * 下面在脚本结尾用这份集合校验名单，名字对不上就明确报出来。
+ */
+const recordedNames = new Set();
+
 function record(name, ok, detail = "") {
   results.push({ name, ok, detail });
+  recordedNames.add(name);
   console.log(
     `  ${ok ? "OK  " : "FAIL"}  ${name}${detail ? `\n         ${detail}` : ""}`
   );
@@ -129,6 +144,9 @@ function record(name, ok, detail = "") {
  */
 function skip(name, detail = "") {
   results.push({ name, ok: true, skipped: true, detail });
+  // 跳过也要登记名字：否则结尾的自检会把「本轮确实是跳过的」误判成
+  // 「名字写错了」，把一次正常的限流报成脚本缺陷。
+  recordedNames.add(name);
   console.log(`  SKIP  ${name}${detail ? `\n         ${detail}` : ""}`);
 }
 
@@ -372,12 +390,16 @@ async function main() {
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
     // 写链路后续各项的名称，供不可达/限流时统一标记为跳过。
+    //
+    // 这些字符串必须与下面 `record(...)` 调用里的名字**逐字相同**：
+    // 它们是按名字匹配的。脚本结尾会用 recordedNames 校验，对不上会明确报错，
+    // 不会再出现「改名后漏掉一项」这种静默失败。
     const WRITE_CHECKS = [
       "运行环境可上传图片（data URL → 服务端落盘）",
       "运行环境可发布信息（含上传的图片）",
       "发布者本人可读到自己的联系方式（ownerContact）",
       "运行环境可编辑自己发布的信息",
-      "非发布者读不到联系方式（申请者与匿名均为 null）",
+      "非发布者读不到联系方式（申请者读不到 + 匿名被拒）",
       "运行环境可提交认领申请",
       "重复认领被拒绝（409）",
       "发布者能看到申请及其联系方式",
@@ -385,6 +407,23 @@ async function main() {
       "运行环境可删除自己发布的信息",
       "删除后条目确实不可读（清理干净）"
     ];
+
+    /*
+     * 要跳过的项，按**名字**取，不用下标切片。
+     *
+     * 这里原先是 `WRITE_CHECKS.slice(3)`，意思是「发布之后的都跳过」。
+     * 但列表第 3 项（下标 2）正好是「发布者本人可读到联系方式」，
+     * 于是限流时这一项既没被 record、也没被 skip —— **静默消失**，
+     * 24 项里只出 23 项，而人多半盯着失败数、不会去数总数。
+     * 下标是错的，名字是对的；所以改成从某个名字开始取。
+     */
+    const checksAfter = (name) => {
+      const at = WRITE_CHECKS.indexOf(name);
+      if (at < 0) {
+        throw new Error(`WRITE_CHECKS 里没有「${name}」，跳过范围无法确定`);
+      }
+      return WRITE_CHECKS.slice(at);
+    };
 
     // 先确认配置的地址可达。若配置成局域网地址而当前网络不通（换了网络环境
     // 或没跑 miniapp:lan），后续写链路会全线失败——那是环境问题，不是缺陷。
@@ -439,7 +478,7 @@ async function main() {
           "运行环境可发布信息（含上传的图片）",
           "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑"
         );
-        for (const name of WRITE_CHECKS.slice(3)) {
+        for (const name of checksAfter("发布者本人可读到自己的联系方式（ownerContact）")) {
           skip(
             name,
             "已触发服务端限流（创建条目：每用户 10 分钟 6 次），请等几分钟后重跑"
@@ -554,25 +593,34 @@ async function main() {
           undefined,
           null
         );
+        /*
+         * 匿名视角：服务端**要求先登录**，所以这里期待的是 401，而不是 200。
+         *
+         * 这条断言原先写的是「匿名也能 200、只是看不到联系方式」——
+         * 那是**想当然**：实测匿名请求拿到的是
+         * `401 {"error":{"code":"LOGIN_REQUIRED"}}`。公开信息也要先进入小程序
+         * 完成微信登录，这是门禁的设计，不是缺陷。
+         *
+         * 断言写错比没有断言更糟：它把「匿名被挡住了」这条真实的安全事实
+         * 记成了一条永远失败的检查，而详细信息里又只印 isOwner 与 ownerContact，
+         * 看不出状态码，于是每次都被当成联系方式泄露去查。
+         *
+         * 现在两件事一起断言：
+         *   1. 匿名被拒（401）；
+         *   2. **响应体里不含联系方式**（防的是「报错时把数据一起带出来」，
+         *      只判状态码是防不住这种泄露的）。
+         */
+        const anonBody = JSON.stringify(anonView?.data ?? {});
         record(
-          "非发布者读不到联系方式（申请者与匿名均为空）",
+          "非发布者读不到联系方式（申请者读不到 + 匿名被拒）",
           strangerView?.statusCode === 200 &&
             strangerView?.data?.isOwner === false &&
-            /*
-             * 用宽松判空（`== null`）而不是 `=== null`。
-             *
-             * 服务端对「没有联系方式可看」有两种合法表达：
-             *   · 字段存在但为 `null`；
-             *   · 字段**整个不出现在 JSON 里**（序列化时被丢掉）。
-             * 申请者视角拿到的是前者、匿名视角拿到的是后者。安全语义上两者
-             * 都是「读不到」，用 `=== null` 会把后者误判成泄露 —— 这是断言写窄了，
-             * 不是缺陷。宽松判空同时覆盖 `null` 与 `undefined`，
-             * 而**只要真的泄露了联系方式**（对象或字符串），两种写法都会失败。
-             */
             strangerView?.data?.ownerContact == null &&
-            anonView?.statusCode === 200 &&
-            anonView?.data?.ownerContact == null,
-          `申请者 isOwner=${strangerView?.data?.isOwner} ownerContact=${JSON.stringify(strangerView?.data?.ownerContact)}，匿名 ownerContact=${JSON.stringify(anonView?.data?.ownerContact)}`
+            anonView?.statusCode === 401 &&
+            !anonBody.includes("runtime-owner-contact"),
+          `申请者 isOwner=${strangerView?.data?.isOwner} ownerContact=${JSON.stringify(strangerView?.data?.ownerContact)}；` +
+            `匿名 → HTTP ${anonView?.statusCode ?? "无响应"} ${String(anonView?.data?.error?.code ?? "")}，` +
+            `响应体${anonBody.includes("runtime-owner-contact") ? "★ 含联系方式" : "不含联系方式"}`
         );
 
         const claim = await apiRequest(
@@ -654,7 +702,7 @@ async function main() {
         // 分别记录真实原因：只报「没有创建出第二个身份的条目」会掩盖
         // 究竟是限流、登录失败，还是其它错误码。
         for (const name of [
-          "非发布者读不到联系方式（申请者与匿名均为 null）",
+          "非发布者读不到联系方式（申请者读不到 + 匿名被拒）",
           "运行环境可提交认领申请",
           "重复认领被拒绝（409）",
           "发布者能看到申请及其联系方式",
@@ -687,13 +735,29 @@ async function main() {
     } else {
       // 走到这里说明「发布」那一步已经判定过并记过结果了（上传也可能已记），
       // 所以只能补记录它之后的项，否则会重复记录导致总数与结论对不上。
-      for (const name of WRITE_CHECKS.slice(2)) {
+      for (const name of checksAfter("发布者本人可读到自己的联系方式（ownerContact）")) {
         record(name, false, "没有创建出条目，后续写操作无法进行");
       }
     }
 
     // ---- 9. 回到首页并截图 ----
     await captureStage();
+
+    /*
+     * 自检：跳过名单里的名字必须都在本次运行中被真正用过。
+     *
+     * 名单是按名字匹配的。如果名字写错（改过断言却漏改名单），那条检查会**静默
+     * 消失** —— 既不出现在结果里，也不报错，总数对不上而人看不出来。
+     * 这里把这种情况变成一条明确的失败，而不是让人去翻代码。
+     */
+    const unmatched = WRITE_CHECKS.filter((name) => !recordedNames.has(name));
+    if (unmatched.length > 0) {
+      record(
+        "检查脚本自检：跳过名单的断言名与断言一致",
+        false,
+        `这些名字在本轮没有对应的断言，改名后漏改了名单：${unmatched.join("；")}`
+      );
+    }
   } finally {
     socket.close();
   }
