@@ -38,12 +38,12 @@ async function makeApp() {
   return { app, root, testDatabase };
 }
 
-/** 云托管真实注入的头。 */
+/** 云托管真实注入的头。`x-wx-appid` 用合成的假值，测试不校验它的内容。 */
 function cloudHeaders(openid: string) {
   return {
     "x-wx-source": "wxcloudrun",
     "x-wx-openid": openid,
-    "x-wx-appid": "wx402abea91de47921"
+    "x-wx-appid": "wx0000000000000000"
   };
 }
 

@@ -105,7 +105,7 @@ OPENAI_API_KEY=
 
 # NFC：只在想让拾获者「碰一下自动拉起小程序」时才配这三项。
 # 不配也能正常录入物品、写入标签、在小程序内读取（见下方「NFC 能力」一节）
-WX_APPID=wx402abea91de47921
+WX_APPID=<小程序的 AppID，在微信公众平台「开发管理 → 开发设置」里>
 WX_APPSECRET=
 WX_NFC_MODEL_ID=
 ```
@@ -169,7 +169,7 @@ OPENAI_MODEL=gpt-4.1-mini
 拿到 `model_id` 后，在服务「环境变量」里补三项，然后**重新部署**：
 
 ```dotenv
-WX_APPID=wx402abea91de47921
+WX_APPID=<小程序的 AppID>
 WX_APPSECRET=<小程序的 AppSecret，只在服务端配，绝不写进小程序代码>
 WX_NFC_MODEL_ID=<申请通过后设备管理页给的 model_id>
 # 真机联调可临时用 trial；切回 release 后需解绑重录才能换新 Scheme

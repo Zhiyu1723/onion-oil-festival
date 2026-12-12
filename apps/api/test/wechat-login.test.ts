@@ -11,8 +11,15 @@ import { type AppDatabase } from "../src/db.js";
 import { buildServer } from "../src/server.js";
 import { createTestDatabase } from "./helpers/test-database.js";
 
+/**
+ * 测试用凭据。
+ *
+ * AppID 是**合成的假值**（格式与真实一致：`wx` + 16 位十六进制）。
+ * 测试只校验「URL 里带上了哪个 appid」，比对的是同一个常量，所以假值完全够用，
+ * 没必要把与真实账号绑定的标识散落到测试代码里 —— 公开或提交时要逐个清。
+ */
 const CREDENTIALS = {
-  WX_APPID: "wx402abea91de47921",
+  WX_APPID: "wx0000000000000000",
   WX_APPSECRET: "test-app-secret"
 };
 
