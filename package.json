@@ -25,7 +25,7 @@
     "check:motion": "node scripts/check-motion.mjs",
     "check:landmarks": "node --import tsx scripts/check-landmarks.mts",
     "test:miniapp": "node scripts/test-miniapp.mjs",
-    "test": "npm run check:await && npm run check:motion && npm run check:landmarks && npm run check:icons && npm run check:palette && npm run test -w @guixun/api && npm run test:miniapp && npm run validate:miniapp",
+    "test": "npm run ensure:miniapp-config && npm run check:await && npm run check:motion && npm run check:landmarks && npm run check:icons && npm run check:palette && npm run test -w @guixun/api && npm run test:miniapp && npm run validate:miniapp",
     "validate:miniapp": "node scripts/validate-miniapp.mjs",
     "validate:miniapp:release": "node scripts/validate-miniapp.mjs --release",
     "miniapp:upload:dev": "node scripts/upload-miniapp.mjs",
@@ -36,7 +36,10 @@
     "typecheck": "npm run typecheck -w @guixun/api && npm run typecheck -w @guixun/web && npm run typecheck -w @guixun/miniapp",
     "check:icons": "node scripts/check-icon-background.mjs",
     "icons:build": "node scripts/icons-build.mjs",
-    "check:palette": "node scripts/check-palette.mjs"
+    "check:palette": "node scripts/check-palette.mjs",
+    "postinstall": "node scripts/ensure-miniapp-config.mjs",
+    "check:miniapp-config": "node scripts/ensure-miniapp-config.mjs --check",
+    "ensure:miniapp-config": "node scripts/ensure-miniapp-config.mjs"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

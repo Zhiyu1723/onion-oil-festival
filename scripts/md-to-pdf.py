@@ -28,8 +28,18 @@ CSS = """
 * { box-sizing: border-box; }
 body {
   font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
-  font-size: 10.2pt;
-  line-height: 1.62;
+  /*
+   * 字号是量出来的，不是随手定的。
+   *
+   * 提交要求说明内容不超过 7 页，而页数对排版参数**很敏感**：10.2pt 时
+   * 交付清单的正文是 1018px，比一页的容量（实测约 1000px）多出十几像素 ——
+   * 于是多出一页，而那一页只有最后一段。10pt 时仍差一点，9.6pt 稳落一页。
+   *
+   * 顺带把 README 从 5 页压到 4 页。中文 9.6pt 在 A4 上正文约 47 行/页，
+   * 仍然舒适；与其删掉有用内容去迁就排版，不如把字号调小半档。
+   */
+  font-size: 9.6pt;
+  line-height: 1.6;
   color: #1c1c1e;
   margin: 0;
 }
@@ -43,6 +53,18 @@ h4 { font-size: 10.2pt; margin: 9pt 0 3pt; color: #4a3060; }
 p { margin: 0 0 5.5pt; }
 ul, ol { margin: 0 0 5.5pt; padding-left: 16pt; }
 li { margin: 0 0 2.2pt; }
+/*
+ * 分页规则。不加时，标题会被留在上一页最底部、正文全跑到下一页页首，
+ * 白白多吃一页。`break-after: avoid` 让标题与它的正文待在一起。
+ *
+ * 但**不要**给 `pre` / `table` 加 `break-inside: avoid`：它们动辄
+ * 100～300px 高，一旦不能拆，就会被整体推到下一页，在上一页留下一大片空白 ——
+ * 实测 README 因此从 4 页变成 5 页，而多出来的那页只有几行。代码块跨页
+ * 并不影响阅读，让它自然拆开更省纸。
+ */
+h1, h2, h3, h4 { break-after: avoid; }
+p, li { orphans: 2; widows: 2; }
+table { break-inside: avoid; }
 code {
   font-family: Consolas, "Cascadia Mono", monospace;
   font-size: 9pt;
@@ -197,6 +219,33 @@ def main() -> int:
         browser = p.chromium.launch()
         pg = browser.new_page(viewport={"width": 794, "height": 1123})
         pg.set_content(page, wait_until="load")
+
+        # 量一下正文实际占比，用来判断「还有多少空间可以加内容」。
+        #
+        # 注意 capacity 是**实测标定**出来的，不要用 A4 尺寸去推：
+        # A4 减上下 16mm 页边距按 96dpi 换算应当得到约 1000px，
+        # 但实测这个渲染环境里一页只装得下约 900px 正文
+        # （标定方法：把交付清单逐步截短，893px → 1 页、964px → 2 页；
+        # 用灰块标定会得到偏大的 1004px，不可靠 —— 元素边距与行盒不占满）。
+        # 这里的数字只用于显示，不影响出 PDF 的结果。
+        metrics = pg.evaluate(
+            """() => {
+              const body = document.body;
+              const last = [...body.children].pop();
+              return {
+                height: body.getBoundingClientRect().height,
+                lastBottom: last ? last.getBoundingClientRect().bottom : 0,
+                lastTag: last ? last.tagName : ""
+              };
+            }"""
+        )
+        capacity = 900.0
+        used = metrics["height"] / capacity
+        print(
+            f"  正文高 {metrics['height']:.0f}px ≈ {used:.2f} 页"
+            f"（实测一页约 {capacity:.0f}px，末元素 <{metrics['lastTag']}> 底边 {metrics['lastBottom']:.0f}px）"
+        )
+
         pg.pdf(
             path=str(dst),
             format="A4",

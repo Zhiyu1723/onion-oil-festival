@@ -18,6 +18,10 @@ evidence/browser-qa/
 evidence/render-review/
 # 云托管代码包产物（npm run pack:cloudrun 生成），每次内容不同，不入库。
 dist-cloudrun/
+# 提交包产物（scripts/pack-submission.py 生成）：源码压缩包、文件清单、PDF。
+# 内容全部来自仓库内已跟踪的文件，每次重新生成都会变（含摘要），
+# 所以不入库 —— 要交付时重跑一次脚本即可。
+submission/
 # 真机预览二维码与本机运行截图：含体验版入口，且每次不同，不该入库。
 # 它们目前是未跟踪文件，这条规则是为了防止 `git add .` 顺手把它们提交上去。
 preview-qr*

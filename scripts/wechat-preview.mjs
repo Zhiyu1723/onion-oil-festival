@@ -13,7 +13,7 @@
  * 并明确告知它是否属于「预览/体验版可能用不了」的那一类。
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describeAddressFreshness } from "./lib/lan-address.mjs";
@@ -121,18 +121,44 @@ console.log("");
 // 走 shell 时必须给可执行文件本身也加引号，否则会报
 // 「'C:\Program' is not recognized as an internal or external command」。
 const isWindowsBatch = /\.(?:bat|cmd)$/i.test(cli);
+
+/*
+ * 二维码落盘。
+ *
+ * cli 默认只把二维码画在终端里（一堆半角方块），没法存进交付物、也没法
+ * 发给别人扫。`--qr-output` 可以让它同时写一份图片。
+ *
+ * 默认写到仓库根的 `preview-qr.jpg` —— 它已经在 `.gitignore` 里
+ * （含体验版入口且每次运行都不同，本来就不该入库），所以不需要额外约定。
+ * 也可以用 `--qr-output <路径>` 指到别处。
+ */
+const qrOutputFlag = process.argv.indexOf("--qr-output");
+const qrOutput =
+  qrOutputFlag >= 0 && process.argv[qrOutputFlag + 1]
+    ? path.resolve(process.argv[qrOutputFlag + 1])
+    : path.join(repositoryRoot, "preview-qr.jpg");
+
+const previewArgs = ["preview", "--project", projectPath, "--qr-format", "image", "--qr-output", qrOutput];
+
 const result = isWindowsBatch
   ? spawnSync(
-      [cli, "preview", "--project", projectPath]
-        .map((argument) => `"${argument}"`)
-        .join(" "),
+      [cli, ...previewArgs].map((argument) => `"${argument}"`).join(" "),
       { shell: true, stdio: "inherit", cwd: repositoryRoot }
     )
-  : spawnSync(cli, ["preview", "--project", projectPath], {
+  : spawnSync(cli, previewArgs, {
       shell: false,
       stdio: "inherit",
       cwd: repositoryRoot
     });
 
 // cli 在成功时也可能返回非零码（自动化模式下指令已下发），因此不只看退出码。
+if (existsSync(qrOutput)) {
+  const { size } = statSync(qrOutput);
+  console.log(`\n  二维码已写入：${path.relative(repositoryRoot, qrOutput)}（${Math.round(size / 1024)} KB）`);
+} else {
+  console.log(
+    `\n  ★ 二维码没有落盘到 ${path.relative(repositoryRoot, qrOutput)}。` +
+      "上面终端里的方块图仍然可以扫描；若要用图片，请确认 cli 版本支持 --qr-output。"
+  );
+}
 process.exit(result.status ?? 0);
