@@ -39,7 +39,9 @@
     "check:palette": "node scripts/check-palette.mjs",
     "postinstall": "node scripts/ensure-miniapp-config.mjs",
     "check:miniapp-config": "node scripts/ensure-miniapp-config.mjs --check",
-    "ensure:miniapp-config": "node scripts/ensure-miniapp-config.mjs"
+    "ensure:miniapp-config": "node scripts/ensure-miniapp-config.mjs",
+    "pack:submission": "node scripts/pack-submission.mjs --fixup",
+    "doc:pdf": "node scripts/md-to-pdf.mjs README.md submission/说明文档（README）.pdf && node scripts/md-to-pdf.mjs submission/交付物清单与运行说明.md submission/交付物清单与运行说明.pdf"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"
