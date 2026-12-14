@@ -93,6 +93,26 @@ function defaultDescription() {
  * 我们的参数完全不经过 cmd 的命令行拆分。这也顺带让参数里的中文
  * 走 `chcp 65001` 指定的编码，不受当前代码页影响。
  */
+/**
+ * 经一个临时 `.cmd` 包装调用 CLI，**并捕获它的输出**。
+ *
+ * ## 为什么必须捕获输出，而不能只看退出码
+ *
+ * 实测过：CLI 上传**失败**时退出码仍然是 **0**。
+ *
+ *     $ node probe.mjs
+ *     exit: 0（无异常）
+ *     含 invalid appid: true
+ *
+ * 所以「进程没抛异常」完全不等于「上传成功」。早先这里用
+ * `stdio: "inherit"` 且不看输出，结果是 CLI 明确报了
+ * `AppID 不合法, invalid appid (code 10)`，脚本照样打印
+ * 「✓ 上传完成」—— 这是最坏的一类 bug：**把失败报成成功**，
+ * 让人以为传上去了、跑去真机测一个根本没更新的版本。
+ *
+ * 现在把 stdout/stderr 都捕获下来（在 `.cmd` 里用 `2>&1` 合并成一股），
+ * 既打印给人看，也按已知的失败特征判断成败。
+ */
 function runCli(cli, args, options = {}) {
   const shim = path.join(
     os.tmpdir(),
@@ -101,18 +121,53 @@ function runCli(cli, args, options = {}) {
 
   // `call` 让批处理在 cli.bat 结束后把控制权交回来，
   // 否则 cli.bat 里的 `exit` 会直接结束整个 cmd，我们拿不到退出码。
-  const line = ["@echo off", "chcp 65001 >nul", `call "${cli}" ${args.map(quoteForCmd).join(" ")}`]
-    .join("\r\n");
+  // `2>&1`：把 stderr 并进 stdout，好让下面用同一份文本判断成败。
+  const line = [
+    "@echo off",
+    "chcp 65001 >nul",
+    `call "${cli}" ${args.map(quoteForCmd).join(" ")} 2>&1`
+  ].join("\r\n");
 
   writeFileSync(shim, `${line}\r\n`, "utf8");
   try {
-    return execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", shim], {
+    const raw = execFileSync(process.env.ComSpec ?? "cmd.exe", ["/d", "/c", shim], {
+      encoding: "utf8",
       windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
       ...options
     });
+    const text = String(raw ?? "");
+    console.log(text.trimEnd());
+    return { ok: !looksLikeCliFailure(text), text };
+  } catch (error) {
+    // 退出码非 0：我们自己抛出来，连同已捕获的输出。
+    const text = `${error.stdout ?? ""}${error.stderr ?? ""}`;
+    console.log(String(text).trimEnd());
+    return { ok: false, text: String(text) };
   } finally {
     rmSync(shim, { force: true });
   }
+}
+
+/**
+ * 判断 CLI 输出是否代表失败。
+ *
+ * 因为退出码恒为 0（见上），只能按文案。这里只列**确凿**的失败特征，
+ * 刻意保守：宁可漏判也不误判 —— 把成功报成失败会让人去重试一个已经成功的上传，
+ * 而重试会因为版本号重复被平台拒，反而更难查。
+ *
+ * 刻意**不**用宽泛的 `/Error:/`：开发者工具正常输出里就可能夹带
+ * `DeprecationWarning` 之类的字样，那会天天误报。
+ */
+function looksLikeCliFailure(text) {
+  return [
+    /invalid appid/i,
+    /\bcode 10\b/i,
+    /错误码\s*10\b/,
+    /上传失败/,
+    /upload fail/i,
+    /编译错误/
+  ].some((pattern) => pattern.test(text));
 }
 
 /**
@@ -141,6 +196,71 @@ function findCli() {
       cliCandidates.map((c) => `  ${c}`).join("\n")
   );
   process.exit(1);
+}
+
+/** 读 `project.config.json` 里当前的 appid（正常情况下是占位值）。 */
+function readAppId(configPath) {
+  const text = readFileSync(configPath, "utf8");
+  return /"appid"\s*:\s*"([^"]*)"/.exec(text)?.[1] ?? "";
+}
+
+/**
+ * 把真实 AppID 临时写进 `project.config.json`。
+ *
+ * 用**按行替换**而不是 `JSON.parse` + `JSON.stringify`：后者会把整个文件重排，
+ * 一旦还原时出岔子，diff 里就是一大片无关改动，真正改了什么反而看不见。
+ * 只动 appid 那一行，还原就是逐字节的还原。
+ *
+ * 找不到 appid 字段时**直接失败**。静默跳过会让 CLI 拿着占位值去上传，
+ * 报一个与真实原因无关的错误 —— 那正是这次踩过的坑。
+ */
+function injectAppId(configPath, appId) {
+  const text = readFileSync(configPath, "utf8");
+  const pattern = /("appid"\s*:\s*")[^"]*(")/;
+  if (!pattern.test(text)) {
+    throw new Error(
+      `project.config.json 里找不到 appid 字段，无法注入真实 AppID：${configPath}`
+    );
+  }
+  writeFileSync(configPath, text.replace(pattern, `$1${appId}$2`), "utf8");
+}
+
+/**
+ * 从仓库根目录的 `.env` 读真实 AppID。
+ *
+ * 只做行解析，不引入依赖 —— 与 `scripts/serve.mjs` 里读 `.env` 的做法一致。
+ * 顺带脱掉成对引号：写 `.env` 时带引号很常见，而值本身不该带引号。
+ */
+function readEnvAppId() {
+  const envPath = path.resolve(".env");
+  if (!existsSync(envPath)) {
+    return "";
+  }
+  for (const line of readFileSync(envPath, "utf8").split(/\r?\n/)) {
+    const match = /^\s*WX_APPID\s*=\s*(.*)$/.exec(line);
+    if (match) {
+      const value = match[1].trim().replace(/^(['"])(.*)\1$/, "$2").trim();
+      // 与小程序 AppID 的形状对齐：wx + 16 位十六进制。写错成别的值时提前发现，
+      // 而不是等 CLI 回一句 invalid appid。
+      if (value && !/^wx[0-9a-f]{16}$/i.test(value)) {
+        console.error(
+          `\n.env 里的 WX_APPID 形状不对（应为 wx + 16 位十六进制，共 18 个字符）。\n` +
+            `  当前值长度为 ${value.length}，未按预期匹配。请核对后重试。`
+        );
+        process.exit(1);
+      }
+      return value;
+    }
+  }
+  return "";
+}
+
+/** 日志里只露前 6 位与后 4 位，够定位是哪个小程序，又不至于把完整标识抄走。 */
+function maskAppId(appId) {
+  if (appId.length <= 10) {
+    return appId;
+  }
+  return `${appId.slice(0, 6)}…${appId.slice(-4)}`;
 }
 
 /**
@@ -174,17 +294,12 @@ function runValidation() {
 
 function ensureLoggedIn(cli) {
   console.log("② 检查开发者工具登录状态…");
-  let output = "";
-  try {
-    output = runCli(cli, ["islogin"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"]
-    });
-  } catch (error) {
-    // cli.bat 会把告警写到 stderr，但退出码仍可能是 0；
-    // 因此以能否解析出 login 字段为准，而不是以退出码为准。
-    output = `${error.stdout ?? ""}${error.stderr ?? ""}`;
-  }
+  /*
+   * 以能否解析出 login 字段为准，而不是以退出码或 lookLikeCliFailure 为准：
+   * `islogin` 的输出里本来就带 `Error` 之类的字样时会被误判，
+   * 而这里要的事实只有一个 —— 登录与否。
+   */
+  const output = runCli(cli, ["islogin"]).text;
 
   const match = /\{\s*"login"\s*:\s*(true|false)\s*\}/.exec(output);
   if (!match) {
@@ -276,29 +391,91 @@ function main() {
   warnStaleApiAddress();
   ensureLoggedIn(cli);
 
-  const projectConfig = JSON.parse(
-    readFileSync(path.join(projectRoot, "project.config.json"), "utf8")
-  );
-  console.log(
-    `③ 上传：appid=${projectConfig.appid} 版本=${version}\n   描述=${desc}`
-  );
+  const projectConfigPath = path.join(projectRoot, "project.config.json");
+  const placeholderAppId = readAppId(projectConfigPath);
 
-  // 参数名以 `cli upload --help` 为准：`--project` / `--version` / `--desc`。
-  // （不是 `--upload-version`，那个写法会让 CLI 报 Missing required arguments。）
-  const args = [
-    "upload",
-    "--project",
-    projectRoot,
-    "--version",
-    version,
-    "--desc",
-    desc
-  ];
+  /*
+   * 仓库里 `project.config.json` 的 appid 是**占位值**（`wx0000000000000000`），
+   * 真实 AppID 放在 gitignore 的 `.env` 的 `WX_APPID` 里。
+   *
+   * 为什么不能直接把真值写在 project.config.json：AppID 是绑账号的标识，
+   * 一旦进了公开仓库或交付包就必须逐个清（这个来回折腾过一次）。
+   *
+   * 所以上传时**临时注入**、结束再**原样还原**。还原放在 finally 里：
+   * 上传失败、CLI 崩溃、甚至我们抛异常，都不能把真实 AppID 留在仓库里 ——
+   * 那种"临时改一下，忘了改回来"的泄漏正是这条规则最容易被绕过的时刻。
+   */
+  const realAppId = readEnvAppId();
+  if (!realAppId) {
+    console.error(
+      "\n未在 .env 里找到 WX_APPID，无法上传。\n" +
+        "  project.config.json 是不带真实 AppID 的（占位值 " +
+        placeholderAppId +
+        "），上传时由脚本临时注入。\n" +
+        "  请在仓库根目录的 .env 里加一行：WX_APPID=<你的小程序 AppID>\n" +
+        "  （.env 已被 .gitignore 排除，不会进仓库或交付包。）"
+    );
+    process.exit(1);
+  }
 
+  console.log(`③ 上传：appid=${maskAppId(realAppId)} 版本=${version}\n   描述=${desc}`);
+
+  const original = readFileSync(projectConfigPath, "utf8");
+  let restored = false;
+  const restore = () => {
+    if (!restored) {
+      writeFileSync(projectConfigPath, original, "utf8");
+      restored = true;
+    }
+  };
+  /*
+   * 兜底：`process.exit()` **不会**执行 `finally`。
+   *
+   * 这不是理论 —— 实测踩到了：`try` 里调了一次 `process.exit(1)`（上传失败分支），
+   * 进程当场终止，`finally` 里的还原压根没跑到，**真实 AppID 就这样留在了仓库里**，
+   * `git status` 立刻显示 project.config.json 被改。
+   *
+   * `process.on("exit")` 在 `process.exit()` 时**仍会**同步执行，
+   * 所以这里再挂一道。还原本身是同步的 `writeFileSync`，在 exit 处理器里可以安全调用。
+   *
+   * 换句话说，下面还有两个规矩：
+   *   1. `try` 块内**绝不**调用 `process.exit`，只设标志、退出 try 后再退出进程；
+   *   2. 即便如此也留着这道兜底 —— 「临时改一下、忘了改回来」正是这类规则
+   *      最容易被绕过的时刻，而它泄漏的是真实标识。
+   */
+  process.on("exit", restore);
+
+  let uploadFailed = false;
   try {
-    runCli(cli, args, { stdio: "inherit" });
-  } catch (error) {
-    console.error(`\n上传失败：${error.message}`);
+    injectAppId(projectConfigPath, realAppId);
+
+    // 参数名以 `cli upload --help` 为准：`--project` / `--version` / `--desc`。
+    // （不是 `--upload-version`，那个写法会让 CLI 报 Missing required arguments。）
+    const args = [
+      "upload",
+      "--project",
+      projectRoot,
+      "--version",
+      version,
+      "--desc",
+      desc
+    ];
+
+    const result = runCli(cli, args);
+    if (!result.ok) {
+      console.error(
+        `\n上传失败（CLI 报告的失败，见上面输出）。\n` +
+          `  常见原因：AppID 不合法（占位值没被替换掉）、开发者工具未登录该小程序、\n` +
+          `  或该微信号没有这个小程序的开发权限。`
+      );
+      uploadFailed = true;
+    }
+  } finally {
+    restore();
+  }
+
+  // 还原之后再退出进程：见上面关于 process.exit 与 finally 的说明。
+  if (uploadFailed) {
     process.exit(1);
   }
 
