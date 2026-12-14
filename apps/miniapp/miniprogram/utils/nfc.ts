@@ -936,24 +936,33 @@ function writeMessage(ndef: NdefLike, options: WriteAttemptOptions): Promise<voi
 }
 
 /**
- * 写入方式，按"最想成功"到"最不想用"排列。
+ * 写入方式，按"真机验证过能成功"到"越靠越不可信"排列。
  *
- * ## 核心约束：标签里**不要出现网址**
+ * ## 顺序是被两次真机失败**逼**出来的，不是按"优雅"排的
  *
- * 微信自带的写入接受三种参数：`records`（二进制，我们自己拼）、`texts`（文本）、
- * `uris`（网址）。往 `uris` 里塞网址虽然能写成功，但那条 URI 记录会被 Android
- * 当成**可浏览链接**：碰一下时系统会给出"用浏览器打开"的入口，而我们的凭证网址
- * （`gxf.invalid`）根本打不开 —— 纯粹是打扰用户。
+ * 历史教训（同一个故障复发过两次，别再对调顺序）：
  *
- * 所以顺序是：
+ * - 第一版只提交**自己拼的原始记录**，真机报 `13012 NDEF 解析失败`。
+ *   修法是改成 `uris` + AAR，**让微信自己生成 URI 记录** —— 那条路径在真机上
+ *   确实写得进去。
+ * - 第二版觉得"标签里不该出现网址"，把 `texts` / 只写 AAR 提到前面，
+ *   把 `uris` 压到最后。**这三条从未在真机上验证过**（当时的提交说明里写明了
+ *   「仍需真机确认」）。真机结果是前三条全被拒，而第三条又抛出**非可重试**错误
+ *   （`record.id should be type of ArrayBuffer`），循环当场 `throw` ——
+ *   那条唯一验证过的写法**一次都没试到**。
  *
- * 1. `texts` + AAR —— 微信代写 **Text 记录**，标签里没有网址。理想解。
- * 2. 只写 AAR —— 连文本记录都不要，标签上只剩"这是微信的标签"这一个标记。
- * 3. 自己拼的原始记录（URI + AAR）—— 手工记录会被微信挑刺，留作退路。
- * 4. `uris` + AAR —— **最后才用**。它能写成功，但会把网址留在标签上（见上）。
+ * 结论：**把"验证过能成功"写在最前面**，把没验证过的降级成退路。
+ * 顺序不能按照"哪种更优雅"来定，只能按"哪种真的写进去了"来定 ——
+ * 开发者工具模拟不了 NFC，任何没上过真机的写法都只是猜测。
  *
- * 真机实测（错误码 13012 NDEF 解析失败）说明微信对**手工构造的原始记录**很挑，
- * 所以第 3 条不能当首选；第 1、2 条都交给微信自己拼，正是为了绕开这个挑剔。
+ * ## 关于标签里的网址
+ *
+ * `uris` 会在标签上留下 `https://gxf.invalid/t/<凭证>`，理论上 Android 可能
+ * 把它当可浏览链接。但**这条路径每次都写了 AAR**（`com.tencent.mm`），
+ * AAR 的作用正是让 Android 把标签归属到微信，因此实际投递的是小程序而不是浏览器。
+ * 与之相对，`gxf.invalid` 是 RFC 2606 保留域名、永远打不开，
+ * 所以即便偶有"用浏览器打开"的入口也毫无意义。可靠性优先于此处的洁癖：
+ * 写不进去的标签连读的机会都没有。
  */
 function buildWriteAttempts(
   payload: NfcWritePayload,
@@ -961,10 +970,14 @@ function buildWriteAttempts(
 ): WriteAttemptOptions[] {
   const aar = [records[1]!];
   return [
+    // 首选：让微信自己生成 URI 记录。真机验证过的唯一路径。
+    { records: aar, uris: [tagTokenToUri(payload.text)] },
+    // 退路一：让微信代写 Text 记录（标签上不留网址）。
     { records: aar, texts: [payload.text] },
+    // 退路二：只写 AAR。
     { records: aar },
-    { records },
-    { records: aar, uris: [tagTokenToUri(payload.text)] }
+    // 退路三：自己拼的原始记录。真机已知会被挑刺，放最后。
+    { records }
   ];
 }
 
@@ -999,7 +1012,16 @@ function writeFailure(
   ).message;
   const notes: string[] = [`本条数据约 ${sizeBytes} 字节`];
   if (attempts > 1) {
-    notes.push(`已尝试 ${attempts} 种记录写法均被拒绝`);
+    /*
+     * 文案必须区分「试了 N 种，每种都被拒」与「试到第 N 种，被一个**不该换写法**的错误拦住」。
+     *
+     * 混为一谈会把人带错方向：真机上出现过「只试到第 3 种就中断，其余写法根本没跑」，
+     * 却被读成「四种写法都不行」。前者说明还有没试过的写法，后者说明这条路已经走到头。
+     * 而这个差别决定了下一步是去改写法，还是去改别的东西。
+     */
+    notes.push(
+      `在第 ${attempts} 种写法上失败（该错误换写法没有意义，未再尝试后续写法）`
+    );
   }
   if (sizeBytes > NTAG213_CAPACITY_BYTES) {
     notes.push(

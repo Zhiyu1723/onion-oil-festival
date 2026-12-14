@@ -127,9 +127,9 @@ function count(calls: string[], expected: string): number {
 function installFakeWx(options: FakeOptions = {}) {
   const calls: string[] = [];
   const writes: NdefRecord[][] = [];
-  /** 每次写入时提交给微信的 `uris`（带网址的写法，应当最后才用）。 */
+  /** 每次写入时提交给微信的 `uris`（带网址的写法，**真机验证过的首选**）。 */
   const writtenUris: string[][] = [];
-  /** 每次写入时提交给微信的 `texts`（无网址的写法，首选）。 */
+  /** 每次写入时提交给微信的 `texts`（无网址的写法，退路）。 */
   const writtenTexts: string[][] = [];
   /** 每次写入实际落盘的凭证（从 texts/uris/records 里解出），解不出为 null。 */
   const writtenTokens: Array<string | null> = [];
@@ -476,52 +476,61 @@ test("坏记录之后仍能找到有效 URI", () => {
   assert.equal(readNdefScheme([{ type: "bad", payload: 1 }, valid]), LEGACY_SCHEME);
 });
 
-test("首选路径：让微信代写文本记录，标签里**没有网址**", async () => {
+test("首选路径：让微信自己生成 URI 记录（真机验证过能写成功的那条）", async () => {
   /*
-   * 这条断言锁住本次的核心诉求：**标签里不要出现网址**。
+   * 这条断言锁住的是**真机行为**，不是审美。
    *
-   * 往 `uris` 里塞网址虽然写得进去，但那条 URI 记录会被 Android 当成可浏览链接，
-   * 碰一下时系统会给出「用浏览器打开」的入口，而 `gxf.invalid` 根本打不开 ——
-   * 纯粹打扰用户。所以首选必须是 `texts`（纯文本）。
+   * 历史上出现过一次回归：为了让标签上不出现网址，`texts` 被提到首选，`uris`
+   * 被压到最后。但那三条写法从未上过真机，实测全被拒；而其中一条又抛出不可重试的
+   * 错误，循环当场中断 —— 唯一验证过的写法一次都没跑到。所以首选必须是 `uris`。
+   *
+   * 若有人日后按"标签里不该有网址"的直觉把它调回去，这条会变红。
    */
   const fake = installFakeWx({ discoveries: [[aarRecord()]] });
 
   await writeNfcTag(payload);
 
   assert.equal(fake.writes.length, 1);
-  assert.deepEqual(fake.writtenTexts[0], [TAG_TEXT], "首选应当提交 texts");
-  assert.deepEqual(fake.writtenUris[0], [], "首选**绝不能**带网址");
-  // 只自己带 AAR：文本记录交给微信生成，自己不拼。
+  assert.deepEqual(
+    fake.writtenUris[0],
+    [tagTokenToUri(TAG_TEXT)],
+    "首选应当把凭证交给微信生成 URI 记录"
+  );
+  assert.deepEqual(fake.writtenTexts[0], [], "首选不依赖 texts");
+  // 只自己带 AAR：URI 记录交给微信生成，自己不拼。
   assert.equal(fake.writes[0].length, 1, "首选路径只自己带 AAR");
   assert.deepEqual(bytes(fake.writes[0][0]!.payload), ascii("com.tencent.mm"));
 });
 
-test("写卡成功后，四种写法里绝不包含可跳转的网址（除最后那条兜底）", async () => {
+test("首写被拒后按 uris → texts → 仅 AAR 的顺序退让", async () => {
   /*
-   * 把「前三种写法都不带网址」钉死。第四种（uris）是万不得已的兜底，它会留下网址，
-   * 所以正常路径**一次都不该用到它**。
+   * 「内容被拒」（13012）时要换下一种写法。顺序必须固定成这条链，
+   * 而且每一次都得真的把凭证带出去 —— 否则换了写法却写了个空标签。
    */
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
-    // 让前两次（texts、仅 AAR）都被拒，看第三次是否仍然不带网址。
     failFirstWrite: { errCode: 13012, errMsg: "writeNdefMessage:fail parse NdefMessage failed" }
   });
 
   await writeNfcTag(payload);
 
   assert.equal(fake.writes.length, 2, "第一次被拒后换第二种写法");
-  assert.deepEqual(fake.writtenUris[0], [], "第一种写法不带网址");
-  assert.deepEqual(fake.writtenUris[1], [], "第二种写法不带网址");
-  assert.deepEqual(fake.writtenTexts[0], [TAG_TEXT]);
-  // 第二种是「只写 AAR」：连文本记录都不带。
+  assert.deepEqual(fake.writtenUris[0], [tagTokenToUri(TAG_TEXT)], "第一种走 uris");
+  assert.deepEqual(fake.writtenUris[1], [], "第二种不再用 uris");
+  assert.deepEqual(fake.writtenTexts[0], [], "第一种不提交 texts");
+  assert.deepEqual(fake.writtenTexts[1], [TAG_TEXT], "第二种提交 texts");
+  // 两种都只自己带 AAR：正文记录交给微信生成。
+  assert.equal(fake.writes[0].length, 1);
   assert.equal(fake.writes[1].length, 1);
-  assert.equal(fake.writtenTokens[1], null, "只写 AAR 时标签上没有凭证");
+  // 两种写法落盘的都必须是我们给的那个凭证。
+  assert.equal(fake.writtenTokens[0], TAG_TEXT);
+  assert.equal(fake.writtenTokens[1], TAG_TEXT);
 });
 
-test("带网址的写法排在最后：前三种都失败才用它，且提示里说明", async () => {
+test("四种写法全被拒时如实报错，且说明四种都试过", async () => {
   /*
-   * `uris` 是官方支持的参数，也确实能写成功 —— 但它会把网址留在标签上。
-   * 所以它只能是**最后**一条路，不能因为"能成功"就提到前面去。
+   * 全链路失败时的文案必须能区分「试完了」与「中途被不可重试的错误拦住」。
+   * 这里是**真的试完了**四种。
    */
   const fake = installFakeWx({
     discoveries: [[aarRecord()]],
@@ -531,11 +540,14 @@ test("带网址的写法排在最后：前三种都失败才用它，且提示�
     }
   });
 
-  await assert.rejects(writeNfcTag(payload), /已尝试 4 种记录写法/);
+  await assert.rejects(writeNfcTag(payload), /第 4 种写法/);
   assert.equal(fake.writes.length, 4, "四种写法各试一次");
-  // 只有最后一条带网址。
-  assert.deepEqual(fake.writtenUris.slice(0, 3), [[], [], []], "前三条都不带网址");
-  assert.deepEqual(fake.writtenUris[3], [tagTokenToUri(TAG_TEXT)], "第四条才带网址");
+  assert.deepEqual(fake.writtenUris[0], [tagTokenToUri(TAG_TEXT)], "第一条走 uris");
+  assert.deepEqual(fake.writtenUris.slice(1), [[], [], []], "后续三条都不再带网址");
+  assert.deepEqual(fake.writtenTexts[1], [TAG_TEXT], "第二条走 texts");
+  assert.deepEqual(fake.writtenTexts[2], [], "第三条只写 AAR");
+  // 最后一条是自己拼的原始记录：URI + AAR 两条都在。
+  assert.deepEqual(bytes(fake.writes[3][0]!.type), [0x55], "第四条是自己拼的 URI 记录");
 });
 
 test("是我们自己的凭证时可重写，重复 onDiscovered 也只写一次且清理一次", async () => {
@@ -752,14 +764,15 @@ test("四种写法都被拒时如实报错，并说明已经试过四种", async
   assert.ok(error);
   assert.match(error.message, /NDEF 内容被系统拒绝/);
   /*
-   * 四种写法都失败了，此时"内容被拒"是真的，提示必须说明试过四种 ——
-   * 否则用户会以为只试了一次就放弃。
+   * 这一次是**真的试完了**四种（13012 属于"内容被拒"，每次失败都值得换下一种写法）。
+   * 文案必须写明是在第 4 种上失败 —— 否则与「中途被不可重试错误拦住」那种情况
+   * 混在一起，读的人会以为还有没试过的写法。
    */
   assert.equal(fake.writes.length, 4, "应当四种写法各试一次");
   assert.equal(
-    /已尝试 4 种记录写法/.test(error.message),
+    /第 4 种写法/.test(error.message),
     true,
-    "四种都失败时应说明已尝试四种写法"
+    "四种都失败时应说明是在第 4 种写法上失败"
   );
   assert.equal(count(fake.calls, "connect"), 1);
   assert.equal(count(fake.calls, "offDiscovered"), 1);
