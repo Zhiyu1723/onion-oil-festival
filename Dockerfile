@@ -23,10 +23,15 @@ WORKDIR /repo
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 
-# 云托管构建机在国内，走官方源偶尔很慢，因此允许通过构建参数换镜像源。
-ARG NPM_REGISTRY=https://registry.npmmirror.com
-RUN npm config set registry "$NPM_REGISTRY" \
- && npm ci -w @guixun/api --include-workspace-root --no-audit --no-fund
+  # 云托管构建机在国内，走官方源偶尔很慢，因此允许通过构建参数换镜像源。
+  ARG NPM_REGISTRY=https://registry.npmmirror.com
+  # --ignore-scripts 是必需的：根 package.json 的 postinstall 会在本地补齐
+  # miniprogram/config.local.ts；它指向的 scripts/ 不在云托管构建上下文里，
+  # 不跳过就会在 npm ci 阶段报 MODULE_NOT_FOUND，构建直接失败。
+  # 目前只有 esbuild 带安装脚本，而它只是 tsx 的开发依赖；构建用 tsc，
+  # 运行阶段也不装 devDependencies，所以跳过不影响产物。
+  RUN npm config set registry "$NPM_REGISTRY" \
+   && npm ci -w @guixun/api --include-workspace-root --no-audit --no-fund --ignore-scripts
 
 # 再拷源码并编译。dist 是 gitignore 的，所以构建必须在容器里做。
 COPY apps/api apps/api
@@ -52,12 +57,13 @@ ENV NODE_ENV=production \
 WORKDIR /repo
 
 # 只装生产依赖（同样只装 API 这个 workspace）。
-COPY package.json package-lock.json ./
-COPY apps/api/package.json apps/api/package.json
-ARG NPM_REGISTRY=https://registry.npmmirror.com
-RUN npm config set registry "$NPM_REGISTRY" \
- && npm ci -w @guixun/api --include-workspace-root --omit=dev --no-audit --no-fund \
- && npm cache clean --force
+  COPY package.json package-lock.json ./
+  COPY apps/api/package.json apps/api/package.json
+  ARG NPM_REGISTRY=https://registry.npmmirror.com
+  # 与 build 阶段同理：必须跳过 root postinstall（云端上下文里没有 scripts/）。
+  RUN npm config set registry "$NPM_REGISTRY" \
+   && npm ci -w @guixun/api --include-workspace-root --omit=dev --no-audit --no-fund --ignore-scripts \
+   && npm cache clean --force
 
 COPY --from=build /repo/apps/api/dist apps/api/dist
 
