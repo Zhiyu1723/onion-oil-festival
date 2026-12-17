@@ -54,7 +54,7 @@
         <input
           class="control"
           value="{{title}}"
-          maxlength="80"
+          maxlength="-1"
           placeholder="例如：深绿色卡包、白色无线耳机"
           placeholder-class="placeholder"
           disabled="{{fromTag}}"
@@ -83,7 +83,7 @@
         <input
           class="control"
           value="{{location}}"
-          maxlength="100"
+          maxlength="-1"
           placeholder="例如：一教 A 座二层自习区"
           placeholder-class="placeholder"
           bindinput="onLocationInput"
@@ -158,12 +158,12 @@
         <textarea
           class="control control--textarea"
           value="{{description}}"
-          maxlength="1000"
+          maxlength="-1"
           placeholder="{{nfcAsset ? '补充你看到的物品状态、明显特征或交接线索。上方物主公开特征会自动并入招领信息。' : '描述颜色、外观、夹层物品等能帮助辨认的线索。不要填写完整证件号码。'}}"
           placeholder-class="placeholder"
           bindinput="onDescriptionInput"
         />
-        <text class="field__hint">{{description.length}} / 1000</text>
+        <text class="field__hint">{{description.length}} 字</text>
       </view>
 
       <view class="field">
@@ -171,7 +171,7 @@
         <input
           class="control"
           value="{{contactOwner}}"
-          maxlength="100"
+          maxlength="-1"
           placeholder="手机号、微信号或其他联系渠道"
           placeholder-class="placeholder"
           bindinput="onContactInput"

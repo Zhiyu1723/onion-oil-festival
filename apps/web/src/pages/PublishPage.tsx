@@ -153,8 +153,6 @@ export function PublishPage() {
               <span>物品名称</span>
               <input
                 required
-                minLength={2}
-                maxLength={80}
                 value={form.title}
                 onChange={(event) => update("title", event.target.value)}
                 placeholder="例如：深绿色卡包"
@@ -182,8 +180,6 @@ export function PublishPage() {
               <span>{form.type === "lost" ? "遗失地点" : "拾获地点"}</span>
               <input
                 required
-                minLength={2}
-                maxLength={100}
                 value={form.location}
                 onChange={(event) => update("location", event.target.value)}
                 placeholder="尽量写清建筑、楼层或区域"
@@ -204,22 +200,18 @@ export function PublishPage() {
             <span>详细描述</span>
             <textarea
               required
-              minLength={8}
-              maxLength={1000}
               rows={6}
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
               placeholder="写下颜色、材质、标记、内物等可核对细节。不要公开完整证件号或其他敏感信息。"
             />
-            <small>{form.description.length} / 1000</small>
+            <small>{form.description.length} 字</small>
           </label>
 
           <label>
             <span>接收申请的联系方式</span>
             <input
               required
-              minLength={3}
-              maxLength={100}
               value={form.contactOwner}
               onChange={(event) => update("contactOwner", event.target.value)}
               placeholder="手机号、微信号或邮箱"

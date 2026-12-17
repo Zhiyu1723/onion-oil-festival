@@ -91,6 +91,12 @@
           <text class="detail-map__hint">
             {{mapHint}}
           </text>
+          <button
+            class="button button--secondary button--compact detail-map__navigate"
+            bindtap="navigateToItem"
+            hover-class="is-pressed">
+            导航到这里
+          </button>
         </view>
       </view>
 

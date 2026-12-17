@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 位置能力：选点、取当前定位、算距离。
  *
  * ## 为什么单独一个模块
@@ -80,7 +80,9 @@ function isAuthDenied(raw: string): boolean {
  *
  * 返回 true 表示已授权。
  */
-export function ensureLocationPermission(): Promise<boolean> {
+export function ensureLocationPermission(
+  purpose = "使用位置服务"
+): Promise<boolean> {
   return new Promise((resolve) => {
     wx.getSetting({
       success(setting) {
@@ -92,11 +94,11 @@ export function ensureLocationPermission(): Promise<boolean> {
 
         if (granted === false) {
           // 之前明确拒绝过：authorize 不会再弹窗，只能引导去设置页。
-          wx.showModal({
-            title: "需要位置权限",
-            content: "在地图上标记地点需要位置权限，去设置里打开吗？",
-            confirmText: "去设置",
-            cancelText: "先不",
+            wx.showModal({
+              title: "需要位置权限",
+              content: `${purpose}需要位置权限，去设置里打开吗？`,
+              confirmText: "去设置",
+              cancelText: "先不",
             success(modal) {
               if (!modal.confirm) {
                 resolve(false);
@@ -152,7 +154,7 @@ export function ensureLocationPermission(): Promise<boolean> {
  * 见 `getCurrentLocation`。
  */
 export async function pickLocation(): Promise<PickedLocation> {
-  const permitted = await ensureLocationPermission();
+  const permitted = await ensureLocationPermission("在地图上标记地点");
   if (!permitted) {
     throw new ApiError("需要位置权限才能在地图上标记地点");
   }
@@ -193,13 +195,19 @@ export async function pickLocation(): Promise<PickedLocation> {
  *   - 不要在进入页面时自动调用 —— 会无缘无故弹授权框，
  *     也会让没开通类目的情况每次都报错。只在用户点「附近」时才调。
  */
-export async function getCurrentLocation(): Promise<PickedLocation> {
-  const permitted = await ensureLocationPermission();
+export async function getCurrentLocation(
+  purpose = "查找附近的失物招领"
+): Promise<PickedLocation> {
+  const permitted = await ensureLocationPermission(purpose);
   if (!permitted) {
-    throw new ApiError("需要位置权限才能查找附近的失物招领");
+    throw new ApiError(`需要位置权限才能${purpose}`);
   }
 
-  return await new Promise<PickedLocation>((resolve, reject) => {
+  return await readCurrentLocation();
+}
+
+function readCurrentLocation(): Promise<PickedLocation> {
+  return new Promise<PickedLocation>((resolve, reject) => {
     wx.getLocation({
       // gcj02：与 <map> 和 wx.chooseLocation 同一坐标系。
       // 用 wgs84 会让地图上的标记偏移几百米。
@@ -217,6 +225,69 @@ export async function getCurrentLocation(): Promise<PickedLocation> {
       }
     });
   });
+}
+
+/**
+ * 只在用户**已经授权**位置时读取当前定位；没授权则安静地返回 null。
+ *
+ * 地图页一打开就调用它来点亮蓝点，但**不能**顺手弹授权框：用户只是来看
+ * 校园地图上的图钉，未必想分享自己的位置。已授权时顺带把蓝点点亮是
+ * 低成本增强；未授权时用户仍可点页面上的「显示我的位置」主动授权。
+ */
+export async function getGrantedCurrentLocation(): Promise<PickedLocation | null> {
+  const granted = await new Promise<boolean>((resolve) => {
+    wx.getSetting({
+      success(setting) {
+        resolve(setting.authSetting["scope.userLocation"] === true);
+      },
+      fail() {
+        resolve(false);
+      }
+    });
+  });
+  if (!granted) {
+    return null;
+  }
+  try {
+    return await readCurrentLocation();
+  } catch {
+    // 刚授权但系统定位服务没开、或取定位超时，都按「暂时没有定位」处理；
+    // 地图仍然能正常显示图钉，用户之后还可以再点「显示我的位置」重试。
+    return null;
+  }
+}
+
+/**
+ * 在微信内置地图里打开这个位置，供用户直接导航。
+ *
+ * `wx.openLocation` 打开的是微信的路线规划页，用户可继续调起腾讯地图/高德等。
+ * 它不接受 (0,0) 或空坐标，因此这里先挡一遍，避免把「几内亚湾」当成目的地。
+ */
+export function openLocationNavigation(target: {
+  latitude: number | null | undefined;
+  longitude: number | null | undefined;
+  name?: string;
+  address?: string;
+}): boolean {
+  if (!isUsableCoordinate(target.latitude, target.longitude)) {
+    return false;
+  }
+
+  wx.openLocation({
+    latitude: target.latitude as number,
+    longitude: target.longitude as number,
+    name: target.name?.trim() || "目标地点",
+    address: target.address?.trim() || "",
+    scale: 18,
+    fail() {
+      wx.showToast({
+        title: "导航打开失败，请稍后再试",
+        icon: "none",
+        duration: 2600
+      });
+    }
+  });
+  return true;
 }
 
 /**

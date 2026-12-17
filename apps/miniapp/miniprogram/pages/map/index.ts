@@ -41,6 +41,9 @@ import { describeRequestFailure } from "../../utils/request-failure";
 import {
   distanceMeters,
   formatDistance,
+  getCurrentLocation,
+  getGrantedCurrentLocation,
+  openLocationNavigation,
   isUsableCoordinate
 } from "../../utils/location";
 import {
@@ -123,6 +126,8 @@ interface SheetRow {
   /** 「发布者选点」或「地名估算」—— 让人知道这个点准不准。 */
   sourceLabel: string;
   sourceClass: string;
+  /** 这个位置能不能用于导航（坐标是否可用）。 */
+  canNavigate: boolean;
 }
 
 /** 底部卡片：单条详情，或聚合簇的列表。 */
@@ -173,6 +178,8 @@ Page({
     groupCount: 0,
     /** 用户的真实定位；没有就是 null（不显示蓝点）。 */
     origin: null as { latitude: number; longitude: number } | null,
+    /** 正在主动请求定位（按钮文案与防重复点击用）。 */
+    locating: false,
 
     /**
      * 用户是否自己动过视野（拖动或捏合缩放）。
@@ -219,7 +226,14 @@ Page({
 
   onLoad() {
     this.measureNavSpace();
-    void this.loadItems();
+    /*
+     * 先加载条目、再静默点亮当前位置蓝点：
+     * 蓝点不参与首次视野计算，否则「定位回得快」和「回得慢」会得到两个
+     * 不同的初始视野（见 decideCenter / seedInitialView）。
+     */
+    void this.loadItems().then(() => {
+      void this.loadCurrentLocation();
+    });
   },
 
   /**
@@ -278,6 +292,72 @@ Page({
     // 从详情页返回时刷新：可能刚编辑过位置。
     if (!this.data.loading) {
       void this.loadItems();
+    }
+  },
+
+  /**
+   * 已授权时静默读取当前位置，点亮地图蓝点。
+   *
+   * 不弹授权框：用户可能只是来看图钉。要主动定位时点 HUD 上的按钮，
+   * 由 `locateMe` 走带授权的 `getCurrentLocation`。
+   */
+  async loadCurrentLocation() {
+    const location = await getGrantedCurrentLocation();
+    if (
+      !location ||
+      !isUsableCoordinate(location.latitude, location.longitude)
+    ) {
+      return;
+    }
+    this.setData({
+      origin: {
+        latitude: location.latitude,
+        longitude: location.longitude
+      }
+    });
+  },
+
+  /** 主动请求当前位置并把地图移过去；未授权时会弹授权框。 */
+  async locateMe() {
+    if (this.data.locating) {
+      return;
+    }
+    this.setData({ locating: true });
+    try {
+      const location = await getCurrentLocation("在地图上显示你的位置");
+      if (!isUsableCoordinate(location.latitude, location.longitude)) {
+        throw new Error("定位结果不可用，请稍后再试");
+      }
+      const origin = {
+        latitude: location.latitude,
+        longitude: location.longitude
+      };
+      this.setData({ origin });
+
+      /*
+       * 用命令式的 moveToLocation 而不是改 data.center：
+       * 那三个属性是受控的，写进去会把用户之后拖到的位置贴回这里
+       * （见文件顶部「视野归谁管」）。
+       */
+      const context = wx.createMapContext("campus-map", this);
+      context.moveToLocation({
+        latitude: origin.latitude,
+        longitude: origin.longitude,
+        fail: () => {
+          wx.showToast({
+            title: "定位结果不可用，请稍后再试",
+            icon: "none"
+          });
+        }
+      });
+    } catch (error) {
+      wx.showToast({
+        title: error instanceof Error ? error.message : "未能获取当前位置",
+        icon: "none",
+        duration: 2600
+      });
+    } finally {
+      this.setData({ locating: false });
     }
   },
 
@@ -804,6 +884,28 @@ Page({
     wx.navigateTo({ url: `/pages/detail/index?id=${encodeURIComponent(id)}` });
   },
 
+  /** 从单条详情卡片打开微信内置地图的路线规划页。 */
+  navigateToSelected() {
+    const sheet = this.data.sheet;
+    const row = sheet && sheet.kind === "single" ? sheet.rows[0] : undefined;
+    if (!row) {
+      return;
+    }
+    const item = this.singles.find((entry) => entry.id === row.id);
+    const opened = openLocationNavigation({
+      latitude: item?.latitude,
+      longitude: item?.longitude,
+      name: item?.title,
+      address: item?.location
+    });
+    if (!opened) {
+      wx.showToast({
+        title: "这条信息没有可导航的位置",
+        icon: "none"
+      });
+    }
+  },
+
   /**
    * 重新套用当前筛选（下拉或出错后重试）。
    */
@@ -859,7 +961,8 @@ Page({
       sourceClass:
         item.coordinateSource === "user"
           ? "sheet__source--user"
-          : "sheet__source--estimate"
+          : "sheet__source--estimate",
+      canNavigate: usable
     };
   }
 });

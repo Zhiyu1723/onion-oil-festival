@@ -132,6 +132,28 @@
 }
 
 /*
+ * 「显示/回到我的位置」入口。放在图例这一行，避免再飘一个圆形按钮
+ * 和底部提示、底部卡片互相遮挡。未授权时是「显示我的位置」，
+ * 已经拿到定位后变成「回到我的位置」。
+ */
+.map-legend__locate {
+  display: flex;
+  align-items: center;
+  gap: 6rpx;
+  margin-left: auto;
+  padding: 6rpx 16rpx;
+  border-radius: 999rpx;
+  background: var(--accent-soft);
+  color: var(--accent-deep);
+  font-size: 22rpx;
+  line-height: 1.5;
+}
+
+.map-legend__locate-icon {
+  font-size: 22rpx;
+}
+
+/*
  * 聚合说明：只在真的有聚合时出现（见 WXML）。
  *
  * 比图例再弱一档 —— 它是「怎么读这张图」的说明，不是图例本身。

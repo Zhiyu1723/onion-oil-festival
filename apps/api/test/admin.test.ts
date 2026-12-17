@@ -109,27 +109,58 @@ test("后台新建时匹配不到地点就留空坐标，不猜位置", async (c
   assert.equal(detail.coordinateSource, "none");
 });
 
-test("后台新建缺必填字段时被拒，不会写进半截数据", async (context) => {
-  const app = await makeApp();
-  context.after(() => app.close());
+  test("后台新建缺必填字段时被拒，不会写进半截数据", async (context) => {
+    const app = await makeApp();
+    context.after(() => app.close());
 
-  const created = await app.inject({
-    method: "POST",
-    url: "/api/admin/items",
-    headers: auth,
-    payload: {
-      type: "found",
-      title: "x",
-      category: "其他",
-      location: "六教",
-      description: "太短的描述",
-      contactOwner: "1",
-      occurredAt: new Date().toISOString()
-    }
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/admin/items",
+      headers: auth,
+      payload: {
+        type: "found",
+        category: "其他",
+        location: "六教",
+        description: "有描述但没有物品名称，属于缺必填字段。",
+        contactOwner: "13800000000",
+        occurredAt: new Date().toISOString()
+      }
+    });
+
+    assert.equal(created.statusCode, 400);
   });
 
-  assert.equal(created.statusCode, 400);
-});
+  test("发布自由文本不设字数上限：超长标题/地点/描述/联系方式都能保存", async (context) => {
+    const app = await makeApp();
+    context.after(() => app.close());
+
+    const title = "超长物品名称".repeat(100);
+    const location = "描述很具体的地点".repeat(60);
+    const description = "这是一段很长的公开物品特征说明。".repeat(200);
+    const contactOwner = "联系方式".repeat(120);
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/admin/items",
+      headers: auth,
+      payload: {
+        type: "lost",
+        title,
+        category: "其他",
+        location,
+        description,
+        contactOwner,
+        occurredAt: new Date().toISOString()
+      }
+    });
+
+    assert.equal(created.statusCode, 201);
+    const detail = created.json();
+    assert.equal(detail.title, title);
+    assert.equal(detail.location, location);
+    assert.equal(detail.description, description);
+    assert.equal(detail.ownerContact, contactOwner);
+  });
 
 test("后台编辑没带坐标时，自动按地点文字匹配一个（而不是清成 NULL）", async (context) => {
   /*

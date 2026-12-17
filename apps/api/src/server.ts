@@ -244,22 +244,36 @@ function csvCell(value: unknown): string {
   return guarded;
 }
 
-function requireText(
-  value: unknown,
-  label: string,
-  minLength: number,
-  maxLength: number
-): string {
-  if (typeof value !== "string") {
-    throw new ApiError(400, `请填写${label}`);
-  }
+  function requireText(
+    value: unknown,
+    label: string,
+    minLength: number,
+    maxLength?: number
+  ): string {
+    if (typeof value !== "string") {
+      throw new ApiError(400, `请填写${label}`);
+    }
 
-  const trimmed = value.trim();
-  if (trimmed.length < minLength || trimmed.length > maxLength) {
-    throw new ApiError(
-      400,
-      `${label}需为 ${minLength}–${maxLength} 个字符`
-    );
+    const trimmed = value.trim();
+    const belowMin = trimmed.length < minLength;
+    const aboveMax =
+      typeof maxLength === "number" && trimmed.length > maxLength;
+    if (belowMin || aboveMax) {
+      /*
+       * maxLength 省略 = 不设上限（发布信息的自由文本）。
+       * 这时不能再说「需为 X–Y 个字符」—— 那会把「请填写」说成了一句谎言：
+       * 用户填了 1 个字而字段 1 个字都不接受时，提示里得说清是必填，不是长度不够。
+       */
+      if (typeof maxLength !== "number") {
+        throw new ApiError(
+          400,
+          minLength <= 1 ? `请填写${label}` : `${label}至少需 ${minLength} 个字符`
+        );
+      }
+      throw new ApiError(
+        400,
+        `${label}需为 ${minLength}–${maxLength} 个字符`
+      );
   }
   return trimmed;
 }
@@ -1837,14 +1851,14 @@ export async function buildServer(
     }
 
     // NFC 关联帖子的名称、类别和物主公开特征以绑定资料为准，避免客户端篡改关联含义。
-    const title = nfcAsset?.name ?? requireText(body.title, "物品名称", 2, 80);
+    const title = nfcAsset?.name ?? requireText(body.title, "物品名称", 1);
     const category = nfcAsset?.category ?? parseCategory(body.category);
-    const location = requireText(body.location, "地点", 2, 100);
-    const finderDescription = requireText(body.description, "详细描述", 8, 1000);
+    const location = requireText(body.location, "地点", 1);
+    const finderDescription = requireText(body.description, "详细描述", 1);
     const description = nfcAsset
       ? `${nfcAsset.description}\n\n拾获者补充：${finderDescription}`
       : finderDescription;
-    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
     const occurredAt = parseIsoDate(body.occurredAt);
     const submittedImages = parseImageUrls(body.imageUrls, uploadsDir);
     const imageUrls = nfcAsset?.imageUrl && !submittedImages.includes(nfcAsset.imageUrl)
@@ -2130,11 +2144,11 @@ export async function buildServer(
     const body = (request.body ?? {}) as ItemInput;
 
     const type = parseItemType(body.type);
-    const title = requireText(body.title, "物品名称", 2, 80);
+    const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 2, 100);
-    const description = requireText(body.description, "详细描述", 8, 1000);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const location = requireText(body.location, "地点", 1);
+    const description = requireText(body.description, "详细描述", 1);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
     const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
@@ -2522,11 +2536,11 @@ export async function buildServer(
     const body = (request.body ?? {}) as ItemInput & { status?: unknown };
 
     const type = parseItemType(body.type);
-    const title = requireText(body.title, "物品名称", 2, 80);
+    const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 2, 100);
-    const description = requireText(body.description, "详细描述", 8, 1000);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const location = requireText(body.location, "地点", 1);
+    const description = requireText(body.description, "详细描述", 1);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
     const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
@@ -2600,11 +2614,11 @@ export async function buildServer(
 
     const body = (request.body ?? {}) as ItemInput & { status?: unknown };
     const type = parseItemType(body.type);
-    const title = requireText(body.title, "物品名称", 2, 80);
+    const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 2, 100);
-    const description = requireText(body.description, "详细描述", 8, 1000);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 3, 100);
+    const location = requireText(body.location, "地点", 1);
+    const description = requireText(body.description, "详细描述", 1);
+    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
     const occurredAt = parseIsoDate(body.occurredAt);
     const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
 

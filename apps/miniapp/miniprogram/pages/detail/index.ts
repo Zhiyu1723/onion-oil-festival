@@ -12,7 +12,10 @@ import {
   typeGlyph,
   typeLabel
 } from "../../utils/catalog";
-import { isUsableCoordinate } from "../../utils/location";
+import {
+  isUsableCoordinate,
+  openLocationNavigation
+} from "../../utils/location";
 import {
   buildMarkers,
   CAMPUS_CENTER,
@@ -227,6 +230,24 @@ Page({
     wx.previewImage({
       current,
       urls: this.data.images
+    });
+  },
+
+  /** 在微信内置地图里打开这条信息的位置，供用户直接导航。 */
+  navigateToItem() {
+    const item = this.data.item;
+    if (!item || !isUsableCoordinate(item.latitude, item.longitude)) {
+      wx.showToast({
+        title: "这条信息没有可导航的位置",
+        icon: "none"
+      });
+      return;
+    }
+    openLocationNavigation({
+      latitude: item.latitude,
+      longitude: item.longitude,
+      name: item.title,
+      address: item.location
     });
   },
 

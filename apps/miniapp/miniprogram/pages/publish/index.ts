@@ -351,20 +351,20 @@ Page({
     const description = this.data.description.trim();
     const contactOwner = this.data.contactOwner.trim();
 
-    if (title.length < 2) {
-      this.setData({ error: "请填写至少 2 个字的物品名称" });
+    if (title.length === 0) {
+      this.setData({ error: "请填写物品名称" });
       return;
     }
-    if (location.length < 2) {
+    if (location.length === 0) {
       this.setData({ error: "请填写遗失或拾获地点" });
       return;
     }
-    if (description.length < 8) {
-      this.setData({ error: "请补充至少 8 个字的公开物品特征" });
+    if (description.length === 0) {
+      this.setData({ error: "请填写公开物品特征" });
       return;
     }
-    if (contactOwner.length < 3) {
-      this.setData({ error: "请填写至少 3 个字的联系方式" });
+    if (contactOwner.length === 0) {
+      this.setData({ error: "请填写联系方式" });
       return;
     }
 

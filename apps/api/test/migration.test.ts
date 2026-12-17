@@ -18,7 +18,11 @@
  */
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import { applyColumnMigrations, applyIndexMigrations } from "../src/db.js";
+import {
+  applyColumnMigrations,
+  applyColumnTypeMigrations,
+  applyIndexMigrations
+} from "../src/db.js";
 import {
   createTestDatabase,
   describeTestDatabaseRequirement
@@ -113,12 +117,31 @@ test("旧结构的表会被补上坐标列", async (t) => {
 
   // 3. 跑迁移。
   await applyColumnMigrations(database);
+  await applyColumnTypeMigrations(database);
   await applyIndexMigrations(database);
 
   const after = await columnsOf(database, "items");
   assert.ok(after.includes("latitude"), "迁移后应有 latitude 列");
   assert.ok(after.includes("longitude"), "迁移后应有 longitude 列");
   assert.ok(after.includes("nfc_asset_id"), "迁移后应有 NFC 关联列");
+
+  const textColumns = (await database
+    .prepare(
+      `SELECT COLUMN_NAME AS name, DATA_TYPE AS dataType
+         FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'items'
+          AND COLUMN_NAME IN ('title', 'location', 'contact_owner')`
+    )
+    .all()) as Array<{ name: string; dataType: string }>;
+  assert.equal(textColumns.length, 3);
+  for (const column of textColumns) {
+    assert.equal(
+      column.dataType.toLowerCase(),
+      "text",
+      `${column.name} 应扩成 TEXT，发布时才不会撞上 VARCHAR(255) 的硬上限`
+    );
+  }
   const nfcIndex = await database
     .prepare(
       `SELECT INDEX_NAME AS name FROM information_schema.STATISTICS
@@ -156,6 +179,8 @@ test("迁移是幂等的：重复执行不报错也不改结构", async (t) => {
   // 已经跑过一次迁移了，再跑两次。
   await applyColumnMigrations(database);
   await applyColumnMigrations(database);
+  await applyColumnTypeMigrations(database);
+  await applyColumnTypeMigrations(database);
   await applyIndexMigrations(database);
   await applyIndexMigrations(database);
 

@@ -539,6 +539,7 @@ export async function openDatabase(config: DatabaseConfig): Promise<AppDatabase>
   // 也不会长出 SCHEMA 里新加的表。
   await applyTableMigrations(database);
   await applyColumnMigrations(database);
+  await applyColumnTypeMigrations(database);
   await applyIndexMigrations(database);
   return database;
 }
@@ -670,6 +671,76 @@ export async function applyColumnMigrations(
 }
 
 /**
+ * 把用户可自由填写的长文本列扩到 TEXT。
+ *
+ * 发布页不再限制物品名称 / 地点 / 联系方式的字数；这些值以前落在
+ * VARCHAR(255) 里。只改校验、不改列类型的话，超过 255 字仍会在写入时
+ * 直接失败——限制只是从「接口拦截」换成了「数据库报错」，而且报错更难懂。
+ *
+ * 与 `applyColumnMigrations` 分开的原因是：那边只处理「列不存在」，
+ * 这边处理「列存在但类型不对」。两者都必须对**已经上线的库**生效，
+ * 所以都用 information_schema 先判断再决定是否 ALTER。
+ */
+interface ColumnTypeMigration {
+  table: string;
+  column: string;
+  /** 目标 DATA_TYPE（用 information_schema.COLUMNS 的原始小写值比较）。 */
+  dataType: string;
+  /** 完整的目标列定义，直接拼进 MODIFY COLUMN。 */
+  definition: string;
+}
+
+const COLUMN_TYPE_MIGRATIONS: ColumnTypeMigration[] = [
+  {
+    table: "items",
+    column: "title",
+    dataType: "text",
+    definition: "TEXT NOT NULL"
+  },
+  {
+    table: "items",
+    column: "location",
+    dataType: "text",
+    definition: "TEXT NOT NULL"
+  },
+  {
+    table: "items",
+    column: "contact_owner",
+    dataType: "text",
+    definition: "TEXT NOT NULL"
+  }
+];
+
+export async function applyColumnTypeMigrations(
+  database: AppDatabase,
+  migrations: ColumnTypeMigration[] = COLUMN_TYPE_MIGRATIONS
+): Promise<void> {
+  for (const migration of migrations) {
+    const existing = (await database
+      .prepare(
+        `SELECT DATA_TYPE AS dataType
+           FROM information_schema.COLUMNS
+          WHERE TABLE_SCHEMA = DATABASE()
+            AND TABLE_NAME = ?
+            AND COLUMN_NAME = ?`
+      )
+      .get(migration.table, migration.column)) as
+      | { dataType?: string }
+      | undefined;
+
+    // 表/列不存在时跳过：建表逻辑会负责把它建出来，这里不越权。
+    if (!existing) continue;
+    if (String(existing.dataType ?? "").toLowerCase() === migration.dataType) {
+      continue;
+    }
+
+    await database.exec(
+      `ALTER TABLE \`${migration.table}\` MODIFY COLUMN \`${migration.column}\` ${migration.definition}`
+    );
+  }
+}
+
+/**
  * 老库补 NFC 防重复索引。新库的 SCHEMA 已包含它，这里只做幂等检查。
  * MySQL 的唯一索引允许多个 NULL，因此普通（非 NFC）帖子不受影响。
  */
@@ -794,9 +865,11 @@ const SCHEMA = `
     id VARCHAR(64) NOT NULL,
     owner_user_id VARCHAR(128) NOT NULL,
     type VARCHAR(16) NOT NULL,
-    title VARCHAR(255) NOT NULL,
+    -- 名称 / 地点 / 联系方式不设应用层字数上限，因此用 TEXT；
+    -- 已有库由 COLUMN_TYPE_MIGRATIONS 扩列（CREATE TABLE IF NOT EXISTS 不会改列类型）。
+    title TEXT NOT NULL,
     category VARCHAR(64) NOT NULL,
-    location VARCHAR(255) NOT NULL,
+    location TEXT NOT NULL,
     -- 可选坐标（gcj02，与微信 <map> / wx.chooseLocation 同坐标系，无需转换）。
     --
     -- 允许 NULL 是设计的一部分，不是遗漏：用户可能不给坐标（只填地名文本），
@@ -814,7 +887,7 @@ const SCHEMA = `
     nfc_asset_id VARCHAR(64) NULL,
     occurred_at VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
-    contact_owner VARCHAR(255) NOT NULL,
+    contact_owner TEXT NOT NULL,
     status VARCHAR(16) NOT NULL DEFAULT 'open',
     created_at VARCHAR(32) NOT NULL,
     updated_at VARCHAR(32) NOT NULL,
