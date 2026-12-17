@@ -865,7 +865,7 @@ function ItemDialog({
               </select>
             </label>
             <label className="admin-field">
-              <span className="admin-field__label">地点</span>
+                <span className="admin-field__label">地点（选填）</span>
               <input
                 className="admin-input"
                 value={form.location}
@@ -881,10 +881,10 @@ function ItemDialog({
             「发生时间 / 联系方式」整体被拽低 —— 截图上会看到两列明显不齐。
             放下面则两列等高，对齐自然成立。
           */}
-          <p className="admin-field__hint admin-field__hint--standalone">
-            「地点」填校园里的地名（如「六教」「图书馆南门伞架」）会自动定位到
-            地图上；认不出来的地名不会标位置，也不会随便猜一个。
-          </p>
+            <p className="admin-field__hint admin-field__hint--standalone">
+              「地点」选填：填校园里的地名（如「六教」「图书馆南门伞架」）会自动
+              定位到地图上；留空或认不出来的地名不会标位置，也不会随便猜一个。
+            </p>
 
           <div className="admin-grid-2">
             <label className="admin-field">
@@ -899,7 +899,7 @@ function ItemDialog({
               />
             </label>
             <label className="admin-field">
-              <span className="admin-field__label">联系方式</span>
+                <span className="admin-field__label">联系方式（选填）</span>
               <input
                 className="admin-input"
                 value={form.contactOwner}
@@ -911,7 +911,7 @@ function ItemDialog({
           </div>
 
           <label className="admin-field">
-            <span className="admin-field__label">详细描述</span>
+              <span className="admin-field__label">详细描述（选填）</span>
             <textarea
               className="admin-input admin-textarea"
               rows={6}

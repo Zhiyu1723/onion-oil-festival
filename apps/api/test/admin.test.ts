@@ -162,6 +162,32 @@ test("后台新建时匹配不到地点就留空坐标，不猜位置", async (c
     assert.equal(detail.ownerContact, contactOwner);
   });
 
+  test("后台新建不填地点、公开特征与联系方式时写入缺省值", async (context) => {
+    const app = await makeApp();
+    context.after(() => app.close());
+
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/admin/items",
+      headers: auth,
+      payload: {
+        type: "lost",
+        title: "一把旧钥匙",
+        category: "钥匙",
+        occurredAt: new Date().toISOString()
+      }
+    });
+
+    assert.equal(created.statusCode, 201);
+    const detail = created.json();
+    assert.equal(detail.location, "未填写地点");
+    assert.equal(detail.description, "发布者未填写物品特征说明。");
+    assert.equal(detail.ownerContact, "未填写联系方式");
+    assert.equal(detail.latitude, null);
+    assert.equal(detail.longitude, null);
+    assert.equal(detail.coordinateSource, "none");
+  });
+
 test("后台编辑没带坐标时，自动按地点文字匹配一个（而不是清成 NULL）", async (context) => {
   /*
    * ## 这条测的是真实发生过的故障

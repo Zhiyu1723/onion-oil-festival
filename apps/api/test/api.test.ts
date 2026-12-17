@@ -394,5 +394,45 @@ test("AI 重排与失败降级：密钥不进入响应", async (context) => {
   assert.equal(fallback.json().matchMode, "fuzzy");
   assert.equal(fallback.json().ai.used, false);
   assert.match(fallback.json().ai.message, /自动切换到本地模糊匹配/);
-  assert.equal(fallback.body.includes(secretMarker), false);
+    assert.equal(fallback.body.includes(secretMarker), false);
+  });
+
+test("发布时不填地点、公开特征与联系方式也能成功，并写入缺省值", async (context) => {
+  const temporaryRoot = mkdtempSync(path.join(os.tmpdir(), "guixun-api-"));
+  const testDatabase = await createTestDatabase({ label: "api_defaults" });
+  const app = await buildServer({
+    database: testDatabase.database,
+    uploadsDir: path.join(temporaryRoot, "uploads"),
+    webDistDir: path.join(temporaryRoot, "web"),
+    seed: false,
+    loginRequired: false
+  });
+
+  context.after(async () => {
+    await app.close();
+    rmSync(temporaryRoot, { recursive: true, force: true });
+  });
+
+  const created = await app.inject({
+    method: "POST",
+    url: "/api/items",
+    headers: { "x-user-id": "owner-defaults-0001" },
+    payload: {
+      type: "found",
+      title: "一把旧钥匙",
+      category: "钥匙",
+      occurredAt: new Date().toISOString(),
+      description: "   ",
+      contactOwner: ""
+    }
+  });
+
+  assert.equal(created.statusCode, 201);
+  const detail = created.json();
+  assert.equal(detail.location, "未填写地点");
+  assert.equal(detail.description, "发布者未填写物品特征说明。");
+  assert.equal(detail.ownerContact, "未填写联系方式");
+  assert.equal(detail.latitude, null);
+  assert.equal(detail.longitude, null);
+  assert.equal(detail.coordinateSource, "none");
 });

@@ -170,8 +170,8 @@ Page({
       if (error instanceof LocationCancelledError) {
         return;
       }
-      wx.showToast({
-        title: "未能自动定位，请手动填写拾获地点",
+        wx.showToast({
+          title: "未能自动定位，可手动填写地点或在地图上选点",
         icon: "none",
         duration: 2600
       });
@@ -355,19 +355,6 @@ Page({
       this.setData({ error: "请填写物品名称" });
       return;
     }
-    if (location.length === 0) {
-      this.setData({ error: "请填写遗失或拾获地点" });
-      return;
-    }
-    if (description.length === 0) {
-      this.setData({ error: "请填写公开物品特征" });
-      return;
-    }
-    if (contactOwner.length === 0) {
-      this.setData({ error: "请填写联系方式" });
-      return;
-    }
-
     const occurredAt = new Date(
       `${this.data.occurredDate}T${this.data.occurredTime}:00`
     );

@@ -250,19 +250,6 @@ Page({
       this.setData({ error: "请填写物品名称" });
       return;
     }
-    if (location.length === 0) {
-      this.setData({ error: "请填写遗失或拾获地点" });
-      return;
-    }
-    if (description.length === 0) {
-      this.setData({ error: "请填写公开物品特征" });
-      return;
-    }
-    if (contactOwner.length === 0) {
-      this.setData({ error: "请填写联系方式" });
-      return;
-    }
-
     const occurredAt = new Date(
       `${this.data.occurredDate}T${this.data.occurredTime}:00`
     );

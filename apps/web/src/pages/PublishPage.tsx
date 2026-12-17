@@ -177,9 +177,8 @@ export function PublishPage() {
 
           <div className="form-row">
             <label>
-              <span>{form.type === "lost" ? "遗失地点" : "拾获地点"}</span>
+              <span>{form.type === "lost" ? "遗失地点（选填）" : "拾获地点（选填）"}</span>
               <input
-                required
                 value={form.location}
                 onChange={(event) => update("location", event.target.value)}
                 placeholder="尽量写清建筑、楼层或区域"
@@ -197,26 +196,24 @@ export function PublishPage() {
           </div>
 
           <label>
-            <span>详细描述</span>
+            <span>详细描述（选填）</span>
             <textarea
-              required
               rows={6}
               value={form.description}
               onChange={(event) => update("description", event.target.value)}
               placeholder="写下颜色、材质、标记、内物等可核对细节。不要公开完整证件号或其他敏感信息。"
             />
-            <small>{form.description.length} 字</small>
+            <small>选填，留空时显示默认说明 · {form.description.length} 字</small>
           </label>
 
           <label>
-            <span>接收申请的联系方式</span>
+            <span>接收申请的联系方式（选填）</span>
             <input
-              required
               value={form.contactOwner}
               onChange={(event) => update("contactOwner", event.target.value)}
               placeholder="手机号、微信号或邮箱"
             />
-            <small>不会出现在公开列表或详情页，只用于处理认领申请。</small>
+            <small>不会出现在公开列表或详情页，只用于处理认领申请；留空时记为「未填写联系方式」。</small>
           </label>
 
           <div className="upload-field">

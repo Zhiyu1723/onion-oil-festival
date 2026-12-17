@@ -68,7 +68,7 @@
         </view>
 
         <view class="field">
-          <text class="field__label">{{type === 'lost' ? '遗失地点' : '拾获地点'}}</text>
+          <text class="field__label">{{type === 'lost' ? '遗失地点（选填）' : '拾获地点（选填）'}}</text>
           <input
             class="control"
             value="{{location}}"
@@ -132,7 +132,7 @@
         </view>
 
         <view class="field">
-          <text class="field__label">公开物品特征</text>
+          <text class="field__label">公开物品特征（选填）</text>
           <textarea
             class="control control--textarea"
             value="{{description}}"
@@ -141,11 +141,11 @@
             placeholder-class="placeholder"
             bindinput="onDescriptionInput"
           />
-          <text class="field__hint">{{description.length}} 字</text>
+          <text class="field__hint">选填，留空时显示默认说明 · {{description.length}} 字</text>
         </view>
 
         <view class="field">
-          <text class="field__label">联系方式</text>
+          <text class="field__label">联系方式（选填）</text>
           <input
             class="control"
             value="{{contactOwner}}"
@@ -155,7 +155,7 @@
             bindinput="onContactInput"
           />
           <text class="field__hint">
-            联系方式不进入公开列表，仅用于发布者处理联系申请。
+            选填。不进入公开列表，仅用于发布者处理联系申请；留空时记为「未填写联系方式」。
           </text>
         </view>
 

@@ -278,6 +278,27 @@ function csvCell(value: unknown): string {
   return trimmed;
 }
 
+  /**
+   * 发布信息时三个选填字段的缺省值。
+   *
+   * 地点留空时记为「未填写地点」（也不会参与字典坐标匹配）；公开特征留空时
+   * 显示一句占位说明；联系方式留空时记为「未填写联系方式」。放在服务端统一
+   * 兜底：用户发布、编辑与后台新建、编辑四条路径都走这里，不依赖客户端是否
+   * 记得带字段，也不允许把空字符串原样写进库。
+   */
+  const DEFAULT_ITEM_LOCATION = "未填写地点";
+  const DEFAULT_ITEM_DESCRIPTION = "发布者未填写物品特征说明。";
+  const DEFAULT_ITEM_CONTACT = "未填写联系方式";
+
+  /** 读取选填文本：缺省或只有空白时使用 fallback。 */
+  function optionalText(value: unknown, fallback: string): string {
+    if (typeof value !== "string") {
+      return fallback;
+    }
+    const trimmed = value.trim();
+    return trimmed || fallback;
+  }
+
 /**
  * 从地点名推导主键。
  *
@@ -1853,12 +1874,17 @@ export async function buildServer(
     // NFC 关联帖子的名称、类别和物主公开特征以绑定资料为准，避免客户端篡改关联含义。
     const title = nfcAsset?.name ?? requireText(body.title, "物品名称", 1);
     const category = nfcAsset?.category ?? parseCategory(body.category);
-    const location = requireText(body.location, "地点", 1);
-    const finderDescription = requireText(body.description, "详细描述", 1);
+    const location = optionalText(body.location, DEFAULT_ITEM_LOCATION);
+    const finderDescription = optionalText(body.description, "");
     const description = nfcAsset
-      ? `${nfcAsset.description}\n\n拾获者补充：${finderDescription}`
-      : finderDescription;
-    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
+      ? finderDescription
+        ? `${nfcAsset.description}\n\n拾获者补充：${finderDescription}`
+        : nfcAsset.description || DEFAULT_ITEM_DESCRIPTION
+      : finderDescription || DEFAULT_ITEM_DESCRIPTION;
+    const contactOwner = optionalText(
+      body.contactOwner,
+      DEFAULT_ITEM_CONTACT
+    );
     const occurredAt = parseIsoDate(body.occurredAt);
     const submittedImages = parseImageUrls(body.imageUrls, uploadsDir);
     const imageUrls = nfcAsset?.imageUrl && !submittedImages.includes(nfcAsset.imageUrl)
@@ -2146,9 +2172,15 @@ export async function buildServer(
     const type = parseItemType(body.type);
     const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 1);
-    const description = requireText(body.description, "详细描述", 1);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
+    const location = optionalText(body.location, DEFAULT_ITEM_LOCATION);
+    const description = optionalText(
+      body.description,
+      DEFAULT_ITEM_DESCRIPTION
+    );
+    const contactOwner = optionalText(
+      body.contactOwner,
+      DEFAULT_ITEM_CONTACT
+    );
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
     const coordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
@@ -2538,9 +2570,15 @@ export async function buildServer(
     const type = parseItemType(body.type);
     const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 1);
-    const description = requireText(body.description, "详细描述", 1);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
+    const location = optionalText(body.location, DEFAULT_ITEM_LOCATION);
+    const description = optionalText(
+      body.description,
+      DEFAULT_ITEM_DESCRIPTION
+    );
+    const contactOwner = optionalText(
+      body.contactOwner,
+      DEFAULT_ITEM_CONTACT
+    );
     const occurredAt = parseIsoDate(body.occurredAt);
     const imageUrls = parseImageUrls(body.imageUrls, uploadsDir);
     const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
@@ -2616,9 +2654,15 @@ export async function buildServer(
     const type = parseItemType(body.type);
     const title = requireText(body.title, "物品名称", 1);
     const category = parseCategory(body.category);
-    const location = requireText(body.location, "地点", 1);
-    const description = requireText(body.description, "详细描述", 1);
-    const contactOwner = requireText(body.contactOwner, "联系方式", 1);
+    const location = optionalText(body.location, DEFAULT_ITEM_LOCATION);
+    const description = optionalText(
+      body.description,
+      DEFAULT_ITEM_DESCRIPTION
+    );
+    const contactOwner = optionalText(
+      body.contactOwner,
+      DEFAULT_ITEM_CONTACT
+    );
     const occurredAt = parseIsoDate(body.occurredAt);
     const submittedCoordinates = parseCoordinatesOrFail(body.latitude, body.longitude);
 
