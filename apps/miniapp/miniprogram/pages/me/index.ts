@@ -20,6 +20,10 @@ import {
   typeLabel
 } from "../../utils/catalog";
 import { hapticDestructive, hapticSuccess } from "../../utils/haptics";
+import {
+  buildOwnerList,
+  type OwnerListEntry
+} from "../../utils/owner-list";
 
 interface ClaimView extends Claim {
   statusLabel: string;
@@ -76,6 +80,10 @@ Page({
     loading: true,
     error: "",
     ownerItems: [] as OwnerItemView[],
+    /** 列表里的实际渲染项：进行中条目、已关闭折叠栏（展开时还包括已关闭条目）。 */
+    ownerList: [] as OwnerListEntry<OwnerItemView>[],
+    /** 已关闭条目是否展开。默认收起，用户点折叠栏后才展开。 */
+    showClosed: false,
     myClaims: [] as MyClaimView[],
     userLabel: currentUserId().slice(-8).toUpperCase(),
     receivedCount: 0,
@@ -127,6 +135,7 @@ Page({
       const ownerItems = itemsResponse.items.map(ownerItemView);
       this.setData({
         ownerItems,
+        ownerList: buildOwnerList(ownerItems, this.data.showClosed),
         myClaims: claimsResponse.claims.map(myClaimView),
         receivedCount: ownerItems.reduce(
           (total, item) => total + item.claims.length,
@@ -149,6 +158,15 @@ Page({
   switchTab(event: WechatMiniprogram.TouchEvent) {
     const tab = event.currentTarget.dataset.tab as "items" | "claims";
     this.setData({ activeTab: tab });
+  },
+
+  /** 展开/收起「已关闭」分组。 */
+  toggleClosed() {
+    const showClosed = !this.data.showClosed;
+    this.setData({
+      showClosed,
+      ownerList: buildOwnerList(this.data.ownerItems, showClosed)
+    });
   },
 
   openItem(event: WechatMiniprogram.TouchEvent) {

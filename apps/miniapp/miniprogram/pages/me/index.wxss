@@ -173,6 +173,61 @@ button.record-tab {
   margin-bottom: 46rpx;
 }
 
+/*
+ * 「已关闭」折叠栏。夹在进行中记录与已关闭记录之间：
+ * 默认只看得到这一行（带数量），点开才展开里面的已关闭条目。
+ */
+.closed-toggle {
+  display: flex;
+  margin: 6rpx 0 32rpx;
+  padding: 22rpx 24rpx;
+  border: 2rpx solid var(--line);
+  border-radius: 20rpx;
+  background: rgba(255, 255, 255, 0.72);
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+
+.closed-toggle__info {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+}
+
+.closed-toggle__title {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 28rpx;
+  font-weight: 600;
+}
+
+.closed-toggle__count {
+  color: var(--ink-soft);
+  font-size: 22rpx;
+}
+
+.closed-toggle__action {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  color: var(--accent-deep);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+
+.closed-toggle__chevron {
+  width: 12rpx;
+  height: 12rpx;
+  border-right: 3rpx solid currentColor;
+  border-bottom: 3rpx solid currentColor;
+  transform: rotate(45deg);
+}
+
+.closed-toggle__chevron.is-open {
+  transform: rotate(225deg);
+}
+
 .owner-toolbar {
   display: flex;
   margin: -10rpx 0 16rpx;
@@ -422,4 +477,3 @@ button.link-check__button {
     transform: rotate(360deg);
   }
 }
-

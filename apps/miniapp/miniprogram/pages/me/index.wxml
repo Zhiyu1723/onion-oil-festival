@@ -73,73 +73,94 @@
       </view>
 
       <view wx:else class="owner-list">
-        <view wx:for="{{ownerItems}}" wx:key="id" class="owner-block">
-          <item-card item="{{item}}" />
-
-          <view class="owner-toolbar">
-            <text>{{item.statusLabel}} · {{item.createdAtLabel}}</text>
-            <view class="owner-actions">
-              <button
-                class="touch-link"
-                data-item-id="{{item.id}}"
-                bindtap="editItem"
-                hover-class="is-pressed">
-                编辑
-              </button>
-              <button
-                wx:if="{{item.status !== 'closed'}}"
-                class="touch-link"
-                data-item-id="{{item.id}}"
-                bindtap="closeItem"
-                hover-class="is-pressed">
-                关闭信息
-              </button>
-              <button
-                class="touch-link touch-link--danger"
-                data-item-id="{{item.id}}"
-                bindtap="deleteItem"
-                hover-class="is-pressed">
-                删除
-              </button>
+        <block wx:for="{{ownerList}}" wx:key="key">
+          <!-- 折叠栏夹在进行中记录与已关闭记录之间；默认收起。 -->
+          <view
+            wx:if="{{item.kind === 'closedToggle'}}"
+            class="closed-toggle"
+            bindtap="toggleClosed"
+            hover-class="is-pressed"
+            hover-start-time="0"
+            hover-stay-time="120"
+            aria-role="button">
+            <view class="closed-toggle__info">
+              <text class="closed-toggle__title">已关闭</text>
+              <text class="closed-toggle__count">{{item.count}} 条</text>
+            </view>
+            <view class="closed-toggle__action">
+              <text>{{showClosed ? '收起' : '展开'}}</text>
+              <view class="closed-toggle__chevron {{showClosed ? 'is-open' : ''}}"></view>
             </view>
           </view>
 
-          <view class="claims-card">
-            <view class="claims-card__heading">
-              <text>收到的联系申请</text>
-              <text>{{item.claimViews.length}} 条</text>
+          <view wx:else class="owner-block">
+            <item-card item="{{item.item}}" />
+
+            <view class="owner-toolbar">
+              <text>{{item.item.statusLabel}} · {{item.item.createdAtLabel}}</text>
+              <view class="owner-actions">
+                <button
+                  class="touch-link"
+                  data-item-id="{{item.item.id}}"
+                  bindtap="editItem"
+                  hover-class="is-pressed">
+                  编辑
+                </button>
+                <button
+                  wx:if="{{item.item.status !== 'closed'}}"
+                  class="touch-link"
+                  data-item-id="{{item.item.id}}"
+                  bindtap="closeItem"
+                  hover-class="is-pressed">
+                  关闭信息
+                </button>
+                <button
+                  class="touch-link touch-link--danger"
+                  data-item-id="{{item.item.id}}"
+                  bindtap="deleteItem"
+                  hover-class="is-pressed">
+                  删除
+                </button>
+              </view>
             </view>
 
-            <view wx:if="{{item.claimViews.length === 0}}" class="claims-empty">
-              暂时还没有人提交申请。
-            </view>
+            <view class="claims-card">
+              <view class="claims-card__heading">
+                <text>收到的联系申请</text>
+                <text>{{item.item.claimViews.length}} 条</text>
+              </view>
 
-            <view
-              wx:for="{{item.claimViews}}"
-              wx:for-item="claim"
-              wx:key="id"
-              class="claim-item"
-            >
-              <view class="claim-item__head">
-                <text class="claim-item__status">{{claim.statusLabel}}</text>
-                <text>{{claim.createdAtLabel}}</text>
+              <view wx:if="{{item.item.claimViews.length === 0}}" class="claims-empty">
+                暂时还没有人提交申请。
               </view>
-              <text class="claim-item__description">{{claim.description}}</text>
-              <view class="claim-item__contact">
-                <text>联系方式</text>
-                <text user-select>{{claim.contact}}</text>
+
+              <view
+                wx:for="{{item.item.claimViews}}"
+                wx:for-item="claim"
+                wx:key="id"
+                class="claim-item"
+              >
+                <view class="claim-item__head">
+                  <text class="claim-item__status">{{claim.statusLabel}}</text>
+                  <text>{{claim.createdAtLabel}}</text>
+                </view>
+                <text class="claim-item__description">{{claim.description}}</text>
+                <view class="claim-item__contact">
+                  <text>联系方式</text>
+                  <text user-select>{{claim.contact}}</text>
+                </view>
+                <button
+                  wx:if="{{claim.status === 'pending'}}"
+                  class="button button--secondary button--compact"
+                  data-claim-id="{{claim.id}}"
+                  bindtap="markContacted"
+                  hover-class="is-pressed">
+                  标记为已联系
+                </button>
               </view>
-              <button
-                wx:if="{{claim.status === 'pending'}}"
-                class="button button--secondary button--compact"
-                data-claim-id="{{claim.id}}"
-                bindtap="markContacted"
-                hover-class="is-pressed">
-                标记为已联系
-              </button>
             </view>
           </view>
-        </view>
+        </block>
       </view>
     </block>
 
